@@ -198,7 +198,7 @@ Toucher encore le `TRK` de la piste ouvre ses menus, MIDI d'abord. Rien ici ne c
 
 ### Les instruments
 
-- **Basses** (une note à la fois) : `BASSE`, `ACIDE`, `DOUCE`, `PINCEE`, `CONTREBAS` (`CLAQUE` au-delà de 60 % = archet), `TUBA`.
+- **Basses** (une note à la fois) : `BASSE`, `ACIDE`, `DOUCE`, `PINCEE`, `CONTREBAS` (`ARCHET` : de l'archet lent à la corde pincée), `TUBA`.
 - **Pianos** (8 notes à la fois) : `PIANO`, `RHODES`, `CYMBALUM`, `METAL`, `MARIMBA`, `KALIMBA`, `GUITARE`.
 - **Nappes** (6 notes à la fois) : `NAPPE`, `CORDES`, `VIOLONCEL`, `ORGUE`, `CHOEUR`, `FLUTE`, `CLARINET`, `HAUTBOIS`, `SAXO`.
 - Rejouer la même note ne remplit pas la machine : chaque note prend 2 voix au plus sur `SPLIT` et `KEY` (la nouvelle, et la fin de celle d'avant), une seule sur les autres pistes.
@@ -243,7 +243,8 @@ Sur la batterie, il règle tout le kit, par-dessus les réglages de chaque son (
 #### Basses
 
 - `BASSE`, `ACIDE`, `DOUCE`, `PINCEE` : `COUPURE` ouvre le filtre de la basse et `RESONANCE`, juste à côté, le fait siffler. `CONTREBAS` et `TUBA` n'ont pas ce filtre : le bouton s'y appelle `BRILLANT` et rend le son plus clair.
-- `CLAQUE` = l'attaque de la note, un peu distordue. Plus on le monte, plus elle est forte et longue, sans jamais dépasser quelques centièmes de seconde ; les graves restent propres, et à 0 il ne fait rien. Sur la `CONTREBAS`, un doigt plus dur, puis l'archet ; sur le `TUBA`, le souffle du départ.
+- `ARCHET` (`VIOLONCEL` à la place de `PARTIELS`, `CONTREBAS` à la place de `CLAQUE`) = la vitesse de l'archet, d'une note à la suivante. À gauche, un coup d'archet lent dont le frottement couvre le changement de note ; au milieu, un archet rapide ; à droite, le doigt seul, net. Sur la `CONTREBAS`, le doigt est aux trois quarts et la fin de la course pince la corde : c'est son réglage de départ.
+- `CLAQUE` = l'attaque de la note, un peu distordue. Plus on le monte, plus elle est forte et longue, sans jamais dépasser quelques centièmes de seconde ; les graves restent propres, et à 0 il ne fait rien. Sur le `TUBA`, le souffle du départ.
 - `WAH` et `BALAYE` partent du milieu (`WAH` au milieu : rien). `WAH` à droite : chaque note part claire, le filtre haut, puis il redescend ; à gauche, elle part grave et s'ouvre. `BALAYE` = la durée du mouvement, de 15 millièmes de seconde au milieu à un quart de seconde aux deux bouts ; à gauche, il va dans l'autre sens. Un morceau d'avant garde son `WAH`.
 - `DISTO OSC` = un ampli de basse à lampe. La basse reste entière et propre, un grondement dans les médiums vient s'y ajouter. `DISTO` (PISTE) = une pédale overdrive, les graves restent propres.
 - `SUB` (aussi sur les pianos et les nappes) ajoute la même note une octave plus bas ; `OCTAVE +` ajoute l'octave du dessus, avec un grain qui monte avec le bouton.
@@ -450,7 +451,7 @@ Hors menu, les boutons A-D ont déjà 4 réglages, les mêmes rôles sur toutes 
 | `PERCUS`, `NATURE` | FILTRE | FLANGER | TIMBRE SON | CRUNCH SON |
 | `ACIDE` | COUPURE | WAH | RESONANCE | DISTO OSC |
 | `BASSE`, `DOUCE`, `PINCEE`, `TUBA` | FILTRE | WAH | RESO | DISTO OSC |
-| `CONTREBAS` | FILTRE | WAH | RESO | CLAQUE (à fond : l'archet) |
+| `CONTREBAS` | FILTRE | WAH | RESO | ARCHET (à fond : la corde pincée) |
 | `PIANO` | BRILLANT | TREMOLO | DECLIN | CORPS |
 | `CYMBALUM` | BRILLANT | TREMOLO | DECLIN | MARTEAU |
 | `RHODES`, `METAL`, `MARIMBA`, `KALIMBA` | BRILLANT | TREMOLO | DECLIN | INHARMONIE (METAL : du xylophone au gong) |

@@ -250,6 +250,8 @@ easydaw_wind_breath
 _ZN7easydaw8ToneMods9octave_upEPfmffff
 stereo_delay_chunk
 easydaw_cello_body
+easydaw_rub
+_ZN7easydaw12_GLOBAL__N_112upright_evenEff.constprop.0
 flange_far2
 _ZN7EasyDaw14render_pendingEv
 easydaw_fm_keys
@@ -366,7 +368,6 @@ easydaw_unison
 _ZNK7easydaw6Groove10own_filterEv
 _ZN5enaga5clock5stateEv
 enaga_pcm_to_float
-easydaw_bow
 _ZN7easydaw6Groove14track_fx_earlyEiPfmb
 easydaw_square_off
 _ZN7easydaw6Groove8ring_outEPfS1_m
@@ -403,6 +404,8 @@ _ZN7easydaw9param_rowEiii
 _ZNK7easydaw6Groove4kindEi
 _ZNK7easydaw6Groove8movementEiiii
 _ZN7easydaw9BassVoice7note_onEff
+_ZN7easydaw9BassVoice9start_bowEbf
+_ZN7easydaw9BassVoice5pluckEff
 _ZN7easydaw9BassVoice8note_offEv
 _ZL10enaga_exp2f
 _ZL15enaga_sin_turnsf

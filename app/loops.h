@@ -124,13 +124,10 @@ typedef struct {
 } easydaw_bass_env_set;
 int easydaw_bass_env(float *amp, float *x, uint32_t n, float *state, int32_t *stage, uint32_t *seed,
                      const easydaw_bass_env_set *set);
-// CONTREBAS (bass.cpp render_string): the string read whole (+ f) back, darkened (loop) and damped, push added,
-// written at at; its low body (body), two tone poles (c), RESONANCE (more_body), the finger's soft start. z: out.
-// state: prev body_low body_band tone1 tone2 touch.
-void easydaw_upright(float *z, const float *push, uint32_t n, float *ring, uint32_t mask, uint32_t *at, uint32_t whole,
-                     float f, float loop, float damp, float body, float c, float more_body, float touch_rate, float *state);
-// A bow's saw: push = k bw (2 bp - 1), bp turning by dt, bw gliding by step. state: bw bp.
-void easydaw_bow(float *push, uint32_t n, float *state, float dt, float step, float k);
+// CONTREBAS plucked (bass.cpp render_string): the string read whole (+ f) back, darkened (loop) and damped, written at at;
+// z: level times it, the finger's soft start (touch).
+void easydaw_upright(float *z, uint32_t n, float *ring, uint32_t mask, uint32_t *at, uint32_t whole, float f, float loop, float damp,
+                     float level, float touch_rate, float *prev, float *touch);
 // x += k sin(2 pi p), p turning by step. The new p.
 float easydaw_sine_add(float *x, uint32_t n, float p, float step, float k);
 // CONTREBAS' SYNC and LARGEUR ONDE: a saw restarted each turn and a pulse, times |z|, added. state: phase sync_phase.
@@ -174,6 +171,8 @@ void easydaw_pitch_diffs(const float *lo, uint32_t win, float *d, uint32_t count
 // a1 a2 a3 (each formant's level, its damping included: its peak at that level).
 void easydaw_sing(float *x, uint32_t n, float *state, uint32_t *seed, const float *k);
 // The cello's body: the same with six hills. state: g, then l b of each. k: f1-f6, c1-c6 (1 - f d - f f), a1-a6.
+// A bow's rub: noise through two low-passes (c), less a slower one (low), its level g gliding by step, added to x. state: 3.
+void easydaw_rub(float *x, uint32_t n, float *state, uint32_t *seed, float c, float low, float g, float step);
 void easydaw_cello_body(float *x, uint32_t n, float *state, uint32_t *seed, float glot, float air, const float *k);
 // SOUFFLE on the winds: breath less its lows, following the level (amp, at most 1). state: lp; seed.
 void easydaw_wind_breath(float *x, const float *amp, uint32_t n, float *lp, uint32_t *seed, float air, float low);

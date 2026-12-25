@@ -1867,6 +1867,13 @@ void to_v36(Song &song) {
 void to_v37(Song &song) {
     for (int t = 0; t < kTrackCount; t++)
         if ((song.kinds[t] ? song.kinds[t] - 1 : t) == kPad && song.instruments[t] >= kPadCello) song.instruments[t]++;
+    song.version = kSongVersionV37;
+}
+
+// Version 38: CONTREBAS' CLAQUE, from plucked to the bow, is ARCHET, the other way: plucked at the end.
+void to_v38(Song &song) {
+    for (int t = 0; t < kTrackCount; t++)
+        if ((song.kinds[t] ? song.kinds[t] - 1 : t) == kBass && song.instruments[t] == kBassUpright) song.sounds[t][2] = song.sounds[t][2] > 76 ? 48 : kSoundMax;
     song.version = kSongVersion;
 }
 
@@ -1896,6 +1903,7 @@ bool Groove::load_from(Song &song, int *tempo, int block) {
     if (song.magic == kSongMagic && song.version == kSongVersionV34) to_v35(song);
     if (song.magic == kSongMagic && song.version == kSongVersionV35) to_v36(song);
     if (song.magic == kSongMagic && song.version == kSongVersionV36) to_v37(song);
+    if (song.magic == kSongMagic && song.version == kSongVersionV37) to_v38(song);
     if (song.magic != kSongMagic || song.version != kSongVersion) return false;
     fit_steps(song);
     for (int t = 0; t < kTrackCount; t++) {
@@ -2078,6 +2086,11 @@ void Groove::set_instrument(int track, int i) {
     if (kind(track) == kBass) bass_[melodic_slot(track)].set_model(instrument_[track]);
 }
 
+void Groove::pick_instrument(int track, int i) {
+    set_instrument(track, i);
+    if (const int q = bow_slot(track); q >= 0) set_synth(track, 0, q, synth_start(track, q)), clear_synth_movements(track, 0, q);
+}
+
 void Groove::set_drum(int row, int kit, int sound) {
     if (row < 0 || row >= kRows) return;
     drum_kit_[row] = uint8_t(kit >= 0 && kit < kKitCount ? kit : 0);
@@ -2133,7 +2146,7 @@ void Groove::try_instrument(Tried *was, int track, int k, int instrument) {
     set_instrument(track, instrument);
     for (int r = 0; r < kRows; r++)
         for (int p = 0; p < kParamCount; p++) param_[track][r][p] = int8_t(kParamStart[k][p]);
-    for (int q = 0; q < kMelodicSynth; q++) set_synth(track, 0, q, q < kSoundSettings ? kSoundStart[k][q] : 0);
+    for (int q = 0; q < kMelodicSynth; q++) set_synth(track, 0, q, chip(track) ? (q < kSoundSettings ? kSoundStart[k][q] : 0) : synth_start(track, q));
     for (int q = 0; q < kToneSettings; q++) set_tone(track, q, 0);
     strip_made(track, false);
     if (!chip(track)) return;
@@ -3070,6 +3083,7 @@ EASYDAW_STEP_CODE void Groove::start_key(int track, int row, int page, float vel
             bool tied = false;                                                      // (another note still sings: slurred, no tongue)
             for (int v = 0; v < kKeyVoices; v++) tied = tied || (v != voice && winds_[m][v].singing());
             winds_[m][voice].set_tied(tied);
+            if (model == kPadCello) { const float s = float(synth_at(track, 0, kSoundSettings + 6, step)); winds_[m][voice].set_stroke(s <= 64.0f ? s * (1.0f / 128.0f) : 0.5f + (s - 64.0f) * (1.0f / 126.0f)); }   // ARCHET
             winds_[m][voice].start(kPadWinds[model], hz, velocity, gate, filter, 1.0f, b, a);
         }
     } else {
@@ -5291,7 +5305,7 @@ static constexpr Tamed kTamed[] = {
     {kBass, 1, 11, {1, 15, 27, 27}},    // ACIDE RESONANCE
     {kBass, 3, 0, {3, 2, 2, 2}},    // PINCEE SYNC
     {kBass, 3, 9, {0, 3, 6, 8}},    // PINCEE FORME
-    {kBass, 4, 11, {3, 8, 11, 14}},    // CONTREBAS RESONANCE
+    {kBass, 4, 11, {4, 7, 10, 13}},    // CONTREBAS RESONANCE
     {kBass, 5, 0, {4, 4, 4, 4}},    // TUBA SYNC
     {kBass, 5, 9, {0, 2, 8, 10}},    // TUBA FORME
     {kBass, 6, 4, {3, 7, 2, 6}},    // 8B BASSE FORME
@@ -5334,7 +5348,7 @@ EASYDAW_SMALL_CODE ToneMix Groove::mod_mix(int track) {
         x.tilt = -mod_now(track, 2), x.chorus = mod_now(track, 1), x.octave = mod_now(track, 7);   // (6: SUB, mix_keys)
         x.vibrato = float(strip_now(track, kBassVibrato)) * (1.0f / float(kSoundMax));   // (the bass's lane: the piano has its own)
     } else {
-        const float bright = mod_now(track, 0) + 0.5f * mod_now(track, 6);
+        const float bright = mod_now(track, 0) + (instrument_[track] == kPadCello ? 0.0f : 0.5f * mod_now(track, 6));   // (VIOLONCEL: ARCHET there)
         x.tilt = bright > 1.0f ? 1.0f : bright, x.chorus = mod_now(track, 1);
         // (2: SUB, mix_keys; BRUIT was there: simon found it no use on notes)
         x.peak = mod_now(track, 3), x.vibrato = mod_now(track, 4), x.hard = mod_now(track, 5), x.octave = mod_now(track, 7);
@@ -5431,7 +5445,7 @@ static constexpr int8_t kChipStart[3][15] = {{0, 30, 110, -1, 0, 0, 0, 40, 0, 0,
                                              {70, 75, 110, -1, 40, 90, 0, 4, 0, 0, 45, 0, 0, 0, 40}};    // 8B NAPPE
 
 int Groove::synth_start(int track, int q) const {
-    const int k = kind(track), made = q >= 0 && q < kSoundSettings ? kSoundStart[k][q] : 0;
+    const int k = kind(track), made = q >= 0 && q == bow_slot(track) ? (k == kBass ? kSoundMax : 64) : q >= 0 && q < kSoundSettings ? kSoundStart[k][q] : 0;
     if (!chip(track) || q < 0 || q >= 15) return made;
     const int v = kChipStart[k == kBass ? 0 : k == kPiano ? 1 : 2][q];
     return v < 0 ? made : v;
@@ -5463,6 +5477,7 @@ EASYDAW_SMALL_CODE void Groove::bass_settings(int track) {
     bass.set_shape(0.045f * enaga::dsp::exp2(float(son(track, 1) - 5) * 0.6f),     // GLISSE
                    0.16f,                                            // (the voice's own, as made: the WAH is in the track's stage)
                    float(son(track, 2)) * 0.2f);                                    // CLAQUE
+    bass.set_stroke(float(son(track, 2)) * 0.1f);                                       // (ARCHET, CONTREBAS)
     bass.set_wah(0.0f);                               // (WAH: in the track's stage now, strip_sound, heard on every bass)
     bass.set_synth(mod_now(track, 1), mod_now(track, 3), mod_now(track, 4),   // SUB ATTAQUE RELACHE
                    mod_now(track, 5), mod_now(track, 6), mod_now(track, 7));  // FORME DISTO RESONANCE

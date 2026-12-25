@@ -3651,6 +3651,7 @@ public:
     // into that block, whichever plays now. Two states of different blocks never follow each other as a change: the
     // first one of another block is that block as it was before being touched (history_start_), stepped over.
     void forget_history() {
+        mutes_undo_ = kMutesNone;
         if (!history_) return;
         look_part_ = -1;
         start_block_ = -1;
@@ -3786,6 +3787,8 @@ public:
         // A change: on the list (full: the oldest goes, a ring with two places kept free for the next look).
         for (int i = look_adds_; i > 0; i--) {
             const int was = slot_of(history_at_);
+            if (mutes_undo_ == kMutesBack || history_at_ < mutes_at_ || (mutes_at_ == 0 && history_at_ + 1 > kUndo - 3)) mutes_undo_ = kMutesNone;   // (gone with what FUNC + OK had, or the oldest)
+            else if (history_at_ + 1 > kUndo - 3) mutes_at_--;
             if (history_at_ + 1 > kUndo - 3) history_first_ = (history_first_ + 1) % kUndo;
             else history_at_++;
             const int now = slot_of(history_at_);
@@ -3848,8 +3851,8 @@ public:
         flip_shape_ = !flip_shape_;                    // (the sound changes a little later: take_kept)
     }
     void undo(int by) {
-        if (!history_) return;
-        check_history(true);                   // what was just done is on the list first
+        if (history_) check_history(true);     // what was just done is on the list first
+        if (undo_mutes(by) || !history_) return;
         if (by < 0 && history_at_ <= dropped_history_ + 1) bring_line_back();   // (the song's line that setting took away, with it)
         int at = history_at_;                  // (a block's start is no change: stepped over)
         if (by < 0) while (at > 0 && history_start_[slot_of(at)]) at--;
@@ -5338,6 +5341,7 @@ public:
         touched();
         if (go_slot_ >= 0) return;
         log_pad('P', pad, velocity);
+        trk_touched(pad, velocity);
         if (writing()) { write_pad(pad, velocity); return; }
         splash_ = false;
         picked_ = -1;
@@ -5356,11 +5360,10 @@ public:
                 }
                 if (on_chain()) { if (chain_clr_with()) show_text("PAS ICI"); else chain_trk(i); return; }
                 if (clr_with()) { said("PISTE PAR DEFAUT:", "F8, PUIS CLR TENU", false); return; }   // (CLR: only what is seen, simon)
-                if (mode_ == kSongs && songs_page_ == 1) { live_assign(kTrackOrder[i]); return; }   // F4's recordings: load it here
+                if (mode_ == kSongs && songs_page_ == 1) { trk_take_ = i; return; }   // F4's recordings: load it here, once let go (+ STOP: muted)
                 trk_held_[i] = true;
                 trk_long_[i] = false;
-                trk_since_[i] = now_, solo_by_ = -1;
-                was_mode_ = mode_, was_track_ = track_, was_drum_ = drum_one_, was_page_ = track_page_, was_bank_ = bank_;   // (TRK + STOP/PLAY: back to it)
+                trk_since_[i] = now_;
                 const bool mixer = mode_ == kOverview;   // GLOBAL: the mixer, a tap mutes, held soloes
                 trk_fx_[i] = mixer;
                 trk_used_[i] = mixer || func_;           // else: its settings, if held
@@ -5515,9 +5518,11 @@ public:
     void on_pad_release(int pad) override {
         touched();
         log_pad('R', pad, 0);
+        for (int i = 0; i < kTrackCount; i++) if (kTrackPad[i] == pad) trk_down_[i] = false;
         if (wrote_pads_ >> pad & 1) { wrote_pads_ &= uint16_t(~(1u << pad)); return; }   // (a letter: no note to let go)
         for (int i = 0; i < kTrackCount; i++)
             if (kTrackPad[i] == pad) {
+                if (trk_take_ == i) { trk_take_ = -1; if (mode_ == kSongs && songs_page_ == 1) live_assign(kTrackOrder[i]); }
                 if (trk_held_[i] && !trk_long_[i] && trk_fx_[i] && !autos_shown()) mute_track(i, false);
                 // The track already chosen, touched again (not held, no key or knob meanwhile): its menus; open, the next.
                 if (trk_held_[i] && !trk_long_[i] && !trk_used_[i] && trk_again_[i] && mode_ == kPlaying && track_ == kTrackOrder[i]) {
@@ -5741,7 +5746,11 @@ public:
         }
         if (down && trying() && key != ENAGA_KEY_UP && key != ENAGA_KEY_DOWN && key != ENAGA_KEY_LEFT && key != ENAGA_KEY_RIGHT && key != ENAGA_KEY_OK &&
             key != ENAGA_KEY_OCTAVE_LEFT && key != ENAGA_KEY_OCTAVE_RIGHT && key != ENAGA_KEY_F3 && key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6) end_try();
-        if (simple()) { simple_key(key, down); return; }
+        if (simple()) {
+            if (down && !simple_func_ && mode_ != kSampling && mode_ != kChoosePad && trk_stop_play(key)) return;
+            simple_key(key, down);
+            return;
+        }
         if (asking_ == kAskNone && tape_key(key, down)) return;
         if (down && key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps && (clr_on() || chain_clr_on())) asking_ = kAskNone;   // (CLR still held: about that STEP)
         if (asking_ != kAskNone && down) {               // a question on screen: OK yes, else no (STOP: no, and the music stops)
@@ -5794,21 +5803,7 @@ public:
             said("PISTE PAR DEFAUT:", "F8, PUIS CLR TENU", false);
             return;
         }
-        if (down && (key == ENAGA_KEY_F5 || key == ENAGA_KEY_F6) && !func_ &&
-            asking_ == kAskNone) {   // a TRK held + STOP: that track muted; + PLAY: heard again
-            int held = -1;                             // (simon, live: from any screen, the same mute as GLOBAL's)
-            for (int i = 0; i < kTrackCount; i++) if (trk_held_[i]) held = i;
-            if (held >= 0) {
-                key_long_[key] = true;
-                if (solo_by_ == held) groove_.set_mutes(solo_was_), solo_by_ = -1;   // (held a little long for STOP or PLAY: no solo meant)
-                trk_long_[held] = trk_used_[held] = true;   // (let go: nothing more)
-                mode_ = was_mode_, track_ = was_track_, drum_one_ = was_drum_, track_page_ = was_page_, bank_ = was_bank_;   // where it was
-                const int t = kTrackOrder[held];
-                groove_.set_muted(t, key == ENAGA_KEY_F6);
-                show_text(key == ENAGA_KEY_F6 ? "MUET" : "ON ENTEND");
-                return;
-            }
-        }
+        if (down && !func_ && asking_ == kAskNone && trk_stop_play(key)) return;
         if (taking_ && down && !func_ && any_pad_down() >= 0 && (key == ENAGA_KEY_F2 || key == ENAGA_KEY_F5 || key == ENAGA_KEY_F6)) {
             // A pad just touched for the next take, and held: it was for this key (the same as elsewhere). REC: that pad anew.
             const int row = any_pad_down();
@@ -5984,12 +5979,7 @@ public:
             {
                 if (pad_held_row() >= 0 && (on_track() || mode_ == kOverview)) { groove_.set_row_paused(track_, pad_held_row(), false); show_text("NOTE JOUE"); }
                 else {                             // PLAY alone: every paused note and every track heard again, a solo ended too (simon: one logic)
-                    const bool any = [&] { for (int t = 0; t < kTrackCount; t++) if (groove_.muted(t)) return true; return false; }();
-                    groove_.resume_all();
-                    if (song_clock_.running() && any) {
-                        groove_.set_mutes({0, 0, false});
-                        show_text("TOUT SE JOUE");
-                    }
+                    play_unmutes();
                 }
             }
             if (!play_waits_) start_song();
@@ -8345,12 +8335,88 @@ private:
         show_text("BLOC COLLE");
     }
 
+    // A TRK pad touched, whatever it does on this screen: where it was, for TRK + STOP / PLAY.
+    void trk_touched(int pad, int velocity) {
+        for (int i = 0; i < kTrackCount; i++) {
+            if (kTrackPad[i] != pad || velocity < kTrackPadFloor) continue;
+            trk_down_[i] = true;
+            if (enaga::event_ms() - trk_hit_at_[i] < kMergeMs) return;   // (the same touch, landed in two goes: as it was before the first)
+            solo_by_ = -1;
+            was_mode_ = mode_, was_menu_ = menu_, was_track_ = track_, was_drum_ = drum_one_, was_page_ = track_page_, was_bank_ = bank_;
+            was_rec_ = recording_, was_live_ = chain_live_, was_order_ = from_order_, was_lane_ = lane_track_;
+            // Letters, a song's passage or a STEP held there: a TRK is something else, already done.
+            trk_apart_ = writing() || (on_chain() && (chain_heard_ || chain_view_ == kChainPass || chain_step_ >= 0));
+        }
+    }
+    // A TRK held + STOP: that track muted; + PLAY: heard again (simon, live: from any screen, the same mute as GLOBAL's), and back
+    // where it was. STOP never stops the music with a TRK held (simon, 25 Dec): where it can't mute, nothing. true: the key is used.
+    bool trk_stop_play(int key) {
+        if (key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6) return false;
+        int held = -1;
+        for (int i = 0; i < kTrackCount; i++) if (trk_down_[i]) held = i;
+        if (held < 0) return false;
+        const bool off = key == ENAGA_KEY_F6, runs = song_clock_.running();
+        if (trk_apart_ || (was_mode_ == kSongs && songs_page_ == 2 && !runs)) {   // (a song stopped: which morceau's?)
+            if (off && runs) key_long_[key] = true;
+            return off && runs;
+        }
+        key_long_[key] = true;
+        if (solo_by_ == held) groove_.set_mutes(solo_was_), solo_by_ = -1;   // (held a little long for STOP or PLAY: no solo meant)
+        trk_long_[held] = trk_used_[held] = true, trk_take_ = -1;   // (let go: nothing more)
+        if (was_rec_ && !recording_) recording_ = true;
+        mode_ = was_mode_, menu_ = was_menu_, track_ = was_track_, drum_one_ = was_drum_, track_page_ = was_page_, bank_ = was_bank_;
+        chain_live_ = was_live_, from_order_ = was_order_, lane_track_ = was_lane_;
+        const int t = kTrackOrder[held];
+        mutes_undo_ = kMutesNone;
+        const bool given = !off && place_unmute(t);
+        groove_.set_muted(t, off);
+        show_text(off ? "MUET" : !given && groove_.place_mutes(t) ? "STEP TENU+TRK: COUPE" : "ON ENTEND");   // (cut by the song's place: there)
+        return true;
+    }
+    // PLAY while it plays: every track and note heard again. FUNC + CLR gives them back as they were, FUNC + OK does it again (simon,
+    // 25 Dec), in their turn among the changes of the undo list; a track muted or soloed by hand since: nothing to give back.
+    enum MutesUndo : uint8_t { kMutesNone, kMutesGone, kMutesBack };
+    void all_heard() {
+        groove_.resume_all();
+        groove_.set_mutes({0, 0, false});
+    }
+    void play_unmutes() {
+        bool any = groove_.any_paused();
+        for (int t = 0; t < kTrackCount; t++) any = any || groove_.muted(t);
+        if (any && song_clock_.running()) {
+            mutes_were_ = groove_.mutes();
+            for (int t = 0; t < kTrackCount; t++) {
+                rows_were_[t] = 0;
+                for (int r = 0; r < kRows; r++) rows_were_[t] = uint8_t(rows_were_[t] | uint32_t(groove_.row_paused(t, r)) << r);
+            }
+            all_heard();
+            mutes_undo_ = kMutesGone, mutes_at_ = history_at_;
+            if (on_track() || mode_ == kOverview) said("TOUT SE JOUE", nullptr, true); else show_text("TOUT SE JOUE");
+        } else groove_.resume_all();
+    }
+    bool undo_mutes(int by) {                          // true: it was their turn
+        if (by < 0 ? mutes_undo_ != kMutesGone || history_at_ > mutes_at_ : mutes_undo_ != kMutesBack || history_at_ < mutes_at_) return false;
+        if (by < 0) {
+            groove_.set_mutes(mutes_were_);
+            for (int t = 0; t < kTrackCount; t++) for (int r = 0; r < kRows; r++) groove_.set_row_paused(t, r, rows_were_[t] >> r & 1u);
+        } else all_heard();
+        mutes_undo_ = by < 0 ? kMutesBack : kMutesGone;
+        show_text(by < 0 ? "MUTES REVENUS" : "TOUT SE JOUE");
+        return true;
+    }
+    MutesUndo mutes_undo_ = kMutesNone;
+    int mutes_at_ = 0;                                 // where the undo list was then
+    Groove::Mutes mutes_were_ = {};
+    uint8_t rows_were_[kTrackCount] = {};
+    bool trk_down_[kTrackCount] = {}, trk_apart_ = false;   // a TRK under the finger, whatever the screen
+    int trk_take_ = -1;                                // the recordings: the TRK to load it on once let go
     // A TRK pad held, on every screen, a menu open or not: SOLO, every other track muted; held again, the mutes as they
     // were; another held, that one alone (simon: one at a time, the same mutes as by hand: Groove::turn_solo). Tapped in GLOBAL: its track
     // off or on again, during a solo too. A solo is six mutes, nothing more (simon): no screen says SOLO, the tracks muted show. Live only: never recorded (simon).
     void mute_track(int i, bool held) {
         const int t = kTrackOrder[i];
         if (!held && place_unmute(t)) return;
+        mutes_undo_ = kMutesNone;
         if (held) {
             solo_was_ = groove_.mutes(), solo_by_ = i;
             const bool alone = groove_.turn_solo(t);
@@ -8405,9 +8471,9 @@ private:
         static const char *const kOverH[] = {"GLOBAL (F7)", "F7=AUTOMATIONS", "TRK*MUET =SOLO", "POINT: REGLAGE CHANGE", "(LES PADS JOUENT)", "A-D*GROUPES", "  DU MORCEAU", "  OK: SORTIE", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", "SOUS ECRAN &:BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "FUNC+HAUT: COPIE BLOC",
             "FUNC+BAS: COLLE BLOC", "HAUT/BAS: LIGNE", "  PISTE OU GLOBAL", "  A-D ET VALUE: SIENS", "{}: BOUCLE DES $", "  1/2 A 16 MESURES", "LIGNE GLOBAL, VALUE:", "  AMPLITUDE DES $", "  0 A 150%,*COUPE", "C, GAMME PERSO: PIANO", "  PAD+HAUT/BAS, OCT.", "CLR*DERNIER BOUTON", "CLR=LES 4", "CLR TENU + BOUTON:", "  ENLEVE SON $", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+{}: DOUBLER", "CLR: EFFACER",
-            "VALUE: SON ICONE", "VALUE*NOM", "  STEP, PADS: LETTRES", "  OCTAVE+: CHIFFRES", "  }: ESPACE", "  CLR: EFFACE", "  OK: GARDER", "REC: EXPORTER", "  UN WAV PAR PISTE", "  + LE MIX", "SOUS ECRAN &:PRISES", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE*NOM", "  DOSSIER + TRK7:", "  DANS LE LOOPER", nullptr};
+            "VALUE: SON ICONE", "VALUE*NOM", "  STEP, PADS: LETTRES", "  OCTAVE+: CHIFFRES", "  }: ESPACE", "  CLR: EFFACE", "  OK: GARDER", "REC: EXPORTER", "  UN WAV PAR PISTE", "  + LE MIX", "SOUS ECRAN &:PRISES", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  TRK+STOP: MUET", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE*NOM", "  DOSSIER + TRK7:", "  DANS LE LOOPER", nullptr};
         static const char *const kChainH[] = {"SONG (F4)", "DES MORCEAUX DE SUITE", "STEP: UNE PLACE", "A: QUEL MORCEAU ICI", "B: COMBIEN DE FOIS", "C: LE PASSAGE", "D: SA LONGUEUR", "OK: ENTRER DEDANS", "  F4: REMONTER",
-            "OK SUR VIDE: NOUVEAU", "A*SES 16 MORCEAUX", "VALUE: SONG 1 A 16", "  VALUE*SON NOM", "STEP TENU: TRK, PADS", "  COUPE PISTES, BLOCS", "TRK, LA SONG JOUE:", "  A-D EN DIRECT", "B-D POUSSE: PASSAGE", "  PLAY: L'ECOUTER", "  {}: FIN OU DEBUT", "  HAUT/BAS: UN AUTRE", "F7: AUTOMATIONS", "  REC, PUIS A-D", "  TRK: CELLES DE", "  CETTE PISTE", "CLR*OTE LA PLACE", "CLR=VIDE LA SONG", "  $  : LES 4 ICI", "CLR TENU + STEP:", "  PLACE PAR DEFAUT", "  + BOUTON: SON $", nullptr};
+            "OK SUR VIDE: NOUVEAU", "A*SES 16 MORCEAUX", "VALUE: SONG 1 A 16", "  VALUE*SON NOM", "STEP TENU: TRK, PADS", "  COUPE PISTES, BLOCS", "TRK, LA SONG JOUE:", "  A-D EN DIRECT", "TRK+STOP: MUET", "B-D POUSSE: PASSAGE", "  PLAY: L'ECOUTER", "  {}: FIN OU DEBUT", "  HAUT/BAS: UN AUTRE", "F7: AUTOMATIONS", "  REC, PUIS A-D", "  TRK: CELLES DE", "  CETTE PISTE", "CLR*OTE LA PLACE", "CLR=VIDE LA SONG", "  $  : LES 4 ICI", "CLR TENU + STEP:", "  PLACE PAR DEFAUT", "  + BOUTON: SON $", nullptr};
         static const char *const kChainF[] = {"FUNC (SONG)", "HAUT: COPIE LA PLACE", "BAS: LA COLLE", "  (OU LE MORCEAU PRIS", "  DANS UNE LISTE)", "{} &: DOUBLE A COTE", "CLR: ANNULER", "OK: REFAIRE", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: SES REGLAGES",
             "CLR: EFFACER", "CRAYON: RETOUR", nullptr};
@@ -10319,7 +10385,8 @@ private:
     }
     int pad_shift_row_ = -1, pad_shift_sum_ = 0;
     Mode was_mode_ = kPlaying;
-    int was_track_ = 0, was_drum_ = -1, was_page_ = 0, was_bank_ = -1;
+    int was_menu_ = 0, was_track_ = 0, was_drum_ = -1, was_page_ = 0, was_bank_ = -1, was_lane_ = -1;
+    bool was_rec_ = false, was_live_ = false, was_order_ = false;
     uint32_t pad_shift_at_ = 0;
     int pad_held_row() const {
         if (simple()) return -1;                         // (a pad held is only played there)
@@ -10399,7 +10466,7 @@ private:
     }
     void stop_led(bool playing) {                      // a pad or a TRK held while playing: STOP would mute it (orange)
         bool held = playing && pad_held_row() >= 0;
-        for (int i = 0; i < kTrackCount && !held; i++) held = trk_held_[i];
+        for (int i = 0; i < kTrackCount && !held; i++) held = trk_down_[i];
         if (held) enaga::button_led(ENAGA_KEY_F6, 10, 5);
         else enaga::button_led(ENAGA_KEY_F6, playing ? 2 : 6, 0);
     }

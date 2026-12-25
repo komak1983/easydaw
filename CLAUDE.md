@@ -81,6 +81,8 @@ tests on the device; replies to them are short and in simple French.
   the track's loop, the track takes the bars it needs once the hand is off (`grow_for_length`).
 - In a menu (A-D), the four groups are tabs at the top; the open letter pushed again does nothing, OK leaves and does that alone (`ok_quiet`: a second
   without touching the bars or blocks). TRK again: MIDI, SYNTHESE, PISTE, MIDI..., never out (simon, 25 Dec); TRK held: SOLO on every screen, nothing closed (simon, 24 Dec).
+  TRK held + STOP / PLAY: that track muted / heard, on every screen (`trk_stop_play`, before each screen's own keys); STOP never stops the music with a TRK held. PLAY's
+  mutes come back with FUNC + CLR (`play_unmutes`, `undo_mutes`; simon, 25 Dec).
 - One rule for what a knob sets (simon, 23 Dec): a STEP held, that step; a pad held, that sound; nothing held, the whole track. The drums: the kit's
   knobs go over each drum's own (`kit()`, `Groove::kKit` lanes; `kit_k`, `kit_target`), recorded too; the top shows the drum's name or the kit's (`drum_shown`).
   The voices: what is read as a sound starts can be a pad's own, an offset over the track's (`Groove::kPadOwn`, `pad_with`; app: `pad_kind`, `pad_strip`);

@@ -473,9 +473,9 @@ Lâcher le `STEP` : fini. `CLR` pendant qu'on le tient (ou l'inverse) efface les
 - Sur `GLOBAL`, toucher un `TRK` la rend muette (ou la remet), pendant un solo aussi.
 - **Solo**, pareil sur tous les écrans, menu ouvert ou non (sauf la grille d'une song, la liste des prises et le mode simple, où `TRK` a un autre rôle) : tenir un `TRK` = **SOLO** : toutes les autres pistes deviennent muettes, et celle-là s'entend, même si elle était muette. Un solo est donc un simple mute des autres. Tenir encore ce `TRK` l'enlève : les pistes muettes d'avant le solo reviennent, comme elles étaient. Tenir un autre `TRK` : on n'entend plus que lui. Pour entendre une piste de plus pendant un solo, remets-la comme d'habitude (`TRK` + `PLAY`, ou toucher son `TRK` sur `GLOBAL`). Rien d'autre ne le signale que les pistes muettes : barrées sur `GLOBAL`, `TRK` blancs, carrés vides en haut de l'écran.
 - Dans un menu, tenir un `TRK` ne le ferme pas : on règle la piste en l'écoutant seule.
-- **De n'importe quel écran** : tenir un `TRK` + `STOP` coupe cette piste, `TRK` + `PLAY` la remet (on reste où l'on est).
-- `PLAY` seul pendant la lecture remet tout, pistes coupées et notes en pause, et finit le solo.
-- Mute et solo se jouent en direct, ils ne s'enregistrent pas et `FUNC + CLR` n'y touche pas ; les pads jouent toujours. Le morceau garde ses pistes muettes, pas le solo.
+- **De n'importe quel écran** : tenir un `TRK` + `STOP` coupe cette piste, `TRK` + `PLAY` la remet (on reste où l'on est). Dans une song qui joue, c'est la piste du morceau en cours ; à l'arrêt, sur la grille d'une song, il n'y a rien à couper. Tant qu'un `TRK` est tenu, `STOP` n'arrête jamais la musique : là où `TRK` fait autre chose (un `STEP` tenu dans une song, la fenêtre d'un passage, le clavier des noms), il ne fait rien.
+- `PLAY` seul pendant la lecture remet tout, pistes coupées et notes en pause, et finit le solo. `FUNC + CLR` rend les mutes, les pauses et le solo d'avant, `FUNC + OK` remet tout de nouveau ; plus après avoir coupé ou remis une piste à la main.
+- Mute et solo se jouent en direct, ils ne s'enregistrent pas, et `FUNC + CLR` ne rend que ceux que `PLAY` a enlevés ; les pads jouent toujours. Le morceau garde ses pistes muettes, pas le solo.
 - Une piste coupée ou cachée par un solo finit tout de suite ses notes sur `CANAL OUT` : rien ne reste tenu sur l'instrument branché. Une note tenue au pad continue.
 - **En haut à gauche**, le numéro du `TRK` de la piste ouverte (1 à 7), son icône, puis son nom ; lecture ou arrêt tout à droite. Le numéro est là sur tous ses écrans, aide allumée ou non.
 - **Les 7 petits carrés** au-dessus de la barre de volume sont les 7 pistes, dans l'ordre des `TRK` : plein = on l'entend, vide = muette, un trait dessous = la piste ouverte. Avec l'aide allumée, ils sont à droite de sa deuxième ligne quand il y a la place, et toujours sur le séquenceur dès qu'une piste est muette (`ON ENTEND`).
@@ -625,7 +625,7 @@ Sur la ligne `GLOBAL`, `VALUE` règle l'ampleur de **toutes les automations**, c
 
 - Le nombre à droite d'une courbe est sa longueur en mesures : gris, celle de sa ligne ; blanc, la sienne. Un filtre sur 3 mesures et un volume sur 4 ne retombent ensemble que toutes les 12 mesures : la boucle bouge toujours.
 - Une courbe réglée à part garde sa longueur quand on change celle de sa ligne. Ramenée à la longueur de la ligne, elle la suit de nouveau.
-- `MUET`, `STEP + A-D` et les roulements restent sur le bloc.
+- `STEP + A-D` et les roulements restent sur le bloc.
 - `VALUE` redessine n'importe quelle courbe de la liste, même celle d'un réglage absent de `A`-`D`. Sans `REC` et `PLAY`, il ne change rien.
 - Enlever une automation ne change pas le réglage : il reste où il est. `FUNC + CLR` la rend.
 - Quand la boucle d'une piste est sur `BLOC`, on voit (et on enlève) les automations du bloc qui joue, pas celles des autres blocs.
@@ -773,7 +773,7 @@ Pour Ableton ou un autre logiciel : `REC` sur un morceau, puis `OK`. L'appli ran
 - **Les 16 `STEP`** posent ou enlèvent les notes, sur la ligne du dernier pad touché. Ils font 2 mesures de 8 pas, toujours toutes visibles.
 - **`REC` court**, puis `PLAY` : ce qu'il joue sur les pads s'enregistre. Les boutons tournés, eux, ne s'enregistrent pas.
 - **`F8`** : un autre kit ou un autre instrument, avec `▲ / ▼`, puis `OK`.
-- **`F7`** : tout le morceau. Un `TRK` y coupe ou remet sa piste.
+- **`F7`** : tout le morceau. Un `TRK` y coupe ou remet sa piste. Sur tous les écrans, `TRK` tenu + `STOP` la coupe aussi, `TRK` + `PLAY` la remet.
 - **La vitesse** : `FUNC` + `VALUE` tourné, de 80 à 180 (sauf sur la page `SONG`).
 - **`FUNC`** touché seul annule. **`CLR`**, un appui court, efface la ligne choisie ; tenu trop longtemps, il n'efface rien et l'écran dit `APPUI PLUS COURT`.
 
@@ -917,7 +917,7 @@ Pas touchés : `ETIREMENT`, `TRANSPOSE` et `MODE` des sons enregistrés (`F8`, o
 | `REC` | enregistrer les pads et les boutons ; `F4` : exporter le morceau | un son au micro | enregistrer ce qui sort (`PLAY` lance, `STOP` finit) |
 | `F3` | le bandeau d'aide, allumé ou éteint | le manuel de l'écran | |
 | `F4` | les morceaux ; onglet `SONG` : les enchaîner ; onglet `PRISES` : enregistrements et exports | musique arrêtée : le [mode simple](#le-mode-simple-pour-un-enfant) | |
-| `PLAY` | lancer ; en lecture : tout ce qui est coupé revient | | tapé en rythme : le tempo |
+| `PLAY` | lancer ; en lecture : tout ce qui est coupé revient (`FUNC + CLR` : comme avant) | | tapé en rythme : le tempo |
 | `STOP` | arrêter, et écrire sur la carte | | |
 | `F7` | `GLOBAL` : tout le morceau | toutes les automations | |
 | `F8` | le son de la piste ; batterie : onglet `SON`, `IMPORTER UN KIT` ; onglet `ETIRER` : étirer, transposer | les sons enregistrés du morceau | |

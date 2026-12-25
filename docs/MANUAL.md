@@ -473,9 +473,9 @@ Let go of the `STEP`: done. `CLR` while you hold it (or the other way round) cle
 - In `GLOBAL`, touching a `TRK` mutes it (or brings it back), during a solo too.
 - **Solo**, the same on every screen, a menu open or not (except a set's grid, the list of takes and the simple mode, where `TRK` does something else): holding a `TRK` = **SOLO**: all the other tracks are muted, and that one is heard, even if it was muted. So a solo is simply a mute of the others. Holding that `TRK` again takes it off: the mutes from before the solo come back, as they were. Holding another `TRK`: you hear only that one. To hear one more track during a solo, unmute it as usual (`TRK` + `PLAY`, or touch its `TRK` in `GLOBAL`). Nothing else shows it but the muted tracks: crossed out in `GLOBAL`, white `TRK`s, empty squares at the top of the screen.
 - In a menu, holding a `TRK` does not close it: you adjust the track while hearing it alone.
-- **From any screen**: `TRK` held + `STOP` mutes that track, `TRK` + `PLAY` brings it back (you stay where you are).
-- `PLAY` alone during playback brings everything back, muted tracks and paused notes, and ends the solo.
-- Mute and solo are played live, they are not recorded and `FUNC + CLR` does not touch them; the pads always play. The song keeps its muted tracks, not the solo.
+- **From any screen**: `TRK` held + `STOP` mutes that track, `TRK` + `PLAY` brings it back (you stay where you are). In a set that plays, it is the track of the song playing; stopped, on a set's grid, there is nothing to mute. As long as a `TRK` is held, `STOP` never stops the music: where `TRK` does something else (a `STEP` held in a set, a passage's window, the keyboard for names), it does nothing.
+- `PLAY` alone during playback brings everything back, muted tracks and paused notes, and ends the solo. `FUNC + CLR` gives back the mutes, the pauses and the solo from before, `FUNC + OK` brings everything back again; no longer once a track has been muted or unmuted by hand.
+- Mute and solo are played live, they are not recorded, and `FUNC + CLR` only gives back those that `PLAY` took off; the pads always play. The song keeps its muted tracks, not the solo.
 - A track muted, or silenced by a solo, ends its notes on `CHAN OUT` at once: nothing stays held on the connected instrument. A note held on a pad goes on.
 - **Top left**, the number of the open track's `TRK` (1 to 7), its icon, then its name; play or stop at the far right. The number is there on all its screens, help on or off.
 - **The 7 small squares** above the volume bar are the 7 tracks, in the order of the `TRK`s: full = heard, empty = muted, a line below = the track open. With the help on, they are at the right of its second line when there is room, and always on the sequencer as soon as a track is muted (`UNMUTED`).
@@ -625,7 +625,7 @@ On the `GLOBAL` line, `VALUE` sets how far **all the automations** move, the son
 
 - The number at the right of a curve is its length in bars: grey, its line's; white, its own. A filter over 3 bars and a volume over 4 only meet again every 12 bars: the loop keeps moving.
 - A curve set on its own keeps its length when its line's changes. Brought back to the line's length, it follows it again.
-- `MUTE`, `STEP + A-D` and the rolls stay on the block.
+- `STEP + A-D` and the rolls stay on the block.
 - `VALUE` draws any curve of the list again, even that of a setting that is not on `A`-`D`. Without `REC` and `PLAY`, it changes nothing.
 - Removing an automation does not change the setting: it stays where it is. `FUNC + CLR` brings it back.
 - When a track's loop is on `BLOCK`, you see (and remove) the automations of the block playing, not those of the other blocks.
@@ -773,7 +773,7 @@ Turning the unit off doesn't leave it: the app opens again in simple mode.
 - **The 16 `STEP` keys** place or remove notes, on the line of the last pad touched. They make 2 bars of 8 steps, always all in view.
 - **Short `REC`**, then `PLAY`: what they play on the pads is recorded. The knobs they turn are not.
 - **`F8`**: another kit or another instrument, with `▲ / ▼`, then `OK`.
-- **`F7`**: the whole song. There, a `TRK` mutes its track or brings it back.
+- **`F7`**: the whole song. There, a `TRK` mutes its track or brings it back. On every screen, `TRK` held + `STOP` mutes it too, `TRK` + `PLAY` brings it back.
 - **The speed**: `FUNC` + `VALUE` turned, from 80 to 180 (except on the `SET` page).
 - **`FUNC`** tapped alone undoes. **`CLR`**, a short press, clears the chosen line; held too long, it clears nothing and the screen says `PRESS SHORTER`.
 
@@ -917,7 +917,7 @@ Not touched: `TIME STRETCH`, `PITCH SHIFT` and `MODE` of the recorded sounds (`F
 | `REC` | record the pads and knobs; `F4`: export the song | a sound from the microphone | record what comes out (`PLAY` starts, `STOP` ends) |
 | `F3` | the help band, on or off | the manual for the screen | |
 | `F4` | the songs; `SET` tab: play them in a row; `TAKES` tab: recordings and exports | music stopped: [simple mode](#simple-mode-for-a-child) | |
-| `PLAY` | start; during playback: everything muted comes back | | tapped in time: the tempo |
+| `PLAY` | start; during playback: everything muted comes back (`FUNC + CLR`: as before) | | tapped in time: the tempo |
 | `STOP` | stop, and write to the card | | |
 | `F7` | `GLOBAL`: the whole song | all the automations | |
 | `F8` | the track's sound; drums: `SOUND` tab, `IMPORT A KIT`; `STRETCH` tab: stretch, transpose | the song's recorded sounds | |

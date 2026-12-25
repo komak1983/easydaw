@@ -167,6 +167,9 @@ private:
 // winds, an organ, strings, a choir.
 enum Model : int { kFlute, kClarinet, kOboe, kSax, kOrgan, kStrings, kChoir, kCello, kModelCount };
 
+}  // namespace easydaw
+extern "C" { extern volatile int demo_bow; extern float demo_b[8]; }
+namespace easydaw {
 class WindVoice {
 public:
     // gate: frames, or -1 until note_off(). filter: 0 dark to 1 bright (0.7 as made); bright: times as bright;
@@ -186,7 +189,7 @@ public:
     // go on into the next one. link: before start(), kSlur (another pitch: it moves there, the breath sinking a little) or
     // kAgain (the same one: a light tongue), kNew otherwise.
     enum Link { kNew, kSlur, kAgain };
-    bool can_link() const { return bore_ && instrument_ <= kSax && singing(); }
+    bool can_link() const { return bore_ && (instrument_ <= kSax || (instrument_ == kCello && demo_bow)) && singing(); }
     bool ending() const { return can_link() && (stage_ == kRelease || (gate_ > 0 && float(gate_) < 0.06f * rate_)); }
     int model() const { return instrument_; }
     void set_link(Link link) { link_ = link; }
@@ -249,6 +252,8 @@ private:
     __attribute__((always_inline)) bool beats() const { return bore_ && instrument_ >= kClarinet && instrument_ <= kSax; }
     bool tied_ = false;
     Link link_ = kNew;
+    // The cello between two notes (bow): the string gives way under the finger or the bow, and a rough noise covers the pitch moving.
+    float turn_ = 1.0f, turn_step_ = 0.0f, turn_give_ = 0.0f, turn_rub_ = 0.0f, turn_shake_ = 0.0f, string_was_ = 1.0f, rub_was_ = 0.0f, rub_lp_ = 0.0f, rub_lp2_ = 0.0f, rub_mid_ = 0.0f;
     float slide_ = 0.0f, slide_left_ = 0.0f, slide_step_ = 0.0f;   // from the pitch before (octaves), what is left of the way, a second's
     float dip_ = 0.0f, dip_at_ = 1.0f, dip_step_ = 0.0f, dip_was_ = 1.0f;   // the breath between two notes: how deep, where in it, a second's
     float own_[4] = {};                        // this note's: breath, reed, tongue, tuning (-1 to 1)

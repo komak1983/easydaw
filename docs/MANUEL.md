@@ -250,12 +250,11 @@ Sur la batterie, il règle tout le kit, par-dessus les réglages de chaque son (
 - `DISTO OSC` = un ampli de basse à lampe. La basse reste entière et propre, un grondement dans les médiums vient s'y ajouter. `DISTO` (PISTE) = une pédale overdrive, les graves restent propres.
 - `SUB` (aussi sur les pianos et les nappes) ajoute la même note une octave plus bas ; `OCTAVE +` ajoute l'octave du dessus, avec un grain qui monte avec le bouton.
 - `VIBRATO` : la note commence droite, puis il entre en douceur ; `RETARD VIB` le fait arriver plus tard encore.
-- `VIBRATO` est seul à bouger la hauteur : sur les vents et les cordes, il amplifie le vibrato naturel de l'instrument. `VAGUE` (nappes) fait monter et descendre le volume et la brillance ensemble, à la vitesse de `RYTHME VAGUE`.
-- `PARTIELS` (nappes) : les harmoniques de chaque note montent, d'abord l'octave, puis les suivantes, à volume presque égal. Une flûte saute à l'octave, comme quand on souffle trop fort ; à fond, le son devient sale.
 - `SYNC` (basses) : une deuxième onde, de plus en plus aiguë ; son volume ne bouge pas et la note de base reste dessous.
 
 #### Pianos
 
+- `BRILLANT` : au milieu, l'instrument comme il est fait ; à droite plus clair, à gauche plus sombre.
 - `MARTEAU` = la frappe (sur la `GUITARE` : le doigt, puis un médiator, puis un **archet** qui fait tenir la corde) ; `CORPS` = une caisse en bois qui résonne.
 - `TENUE` = au bout, la note sonne en entier ; vers la gauche, elle s'étouffe, les aigus d'abord. `TON` = au bout, le son entier ; vers la gauche, plus sourd.
 - `RELACHE` dit combien de temps la note sonne une fois lâchée : une corde étouffée à gauche, une corde qui résonne plusieurs secondes à droite. `DECLIN` fait durer aussi la note tenue.
@@ -267,6 +266,11 @@ Sur la batterie, il règle tout le kit, par-dessus les réglages de chaque son (
 - `SOUFFLE` = de l'air dans le son.
 - `VOYELLE` = le son « parle » (a, o, ou) ; sur le `CHOEUR`, elle choisit la voyelle chantée, de A à E, I, O puis U, comme un filtre qui parle (à enregistrer pas à pas).
 - `EVOLUTION` = le son change lentement tout seul.
+- `VIBRATO` est seul à bouger la hauteur : sur les vents et les cordes, il amplifie le vibrato naturel de l'instrument. `VAGUE` fait monter et descendre le volume et la brillance ensemble, à la vitesse de `RYTHME VAGUE`.
+- `PARTIELS` : les harmoniques de chaque note montent, d'abord l'octave, puis les suivantes, à volume presque égal. Une flûte saute à l'octave, comme quand on souffle trop fort ; à fond, le son devient sale.
+- `ARCHET` (`VIOLONCEL`, à la place de `PARTIELS`) : voir [Basses](#basses), le même réglage que sur la `CONTREBAS`.
+- `FLUTE`, `SHAKU`, `CLARINET`, `HAUTBOIS`, `SAXO` : **les notes qui se suivent sont liées**, comme jouées d'un seul souffle. La hauteur passe d'une note à l'autre sans nouvelle attaque ; la même note deux fois de suite est séparée par un léger coup de langue. Pour lier deux notes au séquenceur, la première doit durer jusqu'à la suivante ; après un silence, l'attaque est entière. Les accords, l'arpège et l'écho MIDI ne sont pas liés.
+- `SHAKU` : une flûte à souffle. On entend l'air au départ de chaque note, et le vibrato, lent, arrive tard. `CHOEUR` : plusieurs voix qui montent doucement ; `ATTAQUE` dit en combien de temps.
 
 #### Voix : SPLIT, KEY, LOOPER
 

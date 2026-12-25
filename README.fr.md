@@ -25,7 +25,7 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 
 ## Les sons
 
-**La batterie** (TRK 1) est modélisée, à la façon des boîtes à rythmes analogiques : un corps, du bruit, un clic d'attaque et des résonances. Il y a 7 kits de 8 sons, et chaque pad peut aussi prendre un son enregistré. `VARIATION` rend les coups un peu différents les uns des autres, et `ANNEAU` donne une note à n'importe lequel, de la cloche au robot.
+**La batterie** (TRK 1) est modélisée, à la façon des boîtes à rythmes analogiques : un corps, du bruit, un clic d'attaque et des résonances. Il y a 7 kits de 8 sons, et chaque pad peut aussi prendre un son enregistré au micro ou importé de la carte, seul ou par kit. `VARIATION` rend les coups un peu différents les uns des autres, et `ANNEAU` donne une note à n'importe lequel, de la cloche au robot.
 
 **Les instruments** (TRK 2 à 4) sont au nombre de 26, au choix sur chaque piste. Ils sont calculés en direct, avec plusieurs méthodes :
 
@@ -67,8 +67,12 @@ Un son enregistré peut être étiré ou transposé, l'un sans changer l'autre. 
 
 ## Installer
 
+**Sans Enaga sur la SmplTrek** : sur la page [Releases](https://github.com/komak1983/easydaw/releases), télécharger **easydaw-enaga-carte-sd.zip**. Il contient [Enaga](https://github.com/seawaffle/enaga) (de seawaffle, licence MIT), EasyDAW et `LISEZ-MOI.txt`, qui explique comment les installer et comment revenir au logiciel de Sonicware. Pour la SmplTrek seulement.
+
+**Avec Enaga déjà installé** :
+
 1. Sur la page [Releases](https://github.com/komak1983/easydaw/releases), télécharger **easydaw-carte-sd.zip** (dans « Assets »), puis le dézipper.
-2. Copier le dossier `ENAGA` à la racine de la carte SD de la SmplTrek (s'il existe déjà, accepter de fusionner).
+2. Copier le dossier `ENAGA` à la racine de la carte SD de la SmplTrek (s'il existe déjà, accepter de fusionner). **À la mise à jour** : copier d'abord le dossier `ENAGA/DATA/EASYDAW` de la carte sur l'ordinateur. Un morceau enregistré avec la 2.1 ne s'ouvre plus dans une version plus ancienne.
 3. Sur la machine (avec Enaga 1.0 ou plus récent), choisir **EASYDAW** dans le menu.
 4. Au tout premier démarrage, choisir la langue : `◀` **FRANCAIS** ou `▶` **ENGLISH**. C'est gardé sur la carte ; pour changer plus tard, tourner `VALUE` dans le manuel (`F3` tenu).
    L'anglais est traduit par **Robert Taylor** ([son fork](https://github.com/robthecunninglinguist-web/easydaw-en)). Merci à lui !
@@ -141,7 +145,7 @@ Tout ce qu'on a appris en écrivant EasyDAW est réuni sur **une seule page : [d
 - **Le compilateur gratuit de TI (cl6x)** pour les boucles audio : la moitié du processeur, et GitHub le télécharge tout seul. [Comment faire](docs/DEVELOPERS.md#loops-give-the-hot-ones-to-tis-compiler).
 - **Deux chaînes** : la piste ouverte est calculée au dernier moment (pads réactifs), les autres en avance, dans le temps libre : [comment](docs/DEVELOPERS.md#two-chains-the-track-played-by-hand-live-the-others-well-ahead).
 - **Calculer le son 7 blocs en avance** (9,3 ms) pour absorber les pics : [le tampon](docs/DEVELOPERS.md#absorbing-the-peaks-left-compute-the-sound-a-little-ahead-appaheadhpp).
-- **Batterie, voix et basses à 24 kHz** : [moitié moins de calcul](docs/DEVELOPERS.md#half-the-rate-where-the-ear-allows-24-khz).
+- **Batterie, voix, basses et plusieurs vents à 24 kHz**, les aigus refaits ensuite : [moitié moins de calcul](docs/DEVELOPERS.md#half-the-rate-where-the-ear-allows-24-khz).
 - **Les deux petits processeurs (PRU)** : y faire tourner des effets, et ce qu'il faut savoir avant : [les deux puces](docs/DEVELOPERS.md#the-two-chips-effects-on-the-prus).
 - **Une erreur du compilateur GCC** qui décale une écriture, et le garde-fou dans la construction : [l'adresse avancée deux fois](docs/DEVELOPERS.md#a-compiler-fault-to-look-for-an-address-bumped-twice).
 - **Les encodeurs** : ce qu'Enaga envoie vraiment, et une accélération agréable : [la méthode](docs/DEVELOPERS.md#encoders-one-detent-an-event-accelerate-by-the-time-between-detents).

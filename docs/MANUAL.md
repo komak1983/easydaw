@@ -250,12 +250,11 @@ On the drums, it sets the whole kit, over each sound's own settings (shown as `+
 - `OSC DIST` = a tube bass amplifier. The bass stays whole and clean, a growl in the mids is added to it. `DIST` (TRACK) = an overdrive pedal, the lows stay clean.
 - `SUB` (on the pianos and pads too) adds the same note one octave lower; `OCTAVE +` adds the octave above, with a grain that comes in with the knob.
 - `VIBRATO`: the note starts straight, then it eases in; `VIB DELAY` brings it in later still.
-- `VIBRATO` is the only one to move the pitch: on winds and strings it widens the instrument's own vibrato. `WAVE` (pads) makes the level and the brightness swell and sink together, at the speed of `WAVE RATE`.
-- `PARTIALS` (pads): each note's harmonics come up, the octave first, then the next ones, at about the same level. A flute jumps to its octave, as when blown too hard; all the way up, the sound turns dirty.
 - `SYNC` (basses): a second wave, higher and higher; its volume stays put and the note itself stays under it.
 
 #### Pianos
 
+- `BRIGHT`: in the middle, the instrument as it is made; clearer to the right, darker to the left.
 - `HAMMER` = the strike (on `GUITAR`: the finger, then a pick, then a **bow** that keeps the string sounding); `BODY` = a wooden box that resonates.
 - `SUSTAIN` = fully right, the note rings in full; to the left it is muffled, the highs first. `TONE` = fully right, the whole sound; to the left, duller.
 - `RELEASE` says how long the note rings once let go: a muted string on the left, one that rings for several seconds on the right. `DECAY` makes the held note last too.
@@ -267,6 +266,11 @@ On the drums, it sets the whole kit, over each sound's own settings (shown as `+
 - `BREATH` = air in the sound.
 - `VOWEL` = the sound "speaks"; on `CHOIR`, it chooses the vowel sung, from A to E, I, O then U, like a talking filter (worth recording step by step).
 - `EVOLVE` = the sound changes slowly by itself.
+- `VIBRATO` is the only one to move the pitch: on winds and strings it widens the instrument's own vibrato. `WAVE` makes the level and the brightness swell and sink together, at the speed of `WAVE RATE`.
+- `PARTIALS`: each note's harmonics come up, the octave first, then the next ones, at about the same level. A flute jumps to its octave, as when blown too hard; all the way up, the sound turns dirty.
+- `BOW` (`CELLO`, in the place of `PARTIALS`): see [Basses](#basses), the same setting as on `UPRIGHT`.
+- `FLUTE`, `SHAKU`, `CLARINET`, `OBOE`, `SAX`: **notes that follow each other are slurred**, as if played in one breath. The pitch moves from one note to the next without a new attack; the same note twice in a row is parted by a light tongue. To slur two notes in the sequencer, the first must last until the next one; after a silence, the attack is whole. Chords, the arpeggio and the MIDI echo are not slurred.
+- `SHAKU`: a breathy flute. You hear the air as each note starts, and its slow vibrato comes in late. `CHOIR`: several voices that rise gently; `ATTACK` says how long they take.
 
 #### Voices: SPLIT, KEY, LOOPER
 

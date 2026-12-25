@@ -18,7 +18,7 @@ développeurs). Servez-vous : tout est libre, copiez ce qui vous aide.*
   [order the hot code](#order-the-hot-code-spread-it-over-the-caches-sets),
   [compute the sound a little ahead](#absorbing-the-peaks-left-compute-the-sound-a-little-ahead-appaheadhpp),
   [when the load stays high](#the-ring-lends-time-it-does-not-make-any-high-for-long),
-  [longer jobs, in parts](#longer-jobs-two-of-enagas-blocks-at-a-time-in-parts),
+  [longer jobs, in parts](#longer-jobs-several-of-enagas-blocks-at-a-time-in-parts),
   [two chains, live and ahead](#two-chains-the-track-played-by-hand-live-the-others-well-ahead),
   [Enaga's 1 s limit](#enaga-drops-an-app-whose-main-loop-stops-for-a-second),
   [half the rate where the ear allows (24 kHz)](#half-the-rate-where-the-ear-allows-24-khz)
@@ -111,7 +111,9 @@ lands wherever the linker puts it, and nobody notices: EasyDAW 1.7.1 had quietly
 outside, and the load crept back up. So after any change to audio code (a new function, a changed signature), build,
 then run `tools/hot_check.py`: it disassembles the built app, follows every call from the audio entry points
 (`render_job`, `audio`), and lists the functions that lie outside the block, the largest first, with the name to add.
-Add them and build again until it says ~0 KB. The script is short and app-agnostic apart from the two entry names: copy it.
+Add them and build again until it says ~0 KB. The script is short and app-agnostic apart from the entry names: copy it. It follows direct calls only: when a
+function of the sound is called through a register (`Groove::render_part` here), add it to the script's entry points, or all
+it calls is missed.
 
 ## Order the hot code: spread it over the cache's sets
 
@@ -351,12 +353,18 @@ sound back, bit for bit. Not tried on the unit.
 Drums, recorded voices and basses are computed at 24 kHz and brought to 48 kHz once per track (`up2` in
 `groove.cpp`, its loop in `loops.ti.c`): half the samples for everything inside (oscillators, envelopes, the track's
 own effects). Drums and voices together went from 54 to 49 % mean in the emulator, and the basses followed. What is
-lost is above 12 kHz, which a kick, a bass or a voice barely has, and the dirty effects after it (distortion,
-bit crushing) put highs back anyway. Pianos and pads stay at 48 kHz: their top end is heard. Keep each time and
+lost is above 12 kHz, which a bass barely has, and the dirty effects after it (distortion,
+bit crushing) put highs back anyway. The other pianos and pads stay at 48 kHz (`RHODES`, `CYMBALUM` and most winds don't): their top end is heard. Keep each time and
 pitch constant in terms of the rate the voice runs at (`kRate` in `drums.cpp`, `voice.cpp`, `BassVoice::rate()`), so
 a voice can move between rates without retuning.
 The drums' own effects up to FILTRE and the choir run at 24 kHz too; DISTO and what follows stay at 48 kHz: the highs a
 distortion makes are its light.
+
+**Give the highs back on the way up.** `up2` is short, and already takes 2.5 dB off at 8 kHz: fine for a bass, dull on a hi-hat. Two
+other ways up, each once a track, both chosen by ear against the same sound at 48 kHz:
+- `airy` (drums, voices): a filter that corrects that loss and lets some of the highs through mirrored above 12 kHz.
+- `Groove::raise` (`CLARINET`, `HAUTBOIS`, `SAXO`, `SHAKU`, `VIOLONCEL`, `ORGUE`, `CHOEUR`): a longer half-band filter, flat to 9 kHz, then new highs made
+  from the highest octave kept (rectified, so an octave up, less its lows), added in proportion. 0.4 point of load in the emulator.
 
 ## Loops: give the hot ones to TI's compiler
 

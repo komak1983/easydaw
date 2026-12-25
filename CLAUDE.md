@@ -140,6 +140,8 @@ tests on the device; replies to them are short and in simple French.
   (simon). The middles are worked out in main context (`settle_some`), only when it isn't at 100. A lane just written is the hand's (`in_hand`).
 - The drums' FORME, TENUE (`kDrumBody`, `kKitBody`, `drum_body`), SPLIT's ACCELERE (`kSplitSlow`, `rush_target`: kept the other way round), the LOOPER's ARRET BANDE (`kVoiceFrom`): at 0,
   bit for bit as without them.
+- The drums' TENSION (`tension_target`, `DrumVoice::set_slide`, `set_tension`; simon, 25 Dec): never a sweep. A kick or a tom: the attack to the bit, then the body on another
+  note, joined in 45 ms (validated); the others from the hit on, tight and short or slack and long. Recorded: `low_sound` a note, else `choke_sample`. SPLIT keeps CHUTE HAUTEUR.
 - SWING (`swing.hpp`, simon): -25 wide (the off beat late) to 25 tight (every other 16th), in the song as 25 to 75; placed at each beat's start, so a knob turned
   loses no step. The drums' own goes over it (`drum_swing`; MIDI A D): their notes wait or start from the step before, as DECALE (`drum_late`, `prefire`). Host test `swing`.
 - The movements under the playhead are kept side by side (`Groove::col_`, `sync_column`): the audio reads `moved_now(lane)`, never the

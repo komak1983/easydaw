@@ -221,7 +221,7 @@ Sur la batterie, il règle tout le kit, par-dessus les réglages de chaque son (
 |---|---|---|---|---|---|---|---|
 | **A TIMBRE** | TIMBRE SON, DOSE BRUIT, VARIATION, FILTRE | COUPURE, RESONANCE, SUB, OCTAVE + | BRILLANT, INHARMONIE, SUB, OCTAVE + | BRILLANT, RESONANCE, SUB, OCTAVE + | ROBOT, VOIX ROBOT, DEBUT, FIN | UNISSON, ECART, DEBUT, FIN | ROBOT, VOIX ROBOT, DEBUT, FIN |
 | **B MOUVEMENT** | FLANGER, TEMPS FLANG, ANNEAU, NOTE ANNEAU | VIBRATO, SYNC, WAH, BALAYE | VIBRATO, TON, TREMOLO, RYTHME TREMOLO | VIBRATO, RETARD VIB, VAGUE, RYTHME VAGUE | VIBRATO, RETARD VIB, TREMOLO, RYTHME TREMOLO | ENVERS, VARIATION, TREMOLO, RYTHME TREMOLO | VIBRATO, RETARD VIB, TREMOLO, RYTHME TREMOLO |
-| **C ENVELOPPE** | ATTAQUE CLIC, CHUTE HAUTEUR, ENVELOPPE, TENUE | ATTAQUE, RELACHE, CLAQUE, GLISSE | ATTAQUE, RELACHE, DECLIN, DURETE | ATTAQUE, RELACHE, PARTIELS, DURETE | ATTAQUE, RELACHE, SCRATCH, CHUTE HAUTEUR | ATTAQUE, RELACHE, SCRATCH, GLISSE | ATTAQUE, RELACHE, SCRATCH, ARRET BANDE |
+| **C ENVELOPPE** | ATTAQUE CLIC, TENSION, ENVELOPPE, TENUE | ATTAQUE, RELACHE, CLAQUE, GLISSE | ATTAQUE, RELACHE, DECLIN, DURETE | ATTAQUE, RELACHE, PARTIELS, DURETE | ATTAQUE, RELACHE, SCRATCH, CHUTE HAUTEUR | ATTAQUE, RELACHE, SCRATCH, GLISSE | ATTAQUE, RELACHE, SCRATCH, ARRET BANDE |
 | **D ONDE** (SPLIT, LOOPER : **LECTURE** ; KEY : **GRAIN**) | FORME, DISTO SON, CRUNCH SON, ABIME | FORME, DISTO OSC, LARGEUR ONDE, DETUNE | MARTEAU, CORPS, TENUE, DETUNE | SOUFFLE, VOYELLE, EVOLUTION, DETUNE | ENVERS, VARIATION, BEGAIE, ACCELERE | GRAIN SON, TAILLE GRAIN, NUAGE SON, HAUT NUAGE | ENVERS, ENVEL BEGAIE, BEGAIE, ACCELERE |
 
 #### Toute la piste, ou un seul pad
@@ -237,6 +237,7 @@ Sur la batterie, il règle tout le kit, par-dessus les réglages de chaque son (
 
 - `FORME` rend le son plus carré, de rond à 8 bits, sans monter le volume (sur les sons déjà carrés du kit `BIP`, elle l'arrondit).
 - `TENUE` garde le coup à son plus fort, jusqu'à une demi-seconde, avant qu'il s'éteigne : une grosse caisse devient une basse. Il tient la note du son ; le souffle n'est tenu que sur les sons qui ne sont que du souffle, comme le charley.
+- `TENSION` tend la peau à droite, la détend à gauche, sans adoucir la frappe. Grosse caisse et toms : la note du corps seule, un demi-ton par cran, deux octaves au plus (pour l'accorder sur la basse sans toucher à la frappe). Caisse claire, dès la frappe : plus sèche et étouffée à droite, presque un rimshot ; plus grave et plus longue à gauche. Charleys, cymbales et claps : plus aigus et plus courts à droite, plus sombres et ouverts à gauche.
 - Sur un son à toi, enregistré ou importé, les mêmes boutons font la même chose avec ce qu'il y a dans le son : voir [Tes sons de batterie](#tes-sons-de-batterie).
 - `ANNEAU` multiplie le son par une note, d'une résonance de cloche à une voix de robot ; `NOTE ANNEAU` choisit cette note dans la gamme du morceau, sur 5 octaves (enregistrée pas à pas, elle fait jouer une petite mélodie au son). Les graves du son restent intacts.
 - `DISTO SON` : une pédale overdrive, douce, qui laisse les graves propres.
@@ -272,7 +273,7 @@ Sur la batterie, il règle tout le kit, par-dessus les réglages de chaque son (
 
 - `ENVERS` : le son joué à l'envers, OUI à droite, NON à gauche.
 - `GLISSE` (KEY) : la note part de la précédente.
-- `CHUTE HAUTEUR` (SPLIT, comme la batterie) : 0 au milieu ; à droite, le son part de plus haut et descend sur sa note ; à gauche, il part de plus bas et monte.
+- `CHUTE HAUTEUR` (SPLIT) : 0 au milieu ; à droite, le son part de plus haut et descend sur sa note ; à gauche, il part de plus bas et monte.
 - `VARIATION` : chaque coup un peu différent (départ, hauteur, force).
 - `SCRATCH` : la main sur le disque. Tourner à gauche ramène la tête de lecture en arrière, à droite l'avance ; main immobile, le disque s'arrête. Lâché un quart de seconde, le bouton revient à 0 et le son repart ; une boucle du LOOPER reprend pile sur le tempo. Avec `REC`, le geste s'enregistre, une position par pas : il est rejoué un peu moins finement. Avec `GRAIN SON`, la main tourne le son tel qu'on l'entend, avec ses grains, en avant comme en arrière.
 - `TREMOLO` = le volume qui ondule ; `RYTHME TREMOLO` tout à gauche = une lente dérive au hasard, puis un vrai trémolo, jusqu'à un grésillement (40 fois par seconde).
@@ -344,7 +345,7 @@ Chaque pad de la batterie peut jouer un son à toi : enregistré au micro (`REC`
 | `TIMBRE SON` | plus sombre | plus brillant, avec des harmoniques, au même volume |
 | `DOSE BRUIT` | enlève le souffle et les aigus au-dessus de 1,5 kHz | ajoute un souffle qui suit le volume du son |
 | `ATTAQUE CLIC` | adoucit l'attaque | la renforce |
-| `CHUTE HAUTEUR` | la hauteur monte au début du coup | elle descend au début du coup |
+| `TENSION` | plus lâche : le corps plus grave, ou plus long | plus tendue : plus aigu, ou étouffé et sec |
 | `FORME`, `DISTO SON` | | plus carré ; plus saturé |
 | `TENUE` | | tient le son en boucle, une demi-seconde au plus |
 
@@ -481,7 +482,7 @@ Hors menu, les boutons A-D ont déjà 4 réglages, les mêmes rôles sur toutes 
 
 | Son | A | B | C | D |
 |---|---|---|---|---|
-| `BATTERIE`, `TECHNO`, `BIP`, `ANALOG` | FILTRE | FLANGER | CHUTE HAUTEUR | CRUNCH SON |
+| `BATTERIE`, `TECHNO`, `BIP`, `ANALOG` | FILTRE | FLANGER | TENSION | CRUNCH SON |
 | `PERCUS`, `NATURE` | FILTRE | FLANGER | TIMBRE SON | CRUNCH SON |
 | `ACIDE` | COUPURE | WAH | RESONANCE | DISTO OSC |
 | `BASSE`, `DOUCE`, `PINCEE`, `TUBA` | FILTRE | WAH | RESO | DISTO OSC |
@@ -749,7 +750,7 @@ Tourner un bouton montre son nom et son dessin en grand. L'appuyer remet le rég
 
 | Piste | A | B | C | D |
 |---|---|---|---|---|
-| **BATTERIE** | FILTRE | CHUTE HAUTEUR | ECHO | CRUNCH SON |
+| **BATTERIE** | FILTRE | TENSION | ECHO | CRUNCH SON |
 | **BASSE** | FILTRE | WAH | DUREE | DISTO OSC |
 | **PIANO** | BRILLANT | RELACHE | ECHO | ARPEGE |
 | **NAPPE** | DURETE | HACHE | VAGUE | > REVERB |

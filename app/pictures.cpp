@@ -17,8 +17,8 @@ const Named kNamed[] = {
     {"COMPRESS", kPicComp}, {"POMPE", kPicPump}, {"PUNCH", kPicPunch}, {"HACHE", kPicChop}, {"AUTOPAN", kPicPan},
     {"VIBRATO", kPicVibrato}, {"VAGUE", kPicVibrato}, {"TREMOLO", kPicTremolo}, {"OCTAVE", kPicOctave}, {"OCTAVE +", kPicOctave}, {"BITS", kPicCrush}, {"ECHANT", kPicCrunch}, {"FLOU", kPicBlur},
     {"ATTAQUE", kPicAttack}, {"RELACHE", kPicRelease}, {"REV TAILLE", kPicRoom}, {"DUB", kPicDub}, {"PEIGNE", kPicComb},
-    {"BEGAIE", kPicStutter}, {"ROBOT", kPicRobot}, {"UNISSON", kPicUnison}, {"GRAIN SON", kPicGrain}, {"NUAGE SON", kPicCloud}, {"CHUTE HAUTEUR", kPicFall}, {"SCRATCH", kPicScratch}, {"ANNEAU", kPicRing},
-    {"FORME", kPicWave}, {"LARGEUR ONDE", kPicWave}, {"SYNC", kPicSync}, {"TENUE", kPicRelease}, {"ARRET BANDE", kPicFall}, {"ACCELERE", kPicStutter}};
+    {"BEGAIE", kPicStutter}, {"ROBOT", kPicRobot}, {"UNISSON", kPicUnison}, {"GRAIN SON", kPicGrain}, {"NUAGE SON", kPicCloud}, {"CHUTE HAUTEUR", kPicFall}, {"TENSION", kPicTension}, {"SCRATCH", kPicScratch}, {"ANNEAU", kPicRing},
+    {"FORME", kPicWave}, {"LARGEUR ONDE", kPicWave}, {"SYNC", kPicSync}, {"TENUE", kPicRelease}, {"ARRET BANDE", kPicStop}, {"ACCELERE", kPicStutter}};
 
 // Sine, a turn = 256: -127 to 127.
 int wave(int turn) {
@@ -424,6 +424,23 @@ void draw_picture(enaga::Canvas &canvas, Picture pic, int x, int y, int w, int h
             p.trace(i, m - far / 256, p.ink);
             far -= far * 3 / wide;
         }
+        break;
+    }
+    case kPicTension: {                                // a drum's skin between its two rims: it hangs (left), it is pulled flat (right)
+        const int rim = 3, sag = (127 - a) * (high * 2 / 3) / 127, half = wide / 2 - rim;
+        p.box(0, 0, rim, high, p.mid), p.box(wide - rim, 0, rim, high, p.mid);
+        for (int i = rim; i < wide - rim; i += 3) p.dot(i, 1, p.faint);
+        p.last = 1;
+        for (int i = rim; i < wide - rim; i++) {
+            const int far = i - wide / 2;
+            p.trace(i, 1 + sag * (half * half - far * far) / (half * half), p.ink);
+        }
+        break;
+    }
+    case kPicStop: {                                   // the tape let go: its speed down to nothing, sooner or later
+        const int from = wide / 5, long_ = 2 + a * (wide - from - 2) / 127;
+        for (int i = from % 3; i < wide; i += 3) p.dot(i, 0, p.faint);
+        for (int i = 0; i < wide; i++) p.trace(i, i < from ? 0 : least(high - 1, (i - from) * (high - 1) / long_), p.ink);
         break;
     }
     case kPicRoom: {                                   // the room round who listens (a: its size, b: its tone, dull to bright)

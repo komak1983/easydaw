@@ -324,6 +324,7 @@ float easydaw_top(const float *x, uint32_t n);
 void easydaw_read_ramp(float *out, const float *d, uint32_t n, float pos, float step, float gain, float dg);
 float easydaw_knock_off(float *x, uint32_t n, float k, float click, float keep);
 uint32_t easydaw_knock(float *x, uint32_t n, float *state, float click, float level, float keep, uint32_t seed);
+void easydaw_choke(float *x, uint32_t n, float *lp, float low, float dlow, float high, float dhigh);
 void easydaw_unhiss(float *x, uint32_t n, float *lp, float down);
 uint32_t easydaw_hit_breath(float *x, uint32_t n, float *lp, float gain, float dg, uint32_t seed);
 void easydaw_brighten(float *x, uint32_t n, float *state, float amount, float level, float push, float *sums);

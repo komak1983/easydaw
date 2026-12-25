@@ -185,6 +185,57 @@ void expander(Checks &t) {
     t.check("COMPRESSE under 0 is kept in the song, the others from 0", h->load_from(*song, nullptr) && h->tone(kPad, kToneComp) == -100 && h->tone(kPad, kToneDrive) == 0 &&
             h->tone_movement(kPad, kToneComp, 2) == -50 && h->tone_movement(kPad, kToneCrush, 2) == 0);
 }
+
+// TENSION on the drums (simon, 25 Dec): a kick's or a tom's body on another note, its attack to the bit; the others tight and short, or
+// slack and long, no pitch moving.
+void tension(Checks &t) {
+    int order = 0, loud = 0;
+    double worst = 0;
+    for (int kit = 0; kit < kKitCount; kit++)
+        for (int row = 0; row < kRows; row++) {
+            const auto hits = [&](int v) {
+                auto g = made();
+                g->set_instrument(kDrums, kit), g->set_synth(kDrums, row, 5, v);
+                return played(*g, 0.6, [&](int i) { if (i == 0 || i == 100) g->hit(kDrums, row, 110); });
+            };
+            const auto plain = hits(0), slack = hits(-64), tight = hits(64);
+            const auto of = [&](const std::vector<float> &x) {   // (how high its power lies, how late)
+                double a = 1e-12, b = 0, late = 0;
+                for (size_t i = 1; i < 12000; i++) a += x[i] * x[i], b += (x[i] - x[i - 1]) * (x[i] - x[i - 1]), late += double(i) * x[i] * x[i];
+                return std::pair<double, double>(std::sqrt(b / a), late / a);
+            };
+            const auto top = [](const std::vector<float> &x) { double m = 0; for (float v : x) m = std::fmax(m, std::fabs(double(v))); return m; };
+            const auto a = of(slack), b = of(tight);
+            const bool note = std::equal(slack.begin() + 100, slack.begin() + 600, tight.begin() + 100);   // (a kick, a tom: heard below)
+            if (!note && !(b.first > 1.01 * a.first || b.second < 0.8 * a.second)) order++, std::printf("    kit %d pad %d: slack %.3f %.0f, tight %.3f %.0f\n", kit, row + 1, a.first, a.second, b.first, b.second);
+            if (top(slack) > 1.6 * top(plain) || top(tight) > 1.6 * top(plain)) loud++, std::printf("    kit %d pad %d: louder (%.2f, %.2f, %.2f)\n", kit, row + 1, top(slack), top(plain), top(tight));
+            worst = std::fmax(worst, corner(slack, 2400) / (corner(plain, 2400) + 0.01));
+        }
+    // TECHNO's kick (50 Hz): its first 12 ms to the bit, then its body right on the note asked.
+    for (int n : {-12, -5, 7, 12}) {
+        const auto kick = [&](int v) {
+            auto g = made();
+            g->set_instrument(kDrums, kKitTechno), g->set_synth(kDrums, 0, 5, v), g->set_param(kDrums, 0, kReverb, 0);
+            return played(*g, 0.6, [&](int i) { if (i == 0) g->hit(kDrums, 0, 110); });
+        };
+        const auto a = kick(0), b = kick(Groove::tension_kept(n));
+        size_t on = 0, same = 0;
+        while (on < a.size() && std::fabs(a[on]) < 1e-5) on++;
+        while (same < a.size() && a[same] == b[same]) same++;
+        const auto pitch = [](const std::vector<float> &x) {
+            double first = 0, last = 0; int count = 0;
+            for (size_t i = 12000; i < 27000; i++) if (x[i - 1] < 0 && x[i] >= 0) { last = double(i) - x[i] / (x[i] - x[i - 1]); if (!count++) first = last; }
+            return 48000.0 * (count - 1) / (last - first);
+        };
+        const double by = 12 * std::log2(pitch(b) / pitch(a));
+        std::printf("  TENSION %+d: the kick's first %.1f ms as made, its body %+.2f semitones\n", n, double(same - on) / 48, by);
+        t.check("TENSION: the attack to the bit, the body on its note", Groove::tension_notch(Groove::tension_kept(n)) == n && same - on > 480 && std::fabs(by - n) < 0.3);
+    }
+    std::printf("  TENSION all the way left: corner x%.2f at most\n", worst);
+    t.check("TENSION: tight, every drum is higher or shorter than slack", order == 0);
+    t.check("TENSION: about as loud", loud == 0);
+    t.below("TENSION left: no jump", worst, 1.5);
+}
 }  // namespace
 
 int main() {
@@ -193,5 +244,6 @@ int main() {
     flanger(t);
     pump(t);
     expander(t);
+    tension(t);
     return t.finish();
 }

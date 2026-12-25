@@ -5803,7 +5803,7 @@ public:
         if (down && trying() && key != ENAGA_KEY_UP && key != ENAGA_KEY_DOWN && key != ENAGA_KEY_LEFT && key != ENAGA_KEY_RIGHT && key != ENAGA_KEY_OK &&
             key != ENAGA_KEY_OCTAVE_LEFT && key != ENAGA_KEY_OCTAVE_RIGHT && key != ENAGA_KEY_F3 && key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6) end_try();
         if (simple()) {
-            if (down && !simple_func_ && mode_ != kSampling && mode_ != kChoosePad && trk_stop_play(key)) return;
+            if (down && !simple_func_ && mode_ != kSampling && mode_ != kChoosePad && trk_stop_play(key)) { simple_trk_ = -1; return; }
             simple_key(key, down);
             return;
         }
@@ -10763,7 +10763,7 @@ private:
                 for (int i = 0; i < kSteps; i++) enaga::step_led(i + 1, i == head ? 10 : 0, i == head && tape_row_ < 0 ? 10 : 0);
                 play_led(playing);
                 stop_led(playing);
-                enaga::button_led(ENAGA_KEY_F2, 0, 0);
+                enaga::button_led(ENAGA_KEY_F2, recording_ ? 10 : 1, 0);
                 return;
             }
         }

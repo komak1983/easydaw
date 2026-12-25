@@ -536,6 +536,11 @@ void Groove::clear_pads(int track) {
     __builtin_memset(perso_[live_][1 + track], 0, sizeof perso_[0][0]);
     pads_serial_ = pads_serial_ + 1;
 }
+void Groove::clear_pad(int track, int row) {
+    if (track <= kDrums || track >= kTrackCount || row < 0 || row >= kRows) return;
+    perso_[live_][1 + track][row] = 0;
+    pads_serial_ = pads_serial_ + 1;
+}
 bool Groove::pads_moved(int track) const {
     if (track <= kDrums || track >= kTrackCount) return false;
     for (int r = 0; r < kRows; r++) if (perso_[live_][1 + track][r]) return true;
@@ -654,13 +659,14 @@ int8_t Groove::raw_at(const Pattern *p, int t, int lane, int step16) const {
     const int n = p->count_[t][row][b] ? p->count_[t][row][b] : kSteps;
     return raw_lane(p, lane)[b * kSteps + j % n % kSteps];
 }
-void Groove::set_track_halves(int t, int halves) {
+void Groove::set_track_halves(int t, int halves, void (*rest)(void *), void *of) {
     if (t < 0 || t >= kTrackCount || halves < 0 || halves > kAutoHalves || halves == rounds_.halves[t]) return;
     if (!rounds_.halves[t] && ((rounds_.stale >> t) & 1u)) {   // what was heard goes on: the blocks on, one after the other, all along
         for (uint16_t &i : rounds_.id) if (i && (i >> 11 & 15) == t) i = 0;
         int s = 0;
         for (int i = 0; i < kLaneTries; i++) {
             uint16_t id;
+            if (rest && i % 32 == 0) rest(of);         // (the sound still reads the blocks': nothing is mapped yet)
             const int lane = lane_try(t, i, &id);
             if (lane < 0) continue;
             bool any = false;
@@ -676,6 +682,7 @@ void Groove::set_track_halves(int t, int halves) {
                     for (int k = 0; k < bars_of(b) * kSteps && st < kAutoSteps; k++, st++) rounds_.mv[st][s] = raw_at(from, t, lane, k);
                 }
             rounds_.id[s] = id;
+            if (rest) rest(of);
         }
         rounds_.stale = uint8_t(rounds_.stale & ~(1u << t));
     }

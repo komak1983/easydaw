@@ -22,6 +22,8 @@ tests on the device; replies to them are short and in simple French.
   IMPORTER UN KIT under the lists: `app/kits.*` reads the folders of `KITS` a little each `step()`, stopped only (host test `kits`), 2.5 s at most. Whatever gives a pad another sound calls
   `drum_whole` (DEBUT, FIN back). DEBUT, FIN: strip lanes `Groove::kDrumCut` (`cut_target`), one drum's, never an A-D of the base screen. Every SYNTHESE knob acts on a recorded sound too
   (`DrumVoice::shape_sample`), nothing at 0: bit for bit the recording; TENUE's loop is looked for by `Groove::settle_holds`.
+- `app/autos.inc`: the AUTOMATIONS screen (F7 held): GLOBAL with another drawing (`autos_`), 8 lines, then a line's settings one by one. An automation is a kind and a number (`auto_code`)
+  as the engine keeps it, by name (`auto_name`): a new kind of movement goes in `each_auto`, `auto_clear`, `auto_value`. One line looked at a frame, never all (the cache).
 - `app/names.inc`: the songs' names (F4 is a list; VALUE pushed) and the takes', one keyboard for both: 16 STEP and 15 pads = 26 letters and 5 drawings (`kFavouriteIcons`;
   the children's cards have 16, `kKidIcons`; simon: few drawings, no meaning given). 7 letters (8 for a take), only what a computer's file name takes: they go in the export's
   folder and its mix (`export_folder`, `mix()`). `TITRES.BIN`; `copy_title`, `forget_title` go with whatever copies or deletes a song. Never through `tr`.
@@ -64,10 +66,11 @@ tests on the device; replies to them are short and in simple French.
 - Robert Taylor's credit for the English translation (README "Merci", top of `lang_en.inc`) stays forever.
 - Every parameter is recordable per step. Most settings range 0-127 (Song v26; two-way ones such as pans, FILTRE and the voices' HAUTEUR -64..64; DUREE, tempo, swing, EQ dB keep their own range). Lower 8 pads always play notes.
 - Two fingers at most; FUNC only for hidden shortcuts. Menus in blocks of 4 (UP/DOWN block, LEFT/RIGHT page).
-  CLR, the same on every screen: once = the chosen thing (note, line, knob turned last), twice = automations, held = all the screen; twice and held always ask (`ask`), each goes through `clearing()` (undo, `Groove::Beside`) and says what went (`said`). Help screens show the main shortcut.
+  CLR clears only what the screen shows (simon, 25 Dec), two levels: once = the chosen thing (note, line, knob turned last), at once; held = all the screen, always asked (`ask`).
+  Held with something, in either order = that alone: a knob (its automation, the setting stays: `clr_turn`), a STEP (`clr_step`), a pad (`clr_pad`, asked; the LOOPER: its loop). The whole track as made: F8, held.
+  Each goes through `clearing()` (undo, `Groove::Beside`) and says what went (`said`). Help screens show the main shortcut.
   In a list of sounds, UP/DOWN choose (and hear, stopped) and OK opens the sound's settings (`open_sound`, `open_recorded`, `loops_list`; simon, 23 Dec).
-- CLR with something held puts it back as made (simon, 23 Dec): a STEP (its A-D too), a pad (`kAskPad`: OK its settings and note, CLR its notes), a TRK
-  (`kAskStrip`; `Groove::settings_back`, `pad_back`: a new setting must go back there). The small point: `target_changed`, `changed_groups`.
+- `Groove::settings_back` (F8, CLR held): a new setting must go back there. The small point: `target_changed`, `changed_groups`.
   An empty STEP held takes the nearest line's note (`take_note`), given back when let go. ROULEMENT and ACCELERE share `kRoll` (`roll_value`).
 - A note's DUREE goes to 64 steps (4 bars, simon): the byte kept doesn't grow with it, so always through `note_quarters` / `note_code`. Longer than
   the track's loop, the track takes the bars it needs once the hand is off (`grow_for_length`).

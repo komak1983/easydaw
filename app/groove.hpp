@@ -1768,7 +1768,8 @@ public:
     };
     bool own_loop(int t) const { return (own_loops_ >> t) & 1u; }
     int track_halves(int t) const { return rounds_.halves[t]; }
-    void set_track_halves(int t, int halves);          // 0 (the block) to kAutoHalves
+    // 0 (the block) to kAutoHalves. rest: called now and then while the blocks' are taken (a track with many: 80 ms otherwise).
+    void set_track_halves(int t, int halves, void (*rest)(void *) = nullptr, void *of = nullptr);
     int loop_steps(int t) const { return own_loop(t) ? rounds_.halves[t] * kHalf : song_steps(); }
     int loop_step(int t) const {                       // -1 stopped
         if (!own_loop(t) || master_head_ < 0) return int(master_head_);
@@ -1820,6 +1821,7 @@ public:
     void start_perso(int scale);                       // the live block's PERSO made again: this scale, no track's pad moved
     bool move_pad(int track, int row, int by);         // PERSO: a pad's note moved, a track's or (-1) every track's; false: at its end
     void clear_pads(int track);                        // that track's pads back on the song's PERSO
+    void clear_pad(int track, int row);                // (one of them)
     bool pads_moved(int track) const;                  // some pad of that track is off the song's PERSO
     int perso_from() const;                            // the scale the live block's PERSO was made from
     void perso_back(int row = -1);                     // the song's 8 pads (or that one) back on that scale (GAMME stays on PERSO, the tracks' own moves too)
@@ -1884,6 +1886,7 @@ public:
         for (int s = 0; s < kMaxSteps; s++) if ((pat_->mute_set_[s] >> track) & 1u) return true;
         return false;
     }
+    bool mute_written(int track, int step) const { return (pat_->mute_set_[step] & pat_->mute_on_[step]) >> track & 1u; }   // (muted by REC there)
     void clear_mute_movements(int track) {
         for (int s = 0; s < kMaxSteps; s++) {
             pat_->mute_set_[s] = uint8_t(pat_->mute_set_[s] & ~(1u << track));

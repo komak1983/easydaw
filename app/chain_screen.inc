@@ -245,6 +245,7 @@
         say(c, 2, 105, "TRK: COUPE UNE PISTE", 9), say(c, 2, 115, "PAD 1-4: LES BLOCS", 9);
     }
     Band chain_band() const {                          // the help on top (band())
+        if (chain_clr_on()) return {chain_view_ == kChainAutos ? "BOUTON:OTE SON $" : "STEP:SES REGLAGES", chain_view_ == kChainAutos ? "TENU:LES 4 ICI" : chain_view_ == kChainPass ? "TENU:PASSAGE DEFAUT" : "TENU:VIDE LA SONG"};
         if (chain_view_ == kChainPass && chain_.places[chain_at_].slot) return {"PLAY:ECOUTE TRK:COUPE", "{}:FIN/DEBUT ^_:AUTRE"};
         if (chain_view_ == kChainAutos) return lane_track_ >= 0 ? Band{"REC PUIS A-D", "TRK:TOUTE LA SONG"} : Band{"REC PUIS A-D", "TRK:SA PISTE F7:SORT"};
         if (chain_step_ >= 0 && chain_.places[chain_at_].slot) return {"TRK:COUPE UNE PISTE", "PAD 1-4:LES BLOCS"};

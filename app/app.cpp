@@ -810,15 +810,13 @@ public:
         if (load_bytes(kDrumFile, groove_.ext_memory(), groove_.ext_file_bytes())) groove_.ext_adopt();
         ext_serial_ = groove_.ext_serial();
         block_view_ = groove_.block();
-        if (!filling_) for (char &c : chanson_) c = 0;                // the LOOPER's pad 8: its song, if it has one
-        if (!filling_ && !load_bytes(kChansonFile, chanson_, sizeof chanson_)) chanson_[0] = 0;
         if (!filling_) small_ &= uint16_t(~kSmallStems);
         StemRef stems;
         if (load_bytes(kStemFile, &stems, sizeof stems) && stems.magic == kStemMagic) {
             stems_.open(groove_, stems);
         }
-        chanson_[sizeof chanson_ - 1] = 0;
-        if (!filling_) open_chanson();
+        deck_slot_[deck_at()] = to;
+        if (!filling_) load_chanson();                 // the LOOPER's pad 8: its song, if it has one
         blocks_serial_ = groove_.blocks_serial();
         tempo_ = tempo_ < kTempoMin ? kTempoMin : tempo_ > kTempoMax ? kTempoMax : tempo_;
         for (int t = 0; t < kTrackCount; t++)
@@ -4298,8 +4296,8 @@ public:
         EasyDaw *app = nullptr;
         void job(bool first) override {
             const uint32_t fired = app->deck_->fired(kVoice3, kChansonRow);
-            if (fired == app->chanson_fired_) return;
-            app->chanson_fired_ = fired;
+            if (fired == app->chanson_fired_[app->deck_at()]) return;
+            app->chanson_fired_[app->deck_at()] = fired;
             if (first && app->chanson_ready_ && app->chanson_player_.ready()) app->chanson_on_ = true;   // (once more round: its end only)
         }
         uint32_t add(float *left, float *right, uint32_t n) override {
@@ -4345,7 +4343,7 @@ public:
         audio_off_ = true;
         while (ahead_.pending()) render_next();        // (the jobs filed, one perhaps begun by audio())
         export_block_ = groove_.block();
-        chanson_fired_ = groove_.fired(kVoice3, kChansonRow);
+        chanson_heard();
         chanson_guest_.app = this;
         const float tempo = enaga::clock::tempo();
         char folder[128], names[kTrackCount][16] = {};
@@ -4364,7 +4362,7 @@ public:
         if (!ok) end_export(false);
     }
     void end_export(bool ok) {
-        if (chanson_ready_) { chanson_on_ = false; chanson_rewind_ = true; chanson_fired_ = groove_.fired(kVoice3, kChansonRow); }
+        if (chanson_ready_) { chanson_on_ = false; chanson_rewind_ = true; chanson_heard(); }
         groove_.hush();
         groove_.select_block(export_block_);
         groove_.reset_playhead();
@@ -4664,6 +4662,10 @@ public:
         if (live_armed_ && export_state_ == 0) begin_live();
         start_song();
     }
+    static void share_stems(StemTracks &one, const StemTracks &by) {
+        constexpr uint32_t both = StemTracks::kMostBytes - (33u << 20);
+        one.limit(by.held() < both ? both - by.held() : 0);
+    }
     void watch_stems() {
         loop_bases();
         groove_.set_outside(song_clock_.outside());
@@ -4671,6 +4673,11 @@ public:
             laying_ = kLayNone, browse_.open(folders_[live_cursor_ - live_count_]);
         browse_.step();
         if (importing_ && browse_.ready()) importing_ = false, lay_new();
+        if (desk_[1]) {                                // (the second groove's memory taken, the morceau being made ready has its share)
+            StemTracks &next = stems_of_[other()];
+            share_stems(stems_, next), share_stems(next, stems_);
+            if (next.loading() && !stems_.loading() && stems_.fed()) next.step(now_);
+        }
         const bool was = stems_.loading();
         stems_.step(now_);
         if (!was) return;
@@ -4905,6 +4912,7 @@ public:
         open_chanson();
     }
     void open_chanson() {
+        chanson_slot_ = slot();
         chanson_on_ = false;
         chanson_player_.close();
         chanson_ready_ = false;
@@ -4914,9 +4922,18 @@ public:
         char path[ENAGA_FILE_PATH_MAX + 1];
         live_file(chanson_, path, sizeof path);
         chanson_ready_ = chanson_player_.open(path, chanson_ring_, 1u << 18) >= 0;
-        chanson_fired_ = groove_.fired(kVoice3, kChansonRow);
+        chanson_heard();
+    }
+    void chanson_heard() { for (int d = 0; d < 2; d++) chanson_fired_[d] = decks_.groove[d].fired(kVoice3, kChansonRow); }   // (what was played so far doesn't start it)
+    void load_chanson() {
+        for (char &c : chanson_) c = 0;
+        if (!load_bytes(kChansonFile, chanson_, sizeof chanson_)) chanson_[0] = 0;
+        chanson_[sizeof chanson_ - 1] = 0;
+        open_chanson();
     }
     void watch_chanson() {                           // (main context) ended or stopped: back to its start, ready
+        // The mode song left another morceau open: its own, once stopped.
+        if (chanson_slot_ != slot() && !song_clock_.running() && !chanson_on_ && !chanson_rec_ && !(small_ & kSmallChanson)) load_chanson();
         if (!chanson_ready_) return;
         const int32_t st = chanson_player_.state();
         if (st < 0) { chanson_ready_ = false; chanson_on_ = false; return; }
@@ -7406,10 +7423,11 @@ public:
         }
         decks_.render_part(part, job, left, right);
         if (part + 1 < kJobParts) return;
-        const uint32_t fired = decks_.groove[decks_.on_air()].fired(kVoice3, kChansonRow);   // the LOOPER's pad 8 played (step or pad): its song
-        if (fired != chanson_fired_) {
-            chanson_fired_ = fired;
-            if (chanson_ready_ && chanson_player_.ready() && !chanson_rec_) chanson_on_ = true;
+        const int air = decks_.on_air();
+        const uint32_t fired = decks_.groove[air].fired(kVoice3, kChansonRow);   // the LOOPER's pad 8 played (step or pad): its song
+        if (fired != chanson_fired_[air]) {            // (each groove its own count: another on air is no note played)
+            chanson_fired_[air] = fired;
+            if (deck_slot_[air] == chanson_slot_ && chanson_ready_ && chanson_player_.ready() && !chanson_rec_) chanson_on_ = true;
         }
         if (chanson_on_) chanson_player_.render_add(left, right, int(frames), chanson_player_.rate_for(0.0f), 0.8f, 0.8f);
         if (preview_on_) preview_player_.render_add(left, right, int(frames), preview_player_.rate_for(0.0f), 0.7f, 0.7f);   // F4: a recording heard
@@ -10911,7 +10929,8 @@ private:
     enaga::wav::StreamPlayer chanson_player_;
     uint8_t *chanson_ring_ = nullptr;
     volatile bool chanson_on_ = false, chanson_ready_ = false, chanson_rewind_ = false, chanson_rec_ = false;
-    uint32_t chanson_fired_ = 0;
+    uint32_t chanson_fired_[2] = {};
+    volatile int chanson_slot_ = -1, deck_slot_[2] = {-1, -1};   // whose it is; the morceau in each groove
     int asking_ = 0;                            // a question on screen (Ask), 0: none
     const char *note_[3] = {};                   // the box at the bottom (said)
     uint32_t note_until_ = 0;

@@ -261,6 +261,12 @@
         case 5: {                                      // the next one in the other
             const int which = ready_b_ < 0 ? -1 : slot_of(chain_.places[ready_b_]);
             if (which >= 0 && !other_has(which) && !fill_next(which)) { if (!decks_.leaving()) ready_no("MEMOIRE PLEINE"); break; }
+            // (their sounds from the card, CHANSON: there before the first step)
+            if (stems_.loading() || stems_of_[other()].loading()) {
+                if (ready_then_ != kThenNothing) show_value("CHARGE %", stems_.loading() ? stems_.percent() : stems_of_[other()].percent(), false);
+                break;
+            }
+            if (chanson_ready_ && !chanson_player_.ready()) break;
             ready_on_ = false;
             if (ready_then_ == kThenSong) chain_go(ready_a_, false);
             else if (ready_then_ == kThenPassage) chain_go(ready_a_, true);
@@ -437,7 +443,7 @@
         if (next >= 0 && decks_.armed() && chain_next_ == next && int32_t(at + 96 - chain_armed_) >= 0 && int32_t(at - chain_armed_) < 24) return;
         while (next >= 0 && int32_t(end - at) <= 0) p.from += int32_t(round), end += round;   // (it wasn't ready: once more)
         p.last = next < 0, p.ticks = end - uint32_t(p.from), p.hold = false;
-        const bool there = next < 0 || (chain_next_ == next && other_has(slot_of(chain_.places[next])));
+        const bool there = next < 0 || (chain_next_ == next && other_has(slot_of(chain_.places[next])) && !stems_of_[other()].loading());   // (its sounds still on their way from the card: this one goes round once more)
         if (decks_.armed() && (!there || chain_armed_ != end)) decks_.cancel();
         if (decks_.changes() != chain_changes_) return;    // (it has just passed: watch_decks)
         decks_.set_playing(p);

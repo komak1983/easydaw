@@ -3,19 +3,20 @@
 // the names, the drawings, the mode song's songs and their orders, the takes. From then on whatever saves, copies, names or deletes keeps it
 // true (song_known, forget_title, chain_store, scan_lives), and F4 opens no file.
     enum Look : int { kLookSmall, kLookList, kLookListing, kLookSong, kLookHead, kLookTempo, kLookOrder, kLookOrdering, kLookTakes, kLookDone };
-    int look_ = kLookSmall, look_at_ = 0, look_in_ = -1;   // look_in_: the mode song's folder being listed (-1: the data folder)
+    int look_ = kLookSmall, look_at_ = 0;
+    bool look_in_ = false;                                 // the folder being listed: SONGS (else the data folder)
     uint32_t look_next_ = 0;
     bool look_refused_ = false, songs_known_ = false, orders_known_ = false, lives_known_ = false, favourites_read_ = false;
-    bool look_songs_[kAllSlots] = {};                      // a folder for it is there: its song to look at
-    bool look_orders_[kChains] = {};                       // S01 to S16
+    bool look_songs_[kChainFirst] = {};                    // a folder for it is there: its song to look at (the mode song's copies: its order says)
     bool look_waits_ = false;
     int32_t look_got_ = 0;
     uint32_t look_words_[2] = {};
     uint8_t look_byte_ = 0;
     enaga::files::File look_file_;
-    // The mode song's songs, as their files are: the 16, and MODE SIMPLE's. due: changed while the music played, for the card at STOP.
-    struct Order { uint8_t *head = nullptr; chain::Tracks *tracks = nullptr; bool there = false, old = false, tracks_there = false; };
-    Order orders_[kChains + 1];
+    // The mode song's songs, as their files are: the 16, and MODE SIMPLE's 4. lines: what it does to the settings (AUTOS.BIN; 0 bytes: nothing).
+    // due: changed while the music played, for the card at STOP.
+    struct Order { uint8_t *head = nullptr, *lines = nullptr; uint32_t lines_bytes = 0; bool there = false, lines_known = false; };
+    Order orders_[kAllChains];
     uint32_t orders_due_ = 0;
 
     void song_known(int which) {
@@ -33,19 +34,20 @@
             if (i == 11) return;                           // (MUSIQUE.BIN is the longest)
             if (i < 9) n[i] = e.name[i] >= 'a' && e.name[i] <= 'z' ? char(e.name[i] - 32) : e.name[i];
         }
-        const bool folder = e.flags & ENAGA_FILE_FOLDER;
-        const int number = n[1] >= '0' && n[1] <= '9' && n[2] >= '0' && n[2] <= '9' && !n[3] ? (n[1] - '0') * 10 + n[2] - '0' : 0;
-        if (look_in_ >= 0) {                               // S03: its 16, its order
-            if (folder && n[0] == 'M' && number >= 1 && number <= kBankSlots) look_songs_[kChainFirst + look_in_ * kBankSlots + number - 1] = true;
-            else if (same_name(n, "SONG.BIN")) orders_[look_in_].there = true, orders_[look_in_].old = false;
-            else if (same_name(n, "AUTOS.BIN")) orders_[look_in_].tracks_there = true;
-        } else if (folder && number >= 1) {
-            if (n[0] == 'M' && number <= kSlots) look_songs_[number - 1] = true;
-            else if (n[0] == 'J' && number <= kSimpleSlots) look_songs_[kSlots + number - 1] = true;
-            else if (n[0] == 'S' && number <= kChains) look_orders_[number - 1] = true;
-        } else if (!folder && n[0] == 'S' && n[1] == 'O' && n[2] == 'N' && n[3] == 'G' && n[5] == '.') {
-            if (n[4] == 'J') orders_[kChains].there = true;
-            else if (n[4] >= 'A' && n[4] <= 'D' && !orders_[n[4] - 'A'].there) orders_[n[4] - 'A'].there = orders_[n[4] - 'A'].old = true;   // (the first version's)
+        if (!(e.flags & ENAGA_FILE_FOLDER)) return;
+        const auto numbered = [&](const char *name) {      // "SONG03": 3; 0: not one
+            int i = 0, v = 0;
+            for (; name[i]; i++) if (n[i] != name[i]) return 0;
+            const int from = i;
+            for (; n[i] >= '0' && n[i] <= '9' && i < from + 2; i++) v = 10 * v + n[i] - '0';
+            return n[i] ? 0 : v;
+        };
+        if (look_in_) {
+            if (const int k = numbered("SONG"); k >= 1 && k <= kChains) orders_[k - 1].there = true;
+            if (const int k = numbered("ENFANT"); k >= 1 && k <= kKidChains) orders_[kChains + k - 1].there = true;
+        } else {
+            if (const int k = numbered("M"); k >= 1 && k <= kSlots) look_songs_[k - 1] = true;
+            if (const int k = numbered("J"); k >= 1 && k <= kSimpleSlots) look_songs_[kSlots + k - 1] = true;
         }
     }
     static bool look_refuses(int32_t r) { return r < 0 && r != ENAGA_FILE_NOT_FOUND && r != ENAGA_FILE_TOO_BIG; }
@@ -58,11 +60,11 @@
         case kLookSmall:
             look_refused_ = !read_small();
             look_songs_[0] = true;                         // (song 1: the data folder's own file)
-            look_in_ = -1, look_ = kLookList;
+            look_in_ = false, look_ = kLookList;
             break;
-        case kLookList: {                                  // the folders there: the data folder's, then each song's
+        case kLookList: {                                  // the folders there: the data folder's, then the songs'
             char path[ENAGA_FILE_PATH_MAX + 1];
-            if (look_in_ >= 0) chain_folder(look_in_, path, sizeof path); else data_folder_path(path, sizeof path);
+            if (look_in_) songs_folder_path(path, sizeof path); else data_folder_path(path, sizeof path);
             look_waits_ = true;
             const int32_t r = enaga::files::list<&EasyDaw::look_entry, &EasyDaw::look_done>(path, this);
             if (r < 0) look_done(r);
@@ -71,12 +73,11 @@
         }
         case kLookListing:
             look_refused_ = look_refused_ || look_refuses(look_got_);
-            do look_in_++; while (look_in_ < kChains && !look_orders_[look_in_]);
-            look_ = look_in_ < kChains ? kLookList : kLookSong, look_at_ = 0;
+            look_ = look_in_ ? kLookSong : kLookList, look_in_ = !look_in_, look_at_ = 0;
             break;
         case kLookSong: {                                  // is its song there; its tempo, off its file
-            while (look_at_ < kAllSlots && !look_songs_[look_at_]) look_at_++;
-            if (look_at_ == kAllSlots) {
+            while (look_at_ < kChainFirst && !look_songs_[look_at_]) look_at_++;
+            if (look_at_ == kChainFirst) {
                 look_at_ = 0, look_ = kLookOrder;
                 if (!look_refused_) names_mend();
                 songs_known_ = !look_refused_;
@@ -103,35 +104,38 @@
             if (!tempos_[look_at_]) tempos_[look_at_] = look_got_ == 1 && look_byte_ >= kTempoMin ? look_byte_ : uint8_t(1);
             look_ = kLookSong;
             break;
-        case kLookOrder: {                                 // the orders, 9 KB each, and their automations when they have any (72)
-            while (look_at_ <= kChains && (!orders_[look_at_].there || (orders_[look_at_].head && (orders_[look_at_].tracks || !orders_[look_at_].tracks_there)))) look_at_++;
-            if (look_at_ > kChains) {
+        case kLookOrder: {                                 // the orders, 9 KB each, and their automations when they have any (up to 73)
+            while (look_at_ < kAllChains && (!orders_[look_at_].there || (orders_[look_at_].head && orders_[look_at_].lines_known))) look_at_++;
+            if (look_at_ >= kAllChains) {
                 orders_known_ = !look_refused_;
                 look_ = kLookTakes;
                 break;
             }
             Order &o = orders_[look_at_];
-            const bool head = !o.head;
-            void *const to = head ? static_cast<void *>(new (std::nothrow) uint8_t[chain::Chain::bytes()]) : static_cast<void *>(new (std::nothrow) chain::Tracks);
+            look_head_ = !o.head;
+            const uint32_t bytes = look_head_ ? chain::Chain::bytes() : chain::Tracks::most_bytes();
+            uint8_t *const to = new (std::nothrow) uint8_t[bytes];
             if (!to) { look_at_++; break; }                // (no room: read off the card when it is opened)
-            look_to_ = to, look_waits_ = true, look_head_ = head;
-            const uint32_t bytes = head ? chain::Chain::bytes() : uint32_t(sizeof(chain::Tracks));
-            const int32_t r = load_chain_later(look_at_, !head, o.old, to, bytes, &enaga::files::detail::done<EasyDaw, &EasyDaw::look_done>, this);
+            look_to_ = to, look_waits_ = true;
+            const int32_t r = load_chain_later(look_at_, look_head_ ? "SONG.BIN" : "AUTOS.BIN", to, bytes, &enaga::files::detail::done<EasyDaw, &EasyDaw::look_done>, this);
             if (r < 0) look_done(r);
             look_ = kLookOrdering;
             break;
         }
         case kLookOrdering: {
             Order &o = orders_[look_at_];
-            const bool whole = look_got_ == int32_t(look_head_ ? chain::Chain::bytes() : uint32_t(sizeof(chain::Tracks)));
-            if (!whole) {
-                look_refused_ = look_refused_ || look_refuses(look_got_);
-                (look_head_ ? o.there : o.tracks_there) = false;
-            } else if (look_head_ && look_at_ < kChains) chain_kept_[look_at_] = true;
-            if (look_head_ && whole && !o.head) o.head = static_cast<uint8_t *>(look_to_);   // (else changed meanwhile: what is in RAM is the last)
-            else if (!look_head_ && whole && !o.tracks) o.tracks = static_cast<chain::Tracks *>(look_to_);
-            else if (look_head_) delete[] static_cast<uint8_t *>(look_to_);
-            else delete static_cast<chain::Tracks *>(look_to_);
+            look_refused_ = look_refused_ || look_refuses(look_got_);
+            if (look_head_) {
+                const bool whole = look_got_ == int32_t(chain::Chain::bytes());
+                if (whole) chain_kept_[look_at_] = true;
+                else if (!o.head) o.there = false;
+                if (whole && !o.head) o.head = look_to_, look_to_ = nullptr;   // (else changed meanwhile: what is in RAM is the last)
+            } else if (!o.lines_known) {
+                o.lines_known = !look_refuses(look_got_);
+                if (look_got_ > 0) o.lines = look_to_, o.lines_bytes = uint32_t(look_got_), look_to_ = nullptr;
+                if (!o.lines_known) look_at_++;
+            }
+            delete[] look_to_;
             look_to_ = nullptr;
             look_ = kLookOrder;
             break;
@@ -145,7 +149,7 @@
         }
     }
     bool look_head_ = false;
-    void *look_to_ = nullptr;                              // (where an order is being read)
+    uint8_t *look_to_ = nullptr;                              // (where an order is being read)
     void look_read(void *to, uint32_t bytes, int then) {
         look_waits_ = true, look_ = then;
         const int32_t r = look_file_.read<&EasyDaw::look_done>(to, bytes, this);
@@ -162,54 +166,68 @@
         return favourites_read_ && titles_read_ && chain_names_read_;
     }
     void names_mend() {                                    // a song gone from the card leaves no name to the next one there
-        for (int i = 0; i < kAllSlots; i++) if (!song_here(i)) title_[i][0] = 0;
+        for (int i = 0; i < kSlots; i++) if (!song_here(i)) title_[i][0] = 0;
     }
 
     // ---- an order in RAM ----
     void order_take(int which) {                           // chain_ as it is, into its place
         Order &o = orders_[which];
+        copies_out();
         if (!o.head) o.head = new (std::nothrow) uint8_t[chain::Chain::bytes()];
         if (o.head) copy_bytes(o.head, &chain_, chain::Chain::bytes());
-        o.old = false;
-        if (which == kChains || !(chain_tracks_kept_ || chain_.tracks.any())) return;
-        if (!o.tracks) o.tracks = new (std::nothrow) chain::Tracks;
-        if (o.tracks) copy_bytes(o.tracks, &chain_.tracks, sizeof chain_.tracks);
+        const bool any = chain_.tracks.any();
+        if (any && !o.lines) o.lines = new (std::nothrow) uint8_t[chain::Tracks::most_bytes()];
+        o.lines_bytes = any && o.lines ? chain_.tracks.file_bytes() : 0;
+        if (o.lines_bytes) copy_bytes(o.lines, &chain_.tracks, o.lines_bytes);
+        o.lines_known = !any || o.lines;
     }
-    bool order_give(int which, bool &old) {                // into chain_; false: nothing there
+    bool order_give(int which) {                           // into chain_; false: nothing there
         const Order &o = orders_[which];
-        old = false;
-        if (o.head) {
-            copy_bytes(&chain_, o.head, chain::Chain::bytes());
-            old = o.old;
-            return !old;
-        }
-        if (orders_known_ && !o.there) return false;
-        if (load_chain(which, &chain_, chain::Chain::bytes())) return true;
-        chain_.clear();
-        // The first version's four (A to D): taken over once, its file left as it is; its morceaux are copied in (bring_old).
-        old = which < 4 && load_old_chain(which, &chain_, chain::Chain::bytes());
-        return false;
-    }
-    bool order_give_tracks(int which) {
-        const Order &o = orders_[which];
-        if (o.tracks) { copy_bytes(&chain_.tracks, o.tracks, sizeof chain_.tracks); return true; }
-        return !(orders_known_ && !o.tracks_there) && load_chain_tracks(which, &chain_.tracks, sizeof chain_.tracks);
-    }
-    bool order_write(int which, const void *head, const chain::Tracks *tracks) {
-        if (tracks && which < kChains) {                   // (its tracks' automations: only once there are any)
-            if (!kept(save_chain_tracks(which, tracks, sizeof *tracks))) return false;
-            orders_[which].tracks_there = true;
-        }
-        if (!kept(save_chain(which, head, chain::Chain::bytes()))) return false;
-        orders_[which].there = true;
-        if (which < kChains) chain_kept_[which] = true;
+        if (o.head) copy_bytes(&chain_, o.head, chain::Chain::bytes());
+        else if ((orders_known_ && !o.there) || !load_chain(which, &chain_, chain::Chain::bytes())) return false;
+        if (chain_.magic != chain::Chain::kMagic) return false;
+        int32_t got = 0;
+        if (o.lines_known) { if (o.lines_bytes) copy_bytes(&chain_.tracks, o.lines, o.lines_bytes), got = int32_t(o.lines_bytes); }
+        else got = load_chain_file(which, "AUTOS.BIN", &chain_.tracks, chain::Tracks::most_bytes());
+        const chain::Tracks &t = chain_.tracks;
+        if (got < int32_t(offsetof(chain::Tracks, lines)) || t.magic != chain::Tracks::kMagic || t.count > chain::kLines || got != int32_t(t.file_bytes())) chain_.clear_tracks();
         return true;
     }
+    bool order_write(int which) {                          // its files, from RAM: SONG.BIN last
+        Order &o = orders_[which];
+        if (!kept(save_chain_file(which, "AUTOS.BIN", o.lines, o.lines_bytes))) return false;
+        write_list(which, *reinterpret_cast<const chain::Chain *>(o.head));
+        if (!kept(save_chain(which, o.head, chain::Chain::bytes()))) return false;
+        o.there = chain_kept_[which] = true;
+        return true;
+    }
+    // LISTE.TXT, for a computer: which folder each place plays, and what it was copied from.
+    void write_list(int which, const chain::Chain &c) {
+        char *const text = reinterpret_cast<char *>(file_);
+        int n = 0;
+        const auto put_in = [&](const char *s) { while (*s) text[n++] = *s++; };
+        const auto number = [&](int v) { if (v > 9) text[n++] = char('0' + v / 10); text[n++] = char('0' + v % 10); };
+        put_in(which < kChains ? "SONG " : "ENFANT "), number(which < kChains ? which + 1 : which - kChains + 1);
+        if (which < kChains && chain_names_.song[which][0]) put_in(" "), put_in(chain_names_.song[which]);
+        put_in("\r\n");
+        for (int p = 0; p < chain::kPlaces; p++) {
+            const chain::Place &at = c.places[p];
+            if (!at.slot || at.slot > chain::kCopies) continue;
+            const chain::Copy &of = c.copies[at.slot - 1];
+            put_in("PLACE "), number(p + 1), put_in(": DOSSIER M");
+            if (at.slot < 10) put_in("0");
+            number(at.slot), put_in(", JOUE "), number(at.times), put_in(" FOIS");
+            if (of.from) put_in(", COPIE DU MORCEAU "), number(of.from);
+            if (of.title[0]) put_in(" "), put_in(of.title);
+            put_in("\r\n");
+        }
+        save_chain_file(which, "LISTE.TXT", text, uint32_t(n));
+    }
     void orders_write() {                                  // stopped: those changed while it played, one a pass
-        for (int i = 0; i <= kChains; i++) {
+        for (int i = 0; i < kAllChains; i++) {
             if (!(orders_due_ >> i & 1u)) continue;
             if (int32_t(now_ - order_again_) < 0) return;
-            if (order_write(i, orders_[i].head, orders_[i].tracks)) orders_due_ &= ~(1u << i);
+            if (!orders_[i].head || order_write(i)) orders_due_ &= ~(1u << i);
             else order_again_ = now_ + 1000;
             return;
         }

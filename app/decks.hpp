@@ -42,9 +42,11 @@ public:
     }
     // The other groove, filled, takes over when this one's clock (counted from its own start) comes to `at`, `from` ticks into its own.
     // The tempos: each song's own.
-    void arm(uint32_t at, bool clean, float tempo_here, float tempo_next, const chain::Playing &next, uint32_t from) {
+    // same: the same morceau again; what the hand did over it without REC stays, else the next one starts without any of it.
+    void arm(uint32_t at, bool clean, float tempo_here, float tempo_next, const chain::Playing &next, uint32_t from, bool same = false) {
         armed_ = false;
         fence();
+        here_ = false, same_ = same;
         at_ = base_ + at - from_;
         clean_ = clean;
         tempo_[on_air_] = tempo_here, tempo_[1 - on_air_] = tempo_next;
@@ -53,7 +55,22 @@ public:
         fence();
         armed_ = true;
     }
+    // The same morceau, the same blocks: this groove goes on, a round more, at `at` of its own clock in the next place: no seam at all.
+    void arm_here(uint32_t at, const chain::Playing &next) {
+        armed_ = false;
+        fence();
+        at_ = base_ + at - from_;
+        here_ = true;
+        next_here_ = next;
+        fence();
+        armed_ = true;
+    }
     void cancel() { armed_ = false; }
+    // The hand over the song without REC (chain::Live), on the morceau heard. carry: with REC, the tracks cut and the lines written by it, still held
+    // over the next place when it is the same morceau (handed to live there, until the main context writes them: chain_passed).
+    chain::Live &live() { return live_[on_air_]; }
+    const chain::Live &live() const { return live_[on_air_]; }
+    void carry(uint64_t lanes, uint8_t tracks) { carry_tracks_ = tracks; carry_lanes_ = lanes; }
     const chain::Playing &playing() const { return playing_[on_air_]; }
     void set_playing(const chain::Playing &p) { if (!(playing_[on_air_] == p)) playing_[on_air_] = p; }   // (its automations or its length changed)
     // Enaga's tempo is to become this one's (0: nothing to do), once.
@@ -68,6 +85,8 @@ public:
         from_ = 0;
         clean_ = true;                                 // (the one that left: its tail goes in 27 ms, no click)
         playing_[0] = playing_[1] = chain::Playing();
+        for (chain::Live &v : live_) v.on = 0, v.cut = 0, v.given = 0;
+        carry_lanes_ = 0; carry_tracks_ = 0;
         for (Groove &g : groove) g.set_over(chain::Over()), g.song_lines(nullptr, 0, 0.0f);
     }
     // Stopped: the other one is the one heard from the next job on (render_pending until on_air says so).
@@ -131,7 +150,7 @@ private:
         }
         if (armed_ && !job.skipped)
             for (uint32_t i = 0; i < job.tick_count; i++)
-                if (job.ticks[i].tick >= at_) { change(); break; }
+                if (job.ticks[i].tick >= at_) { if (here_) go_on(); else change(); break; }
         // each groove its ticks and its clock, counted from its own start
         for (int d = 0; d < 2; d++) {
             if (d != on_air_ && d != leaving_) continue;
@@ -153,8 +172,12 @@ private:
         }
         if (const chain::Playing &p = playing_[on_air_]; p.chain && job.clock.running) {
             const uint32_t at = uint32_t(view_[on_air_].position);
-            groove[on_air_].set_over(chain::over_at(p, at));
-            groove[on_air_].song_lines(&p.chain->tracks, p.place, chain::along(p, at));
+            chain::Over o = chain::over_at(p, at);
+            const chain::Live &hand = live_[on_air_];
+            if (!p.hold && !(p.last && place_in(p, at) >= p.ticks)) o.mutes = uint8_t((o.mutes | hand.cut) & ~hand.given), o.given = uint8_t((o.given | hand.given) & ~hand.cut);
+            groove[on_air_].set_over(o);
+            if (p.hold) groove[on_air_].song_lines(nullptr, 0, 0.0f);   // (gone down into: the morceau's own)
+            else groove[on_air_].song_lines(&p.chain->tracks, p.place, chain::along(p, at), &hand);
         }
         if (leaving_ < 0) return;
         jobs_++;
@@ -163,8 +186,30 @@ private:
         if (alone_) view_[leaving_].running = 0;
         groove[leaving_].set_dry(jobs_ + kFade <= kDrain ? 1.0f : alone_ ? 0.0f : float(kDrain - jobs_) / float(kFade));
     }
+    void go_on() {
+        armed_ = false;
+        carry_over(live_[on_air_]);
+        playing_[on_air_] = next_here_;
+        changes_ = changes_ + 1;
+    }
+    void carry_over(chain::Live &v) {
+        const chain::Playing &p = playing_[on_air_];
+        if (!p.chain || (!carry_lanes_ && !carry_tracks_)) return;
+        uint8_t off, on;
+        p.chain->tracks.cuts_at(p.place, p.ticks, &off, &on);
+        v.cut |= off & carry_tracks_, v.given |= on & carry_tracks_;
+        for (int l = 0; l < chain::kTrackLanes; l++) {
+            const chain::Line *const n = carry_lanes_ >> l & 1u ? p.chain->tracks.line(l, p.place) : nullptr;
+            if (!n) continue;
+            bool none;
+            const float x = chain::line_at(*n, 1.0f, &none);
+            if (!none) v.aim[l] = n->aim, v.value[l] = int8_t(x < 0.0f ? x - 0.5f : x + 0.5f), v.on |= uint64_t(1) << l;
+        }
+    }
     void change() {
         armed_ = false;
+        chain::Live &next = live_[1 - on_air_];
+        if (same_) carry_over(live_[on_air_]), next = live_[on_air_]; else next.on = 0, next.cut = 0, next.given = 0;
         leaving_ = on_air_;
         base_was_ = base_, from_was_ = from_;
         base_ = at_;
@@ -211,7 +256,11 @@ private:
     volatile uint32_t at_ = 0, next_from_ = 0;
     volatile uint32_t changes_ = 0;
     volatile float tempo_due_ = 0.0f;
-    chain::Playing playing_[2];
+    chain::Playing playing_[2], next_here_;
+    bool here_ = false, same_ = false;
+    volatile uint64_t carry_lanes_ = 0;
+    volatile uint8_t carry_tracks_ = 0;
+    chain::Live live_[2];
     float tempo_[2] = {};                              // each song's
     volatile uint32_t base_ = 0, from_ = 0;            // the tick the one on air started at, and where in it
     uint32_t base_was_ = 0, from_was_ = 0;

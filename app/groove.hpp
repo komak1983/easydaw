@@ -910,10 +910,9 @@ public:
     }
     // At a step (-1: as set), and at the song's playhead.
     int synth_at(int track, int row, int k, int step) const {
-        if (song_on_ && step >= 0 && synth_lane(track, row, k) >= 0)
-            if (const int s = line_over(kColSynth + synth_lane(track, row, k)); s != kNoMovement) return s;
         const int m = special_ && step >= 0 ? special(track, synth_lane(track, row, k) < 0 ? -1 : kColSynth + synth_lane(track, row, k), step) : synth_movement(track, row, k, step);
-        return m != kNoMovement ? m : synth_get(track, row, k);
+        const int v = m != kNoMovement ? m : synth_get(track, row, k);
+        return song_on_ && step >= 0 && synth_lane(track, row, k) >= 0 ? line_over(kColSynth + synth_lane(track, row, k), v) : v;
     }
     int synth_now(int track, int row, int k) const {
         const int lane = synth_lane(track, row, k), m = lane < 0 ? kNoMovement : moved_now(kColSynth + lane);
@@ -1015,7 +1014,7 @@ public:
     }
     // What a track's knob moves (the app's assignment, every frame): a movement lane (lane >= 0) or a note's setting
     // (param >= 0), its range and its value as set; lane and param -1: nothing.
-    enum KnobKind : int { kKnobNone, kKnobParam, kKnobSynth, kKnobStrip, kKnobTone, kKnobMix, kKnobVoice };   // (the last: a voice's own four, sound(): the song's lines only)
+    enum KnobKind : int { kKnobNone, kKnobParam, kKnobSynth, kKnobStrip, kKnobTone, kKnobMix, kKnobVoice, kKnobMaster, kKnobGain };   // (the last three, the song's lines only: a voice's own four, sound(); a setting of GLOBAL's; how loud it all is)
     void aim_knob(int track, int k, int kind, int a, int row = 0) {
         if (track < 0 || track >= kTrackCount) return;
         KnobTarget &g = knob_target_[track][k & 3];
@@ -1221,10 +1220,9 @@ public:
     int strip_at(int track, int k, int step) const {
         const int l = strip_lane(track, k);
         if (l >= kVaryLane && at_rest(l)) return 0;
-        if (song_on_ && step >= 0 && l >= 0)
-            if (const int s = line_over(kColStrip + l); s != kNoMovement) return s;
         const int m = special_ && step >= 0 ? special(track, l < 0 ? -1 : strip_auto(l), step) : strip_movement(track, k, step);
-        return m != kNoMovement ? m : strip_get(track, k);
+        const int v = m != kNoMovement ? m : strip_get(track, k);
+        return song_on_ && step >= 0 && l >= 0 ? line_over(kColStrip + l, v) : v;
     }
     // SCRATCH under the hand now, on this track (-1: none), where the hand is: heard in place of what its steps hold (simon: once
     // recorded, the knob did nothing more). PITCH the same (hold_bend).
@@ -1655,8 +1653,7 @@ public:
     int sound(int track, int k) const;   // out of line: GCC's array-bounds check misfires when inlined
     // A SON setting as the engine counts it: 0 to 10 (5 as made), in fractions.
     int voice_son(int track, int k) const {            // a voice's: as set, or as the song's line has it
-        const int s = song_param(track, kParamCount + k);
-        return s != kNoMovement ? s : int(sound_[track][k]);
+        return song_over(track, kParamCount + k, sound_[track][k]);
     }
     float son(int track, int k) const { return float(sound_now(track, k)) * (10.0f / float(kSoundMax)); }
     // A SON setting as set, or where the song's steps have it at the playhead (TRK 2-4).
@@ -1756,7 +1753,11 @@ public:
     int master_steps(int p) const { return autos_.halves && (auto_apart_ >> p & 1u) ? autos_.mv[p][kAutoApart] * kHalf : master_steps(); }   // (that setting's)
     int master_step(int p) const { return autos_.halves && (auto_apart_ >> p & 1u) && master_head_ >= 0 ? int(loop_count_ % uint32_t(master_steps(p))) : master_step(); }
     const Autos &autos() const { return autos_; }
-    int master_played(int p) const { return master_value(p); }     // what the sound reads now
+    int master_played(int p) const {                              // what the sound reads now
+        if (p != kMasterFilter) return master_value(p);
+        const float f = filter_meant();
+        return int(f < 0.0f ? f - 0.5f : f + 0.5f);
+    }
     float filter_played() const { return filter_now(); }
     void adopt_autos(const Autos *kept);               // null: none, the block's length
     void restore_autos(const Autos &kept, uint32_t serial) { adopt_autos(&kept), auto_serial_ = serial; }   // (the undo list's)
@@ -1935,7 +1936,7 @@ public:
     void set_muted(int track, bool on) { if (track >= 0 && track < kTrackCount) muted_[track] = on; }
     // Mute and solo are played live only (simon: no automation for them, the one exception to "everything is
     // recordable"): ON / OFF recorded on older songs' steps (mute_set / mute_on) is left in the file and never read.
-    bool muted_now(int track) const { return muted_[track]; }
+    bool muted_now(int track) const { return muted_[track] && !(over_.given >> track & 1u); }   // (the song gives it back: over its own mute)
     // Mode song: a track cut by the place only (chain.hpp); the morceau's own mutes stay as they are.
     bool place_mutes(int track) const { return over_.mutes >> track & 1u; }
     void record_mute(int track, int step, bool on) {
@@ -2019,9 +2020,8 @@ public:
     // The drum kit's knob (no drum held, simon): added over every drum's own setting, which stays as it was.
     int kit(int p) const { return kit_[p]; }
     int kit_now(int p) const {                         // (its movement under the playhead)
-        if (const int s = song_param(kDrums, p); s != kNoMovement) return s;
         const int k = kit_move(p), m = k < 0 ? kNoMovement : moved_now(kColStrip + strip_lane(kDrums, k));
-        return m != kNoMovement ? m : kit_[p];
+        return song_over(kDrums, p, m != kNoMovement ? m : int(kit_[p]));
     }
     int drum_synth(int row, int k, int step) const;    // a drum's own, the kit's over it
     int pad_over(int track, int row, int k, int step) const {   // what a voice's pad moves (PadOwn), on that step
@@ -2304,11 +2304,12 @@ private:
     void set_over(const chain::Over &o) { over_ = o; }
     // Its tracks' lines (simon: two levels): the song's value instead of the setting's own and of its movements, which stay as they are and
     // come back with the line gone. `along` the place, 0 to 1; no tracks: none. drop_line: that one, at once (a hand on the setting).
-    void song_lines(const chain::Tracks *lines, int place, float along);
-    void drop_line(int l) { put_line(l, -1, 0); }
+    void song_lines(const chain::Tracks *lines, int place, float along, const chain::Live *live = nullptr);
     bool line_moves(int track, int kind, int what) const { return line_at(track, kind, what) >= 0; }
     bool song_line(int l) const { return song_on_ >> l & 1u; }
-    int song_param(int track, int p) const { return song_params_ ? int(song_v_[track][p]) : kNoMovement; }   // a note setting the song holds
+    // A note setting as the song has it: v, the morceau's, with what the song adds or takes off.
+    int song_over(int track, int p, int v) const { return song_params_ && song_v_[track][p] != kNoMovement ? song_param(track, p, v) : v; }
+    int song_param(int track, int p, int v) const;
     void ring_out(float *left, float *right, uint32_t frames);
     bool ringing() const { return echo_tail_ > 0 || verb_tail_ > 0 || ring_dub_ > 0; }
     // The groove nobody hears: whatever still sounds in it, frozen when it left, taken out a piece a call (about a millisecond). false: done.
@@ -2580,13 +2581,22 @@ private:
     int8_t knob_store_[kBlocks][kTrackCount][4][kMaxSteps] = {};       // STEP + A-D: each step's offset (knob_mod())
     static constexpr int kParamLine = 0x4000;                          // (song_at_: a setting read with the notes, not a movement lane)
     int line_at(int track, int kind, int what) const;                  // what a line moves: a lane of col_, kParamLine + its number, -1 nothing
-    void put_line(int l, int at, int v);
+    void put_line(int l, int at, const chain::Aim &a, int v);
+    int line_value(int l, int own) const;                              // the morceau's own, and what line l does to it
+    int line_base(int l) const;                                        // the setting as the morceau has it set, no movement on it
     void line_patch();
-    int line_over(int lane) const;                                     // the song's value on that lane, for a note's step before the playhead or after it (synth_at, strip_at); or kNoMovement
+    int line_over(int lane, int own) const;                            // own as the song has it on that lane, for a note's step before the playhead or after it (synth_at, strip_at)
     int8_t knob_now_[kTrackCount][4] = {};                             // the offsets heard now (the track's last note's)
     struct KnobTarget { int16_t lane = -1, lo = 0, hi = 0, base = 0, span = 0; int8_t param = -1; bool fold = false; };
     KnobTarget knob_target_[kTrackCount][4];
     volatile bool knobs_any_ = false, knob_live_ = false;   // (none stored / none heard: nothing looks)
+    int16_t song_at_[chain::kTrackLanes] = {};                         // where each of the song's lines goes, what it adds, the morceau's own under it
+    int8_t song_val_[chain::kTrackLanes] = {}, song_raw_[chain::kTrackLanes] = {};
+    chain::Aim song_aim_[chain::kTrackLanes];
+    uint32_t song_fixed_[kTrackCount] = {};                            // (a bit a note setting: in place of the morceau's, not over it)
+    bool song_fresh_ = false;                                          // the column under the playhead was just read: no line on it yet
+    float song_gain_[kTrackCount + 1] = {1, 1, 1, 1, 1, 1, 1, 1}, song_filter_ = 0.0f;   // each track's volume, GLOBAL's; its FILTRE
+    bool song_filters_ = false, song_filter_fixed_ = false, song_any_ = false;
     volatile uint32_t knob_serial_ = 0;
     void knob_patch();                                 // the knobs' lanes at the playhead with their offsets (col_)
     int knob_param(int track, int p, int v) const;     // a note setting's
@@ -2644,8 +2654,8 @@ private:
                                 : p->strip_mv_[lane - kColStrip];
     }
     int moved_now(int lane) const { return cols_[lane]; }
-    int moved(int lane, int step) const {              // (step: 0 to kMaxSteps - 1)
-        return step == col_head_ && !special_ ? int(col_[lane]) : int(col_lane(pat_, lane)[step]);
+    int moved(int lane, int step) const {              // (step: 0 to kMaxSteps - 1; col_ has what the song adds in it)
+        return step == col_head_ && !special_ && !song_on_ ? int(col_[lane]) : int(col_lane(pat_, lane)[step]);
     }
     void col_put(int lane, int step, int v) {
         moved_lane(lane);
@@ -3083,6 +3093,7 @@ private:
     }
     float own_filter() const, shut(float filter) const;
     int dub_now() const;
+    float filter_meant() const;
     float filter_now() const;        // FILTRE gliding from step to step
     int master_value(int p) const;   // the hand's, else the step's movement, else the setting
     float verb_l_[kRingJobs * kJobFrames] = {}, verb_r_[kRingJobs * kJobFrames] = {};
@@ -3111,7 +3122,7 @@ private:
     volatile bool middles_on_ = false, middles_ok_ = false;   // worked out; as the movements are now
     uint8_t col_block_ = 0, col_block_was_ = 0, lanes_due_ = 0;   // the blocks col_ and col_was_ are of
     uint16_t lane_due_[8] = {};
-    uint32_t song_on_ = 0;                                             // the song's lines heard now, a bit each
+    uint64_t song_on_ = 0;                                             // the song's lines heard now, a bit each
     int song_params_ = 0;                                              // how many of them on a note setting
     int16_t hand_lane_[4] = {-1, -1, -1, -1};
     uint32_t hand_since_[4] = {};
@@ -3126,10 +3137,8 @@ private:
     uint8_t slot_at_[kLoopSlots] = {};
     uint32_t count_of_[kStepIds + (kTrackCount - 1) * kMaxSteps] = {};
     // (at the end: put amid the rest they moved every setting after them, 1.5 points more of waits)
-    int16_t song_at_[chain::kTrackLanes] = {};
     int16_t voice_set_[2][kVoicePlayers][2] = {};      // SPLIT's, KEY's sounds: these settings as they began with (follow_voices)
     uint8_t voice_turned_[kVoiceTracks] = {};          // a bit a sound: moved since
-    int8_t song_val_[chain::kTrackLanes] = {};
     float drum_monos_[kSoundCount][kRenderFrames / 2 + 1];              // (mix_drums: each drum's own)
     int8_t song_v_[kTrackCount][kParamCount + kSoundSettings];         // (then a voice's own four)
     // MIDI OUT, to one of Enaga's blocks: a job holds several and is computed at one go, so what the steps send waits here for its

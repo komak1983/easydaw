@@ -1,12 +1,14 @@
-    // ---- MODE SIMPLE's song (simon: a child who really wants to make one). Included in simple.inc. F4's second page: the mode song's (chain.inc) with the
-    // same gestures, STEP a place, A its morceau, B how many times, PLAY, STOP; no passage, cuts nor automations. One song, of its 16 morceaux (SONGJ.BIN).
-    static constexpr int kSimpleSong = kChains, kSimpleTimes = 4;
-    static constexpr int kSimpleSung = 16;             // (J17 on: 81 to 96 in a place would be chain::kOwn's)
+    // ---- MODE SIMPLE's songs (simon: a child who really wants to make one; 4 of them). Included in simple.inc. F4's second page: the mode song's
+    // (chain.inc) with the same gestures: STEP a place, A its morceau, B how many times, VALUE which song; playing, TRK cuts a track, A-D are GLOBAL's 4, a
+    // TRK held its own 4 and its volume, all of it live (nothing recorded: as the morceau again when another one comes, and at STOP). It plays copies
+    // of the 32, never them (simon). No entry, exit nor automation.
+    static constexpr int kSimpleTimes = 4;
     static constexpr uint32_t kSimpleTurnMs = 1300;
     void simple_page(int page) {
         songs_page_ = page;
         if (page != 2) return;
-        if (chain_song_ != kSimpleSong) chain_open(kSimpleSong);
+        if (chain_song_ < kChains) chain_open(kChains + kid_last_);
+        songs_until_ = 0, song_held_ = -1;
         chain_view_ = kChainGrid, chain_step_ = -1, chain_turned_ = 0;
         if (chain_on_) chain_at_ = chain_place_;
     }
@@ -27,13 +29,16 @@
         return true;
     }
     bool simple_song_key(int key) {                    // true: that page's
+        pick_settle();
         if (key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) {
             const int at = key - ENAGA_KEY_STEP1;
+            if (choosing_song()) { if (at < kKidChains) song_pick(kChains + at), songs_until_ = 0; return true; }
             chain_at_ = at, chain_turned_ = 0;
             if (chain_on_ && chain_.places[at].slot && at != chain_place_) chain_jump_ = at, show_text("AU TOUR SUIVANT");
             else if (chain_on_) chain_jump_ = -1;
             return true;
         }
+        songs_until_ = 0;
         switch (key) {
         case ENAGA_KEY_F5:
             if (chain_on_ || ready_on_) return true;
@@ -54,26 +59,20 @@
         }
     }
     void simple_song_turn(int encoder, int delta) {
-        if (encoder > 1 || ready_on_) return;
+        if (ready_on_) return;
+        if (song_plays()) { if (song_held_ >= 0) song_held_used_ = true; song_turn(song_held_ >= 0 ? song_owner_held() : int(chain::kGlobal), encoder, delta); return; }
+        if (song_held_ >= 0) { song_held_used_ = true, show_text("PLAY D'ABORD"); return; }
+        if (encoder == 4) { song_pick(choosing_song() ? kChains + (chain_song_ - kChains + kKidChains + (delta > 0 ? 1 : -1)) % kKidChains : chain_song_); return; }
+        if (encoder > 1) return;
         const bool new_go = encoder != chain_knob_ || chain_turned_ == 0 || now_ - chain_turned_ > 1500;
-        const int one = delta > 0 ? 1 : -1;
-        if (encoder == 1 && !place().slot) { show_text("A: TON MORCEAU"); return; }
-        if (encoder == 0 && chain_on_ && chain_at_ == chain_place_) { show_text("ELLE JOUE"); return; }
-        int to = place().slot ? slot_of(place()) - kSlots : one > 0 ? -1 : kSimpleSung;
-        if (encoder == 0) {                            // the next one there is; at the end, it stays
-            const int was = to;
-            do to += one; while (to >= 0 && to < kSimpleSung && !simple_there(to));
-            if (to < 0 || to >= kSimpleSung) to = was;
-            if (to < 0 || to >= kSimpleSung) { show_text("AUCUN MORCEAU"); return; }
-        }
-        if (new_go) chain_edit(); else chain_edited();
         chain_knob_ = encoder, chain_turned_ = now_ ? now_ : 1;
-        if (encoder == 1) { place().times = uint8_t(within(place().times + one, 1, kSimpleTimes)); return; }
-        if (!place().slot) place() = chain::Place();
-        place().slot = uint8_t(kSlots + to + 1);
-        chain_next_ = -1;
+        if (encoder == 0) { chain_choose(delta); return; }
+        pick_settle();
+        if (!place().slot) { show_text("A: TON MORCEAU"); return; }
+        if (new_go) chain_edit(); else chain_edited();
+        place().times = uint8_t(within(place().times + (delta > 0 ? 1 : -1), 1, kSimpleTimes));
     }
-    bool simple_there(int i) const { return simple_song_[i] || i == slot() - kSlots; }
+    int simple_of(int at) const { const int from = origin(at); return from < 0 ? -1 : from - kSlots; }   // (which of the 32 that place's copy was made from)
 
     static void simple_number(char *out, int n) { int k = 0; if (n > 9) out[k++] = char('0' + n / 10); out[k++] = char('0' + n % 10), out[k] = 0; }
     void simple_drawing(enaga::Canvas &canvas, int which, int x, int y, uint8_t grey, int scale = 1) {   // a morceau's own (VALUE), else a note
@@ -91,56 +90,48 @@
         const bool playing = song_clock_.running();
         canvas.clear();
         canvas.rect(0, 0, 128, 11, 15);
-        say_mid(canvas, 64, 2, english() ? "SET" : "SONG", 0);
+        { char name[20]; chain_name(name, chain_song_, false), put_text(canvas, 64 - 3 * text_length(name), 2, name, 0); }
         if (playing) for (int i = 0; i < 4; i++) canvas.rect(118 + i, 2 + i, 1, 7 - 2 * i, 0); else canvas.rect(117, 3, 5, 5, 0);
         const int last = chain_.before(chain::kPage, false);
         char text[8];
-        for (int k = 0; k < chain::kPage; k++) {       // as the STEP keys lie: 2 rows of 8
+        const bool plays_now = song_plays();
+        for (int k = 0; k < chain::kPage; k++) {       // as the STEP keys lie: 2 rows of 8 (playing: the one of the place chosen)
+            if (plays_now && (k >> 3) != (chain_at_ >> 3)) continue;
             const chain::Place &p = chain_.places[k];
-            const int x = (k & 7) * 16, y = 18 + (k >> 3) * 31;
+            const int x = (k & 7) * 16, y = 18 + (plays_now ? 0 : k >> 3) * 31;
             const bool here = k == chain_at_, plays = chain_on_ && k == chain_place_, asked = chain_on_ && k == chain_jump_ && (now_ / 250) % 2 == 0;
             const bool lit = plays || asked || (here && !chain_on_);
             if (here) canvas.rect(x, y - 2, 16, 32, 15), canvas.rect(x + 1, y - 1, 14, 30, 0);
-            if (!p.slot) { canvas.rect(x + 7, y + 13, 2, 2, here || k == last + 1 ? 15 : 5); continue; }
+            const bool chosen = here && picking();
+            if (!p.slot && !chosen) { canvas.rect(x + 7, y + 13, 2, 2, here || k == last + 1 ? 15 : 5); continue; }
             canvas.rect(x + 2, y, 12, 21, lit ? 15 : 8);
-            const int which = slot_of(p) - kSlots;
+            const int which = chosen ? pick_from_ - kSlots : simple_of(k);
             simple_number(text, which + 1);
             canvas.text(x + (which < 9 ? 6 : 2), y + 2, text, 0);
             simple_drawing(canvas, which, x + 4, y + 12, 0);
             for (int t = 0; t < p.times && t < kSimpleTimes; t++) canvas.rect(x + 2 + t * 3, y + 23, 2, 4, lit ? 15 : 8);
         }
         draw_simple_tabs(canvas);
+        if (choosing_song()) { draw_simple_choice(canvas); return; }
         const chain::Place &p = place();
-        const bool told = now_ < show_until_, turned = chain_turned_ && now_ - chain_turned_ < kSimpleTurnMs;
-        if (chain_on_ && chain_place_ >= 0 && !turned) {   // playing: which one, how far, what comes
-            const chain::Place &h = chain_.places[chain_place_];
+        const bool told = now_ < show_until_;
+        if (plays_now) {                               // how far, then its tracks and what the hands do
             const chain::Playing &now = decks_.playing();
             const uint32_t in = place_in(now, decks_.own(song_clock_.state().position)), all = now.ticks ? now.ticks : 1, done = in < all ? in : all - 1;
-            const int times = h.times ? h.times : 1, next = chain_jump_ >= 0 ? chain_jump_ : chain_.next(chain_place_, chain_.loop);
-            simple_drawing(canvas, slot_of(h) - kSlots, 6, 82, 15, 3);
-            say(canvas, 34, 82, "JOUE", 9);
-            char turn[12] = "1/1";
-            turn[0] = char('1' + int(uint64_t(done) * uint32_t(times) / all)), turn[2] = char('0' + times);
-            say_right(canvas, 126, 82, turn, 15), say_right(canvas, 104, 82, "FOIS", 15);
-            canvas.rect(34, 95, 92, 6, 4), canvas.rect(34, 95, int(uint64_t(done) * 92 / all), 6, 15);
-            for (int k = 1; k < times; k++) canvas.rect(34 + k * 92 / times, 95, 1, 6, 0);
-            if (told) { say(canvas, 2, 108, shown_, 15); return; }
-            say(canvas, 34, 107, "ENSUITE", 9);
-            if (next >= 0 && chain_.places[next].slot) {
-                const int which = slot_of(chain_.places[next]) - kSlots;
-                simple_number(text, which + 1);
-                simple_drawing(canvas, which, 104, 106, 13), say_right(canvas, 126, 107, text, 13);
-            } else say_right(canvas, 126, 107, "FIN", 13);
+            const int times = chain_.places[chain_place_].times;
+            canvas.rect(2, 50, 124, 3, 4), canvas.rect(2, 50, int(uint64_t(done) * 124 / all), 3, 15);
+            for (int k = 1; k < times; k++) canvas.rect(2 + k * 124 / times, 50, 1, 3, 0);
+            draw_song_hands(canvas);
             return;
         }
         const auto line = [&](int y, int k, const char *name) { const char l[2] = {char('A' + k), 0}; canvas.rect(0, y - 1, 9, 9, 15), canvas.text(2, y, l, 0), say(canvas, 13, y, name, 13); };
         line(85, 0, morceau_word()), line(97, 1, "FOIS");
-        if (p.slot) {
-            const int which = slot_of(p) - kSlots;
+        if (p.slot || picking()) {
+            const int which = picking() ? pick_from_ - kSlots : simple_of(chain_at_);
             simple_number(text, which + 1);
             simple_drawing(canvas, which, 104, 85, 15), say_right(canvas, 126, 85, text, 15);
             simple_number(text, p.times), say_right(canvas, 126, 97, text, 15);
-            if (turned && chain_knob_ == 0) {          // the one chosen, large
+            if (picking()) {          // the one chosen, large
                 canvas.rect(20, 28, 88, 54, 15), canvas.rect(22, 30, 84, 50, 0);
                 simple_number(text, which + 1);
                 big_text(canvas, which < 9 ? 34 : 24, 36, text, 15, which < 9 ? 4 : 3), simple_drawing(canvas, which, 68, 36, 15, 4);
@@ -148,4 +139,17 @@
             }
         }
         say_mid(canvas, 64, 109, told ? shown_ : p.slot ? "PLAY: D'ICI" : "A: TON MORCEAU", told ? 15 : 9);
+    }
+    void draw_simple_choice(enaga::Canvas &canvas) {   // VALUE turned: the 4 songs, a STEP or VALUE picks one
+        canvas.rect(0, 12, 128, 106, 0);
+        say(canvas, 2, 16, "QUELLE SONG ?", 15);
+        for (int i = 0; i < kKidChains; i++) {
+            const int x = i * 32;
+            const bool here = kChains + i == chain_song_, kept = chain_kept_[kChains + i] || (here && !chain_.empty());
+            canvas.rect(x + 2, 32, 28, 44, here ? 15 : kept ? 8 : 3);
+            const char n[2] = {char('1' + i), 0};
+            canvas.text(x + 10, 44, n, 0, 2);
+        }
+        say_mid(canvas, 64, 92, "STEP 1-4: OUVRE", 9);
+        draw_simple_tabs(canvas);
     }

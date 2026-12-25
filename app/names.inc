@@ -15,7 +15,7 @@
         int n = 0;
         for (; name && name[n] && n < kTitle; n++) to[n] = name[n];
         for (int i = n; i <= kTitle; i++) to[i] = 0;
-        keep_small(which < kSlots ? kSmallTitles : kSmallSongs);
+        name_changed(which, kSmallTitles);
     }
     // Read once, as the app opens (known.inc). Refused by the card: read again later, and its file never written over meanwhile.
     void read_titles() {
@@ -27,57 +27,49 @@
         t[kTitle] = 0;
         for (int i = 0; i < kTitle; i++) if (t[i] && !can_write(t[i])) t[i] = 0;
     }
-    // SONGS.BIN: the last song (F4's middle page), the 16 songs' names and icons, and their morceaux's.
-    static constexpr uint32_t kTitlesBytes = uint32_t(kSlots) * (kTitle + 1), kOwnSlots = uint32_t(kAllSlots - kChainFirst);
+    // SONGS/NOMS.BIN: the last song open (F4's middle page), MODE SIMPLE's too, and the songs' names and icons. (Their copies': in the songs, chain::Copy.)
+    static constexpr uint32_t kTitlesBytes = uint32_t(kSlots) * (kTitle + 1);
     struct ChainNames {
-        static constexpr uint32_t kMagic = 0x314D4E53u;    // "SNM1"
-        uint32_t magic = 0, last = 0;
-        char song[kChains][kTitle + 1] = {}, title[kOwnSlots][kTitle + 1] = {};
-        uint8_t song_icon[kChains] = {}, icon[kOwnSlots] = {};
+        static constexpr uint32_t kMagic = 0x324D4E53u;    // "SNM2"
+        uint32_t magic = 0;
+        uint8_t last = 0, kid_last = 0, spare[2] = {};
+        char song[kAllChains][kTitle + 1] = {};
+        uint8_t song_icon[kAllChains] = {};
     };
     ChainNames chain_names_;
-    int chain_last_ = 0;
-    bool chain_names_read_ = false, chain_kept_[kChains] = {};   // (kept: it is on the card)
+    int chain_last_ = 0, kid_last_ = 0;
+    bool chain_names_read_ = false, chain_kept_[kAllChains] = {};   // (kept: it is on the card)
     void read_chain_names() {
         if (chain_names_read_) return;
         ChainNames &n = chain_names_;
         chain_names_read_ = load_chain_names(&n, sizeof n);
         if (n.magic != ChainNames::kMagic) n = ChainNames();
         n.magic = ChainNames::kMagic;
-        chain_last_ = n.last < uint32_t(kChains) ? int(n.last) : 0;
-        for (int i = 0; i < kChains; i++) {
+        chain_last_ = n.last < kChains ? n.last : 0, kid_last_ = n.kid_last < kKidChains ? n.kid_last : 0;
+        for (int i = 0; i < kAllChains; i++) {
             mend_title(n.song[i]);
             if (n.song_icon[i] >= kFavourites) n.song_icon[i] = 0;
-        }
-        for (uint32_t i = 0; i < kOwnSlots; i++) {
-            mend_title(n.title[i]);
-            copy_bytes(title_[kChainFirst + i], n.title[i], kTitle + 1);
-            favourite_[kChainFirst + i] = n.icon[i] < kFavourites ? n.icon[i] : uint8_t(0);
         }
     }
     void keep_chain_names() {
         if (!chain_names_read_) return;
-        ChainNames &n = chain_names_;
-        n.last = uint32_t(chain_last_);
-        copy_bytes(n.title, title_[kChainFirst], uint32_t(sizeof n.title));
-        copy_bytes(n.icon, favourite_ + kChainFirst, uint32_t(sizeof n.icon));
-        kept(save_chain_names(&n, sizeof n));
+        chain_names_.last = uint8_t(chain_last_), chain_names_.kid_last = uint8_t(kid_last_);
+        kept(save_chain_names(&chain_names_, sizeof chain_names_));
     }
+    // A morceau's name or icon changed: the 64's file, or the song its copy is in.
+    void name_changed(int which, uint16_t file) { if (which < kSlots) keep_small(file); else if (own(which)) chain_edited(); }
     // "SONG 3", or its name after its number.
     void chain_name(char *out, int which, bool named = true) const {
-        const char *const own = which >= 0 && which < kChains && named && chain_names_.song[which][0] ? chain_names_.song[which] : nullptr;
-        if (which < 0 || which >= kChains) { copy_bytes(out, english() ? "SET" : "SONG", english() ? 4 : 5); return; }
-        label(out, own ? "" : english() ? "SET" : "SONG", which + 1, false);
+        const char *const own = which >= 0 && which < kAllChains && named && chain_names_.song[which][0] ? chain_names_.song[which] : nullptr;
+        if (which < 0 || which >= kAllChains) { copy_bytes(out, english() ? "SET" : "SONG", english() ? 4 : 5); return; }
+        label(out, own ? "" : english() ? "SET" : "SONG", (which < kChains ? which : which - kChains) + 1, false);
         if (!own) return;
         int n = text_length(out);
         out[n++] = ' ';
         copy_bytes(out + n, own, uint32_t(text_length(own)) + 1);
     }
     void write_chain() { write_open(kWriteChain, chain_names_.song[chain_song_], chain_names_.song_icon[chain_song_]); }
-    // The list the arrows go through: the 64, or the 16 of a song.
-    int list_base() const { return in_folder() ? chain_first() : 0; }
-    int list_size() const { return in_folder() ? kBankSlots : kSlots; }
-    void list_move(int by) { song_cursor_ = list_base() + (song_cursor_ - list_base() + by + list_size()) % list_size(); }
+    void list_move(int by) { song_cursor_ = (song_cursor_ + by + kSlots) % kSlots; }
     static bool can_write(char c) {
         if (c == ' ' || (c >= 'A' && c <= 'Z')) return true;
         for (const char *s = kSigns; *s; s++) if (*s == c) return true;
@@ -86,7 +78,7 @@
     void forget_title(int which) {
         tempos_[which] = 0;
         if (title_[which][0]) set_title(which, nullptr);
-        if (favourite_[which]) favourite_[which] = 0, keep_small(which < kSlots ? kSmallFavourites : kSmallSongs);
+        if (favourite_[which]) favourite_[which] = 0, name_changed(which, kSmallFavourites);
     }
     // A song copied whole: its name too, with the next number (DEPART, DEPART2), so that the list tells them apart.
     void copy_title(int from, int to) {
@@ -94,10 +86,10 @@
         tempos_[to] = from == slot() ? uint8_t(tempo_) : tempos_[from];
         const char *const was = song_name(from);
         if (!was) { set_title(to, nullptr); return; }
-        const int first = to < kSlots ? 0 : to / kBankSlots * kBankSlots, past = to < kSlots ? kSlots : first + kBankSlots;   // (the list it goes into)
+        const int first = 0, past = kSlots;                // (the list it goes into)
         const auto there = [&](const char *name) { for (int i = first; i < past; i++) if (i != to && song_here(i) && same_name(title_[i], name)) return true; return false; };
         if (from < first || from >= past) {                // (from another list: its icon too, and its name as it is if it can be)
-            if (favourite_[from] != favourite_[to]) favourite_[to] = favourite_[from], keep_small(to < kSlots ? kSmallFavourites : kSmallSongs);
+            if (favourite_[from] != favourite_[to]) favourite_[to] = favourite_[from], name_changed(to, kSmallFavourites);
             if (!there(was)) { set_title(to, was); return; }
         }
         char name[kTitle + 1] = {};
@@ -148,7 +140,7 @@
         } else {
             set_title(write_to_, name);
             favourite_[write_to_] = uint8_t(write_icon_);
-            keep_small(write_to_ < kSlots ? kSmallFavourites : kSmallSongs);
+            name_changed(write_to_, kSmallFavourites);
         }
         write_to_ = kWriteNone;
         show_text("NOM GARDE");
@@ -201,7 +193,7 @@
             const char *const title = song ? (english() ? "NAME OF SET " : "NOM DE LA SONG ") : english() ? "NAME OF SONG " : "NOM DU MORCEAU ";
             const int n = text_length(title);
             copy_bytes(what, title, uint32_t(n));
-            label(what + n, "", song ? chain_song_ + 1 : slot_number(write_to_), false);
+            label(what + n, "", song ? (simple() ? chain_song_ - kChains : chain_song_) + 1 : slot_number(write_to_), false);
             canvas.text(4, 20, what, 9);
         }
         if ((now_ / 300) % 2 && write_at_ < write_most()) canvas.rect(4 + 12 * write_at_, 45, 10, 2, 15);
@@ -236,19 +228,13 @@
     void draw_song_list(enaga::Canvas &canvas) {
         const int bank = song_cursor_ / kBankSlots;
         char t[24] = "DOSSIER A";
-        if (in_folder()) {                                 // a song's own 16
-            chain_name(t, chain_song_);
-            put_text(canvas, 4, 20, t, 15);
-            say_right(canvas, 125, 20, text_length(t) > 7 ? "SES 16" : "16 MORCEAUX", 9);
-        } else {
-            t[8] = char('A' + bank);
-            say(canvas, 4, 20, t, 15);
-            label(t, "", bank * kBankSlots + 1, false);
-            int n = text_length(t);
-            t[n++] = '-';
-            label(t + n, "", (bank + 1) * kBankSlots, false);
-            say_right(canvas, 125, 20, t, 9);
-        }
+        t[8] = char('A' + bank);
+        say(canvas, 4, 20, t, 15);
+        label(t, "", bank * kBankSlots + 1, false);
+        int n = text_length(t);
+        t[n++] = '-';
+        label(t + n, "", (bank + 1) * kBankSlots, false);
+        say_right(canvas, 125, 20, t, 9);
         for (int k = 0; k < kBankSlots; k++) {
             const int i = bank * kBankSlots + k, x = k / 8 * 64, y = 31 + k % 8 * 10;
             const bool here = i == slot(), kept = song_here(i);

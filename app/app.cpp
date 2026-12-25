@@ -487,6 +487,7 @@ public:
         clr_kept_ = new ClrKept[kUndo];
         if (!keeper_.init() || !shapes_.init(groove_, keeper_)) return false;
         shapes_.rest_with([](void *app) { static_cast<EasyDaw *>(app)->render_pending(); }, this);
+        before_write([](void *app) { static_cast<EasyDaw *>(app)->split_open(); }, this);   // (a copy two places play: its own first)
         const int language = load_language();         // never chosen (the first time): the opening screen asks
         set_english(language == 1);
         choose_language_ = language < 0;
@@ -913,6 +914,7 @@ public:
         decks_.rinse_some();
         const float t = decks_.take_tempo();
         if (t > 0.0f) enaga::clock::set_tempo(t);
+        if (chain_on_ && decks_.on_air() == deck_at() && decks_.changes() != chain_changes_) chain_passed();   // (the next place, the same copy: no other groove)
         if (decks_.on_air() == deck_at() || filling_ || !desk_[1]) return;
         end_touches();
         stow();                                        // (what was changed in the one that left)
@@ -924,17 +926,16 @@ public:
     }
 
     // The songs' screen (F3): STEP n goes to song n, after keeping the one playing.
-    void keep_last(int to) { if (to >= kSlots && to < kChainFirst) save_simple(true, to - kSlots, simple_icon_); else save_last_slot(to); }
+    void keep_last(int to) { if (to >= kSlots && to < kChainFirst) simple_last_ = to - kSlots, save_simple(true, to - kSlots, simple_icon_); else if (to < kKidFirst) save_last_slot(to); }
 #include "simple.inc"
     void open_songs() {
         read_small();                          // (all in RAM since the app opened: known.inc; no card here, simon)
         write_to_ = kWriteNone;
         song_cursor_ = slot();
-        const bool folder = in_place_ < 0 && !chain_on_ && slot() >= kChainFirst && !from_order_;   // (one of a song's 16, opened from its list: back to it)
+        settle_place();
         songs_page_ = in_place_ >= 0 || chain_on_ || slot() >= kChainFirst ? 2 : 0;       // (from a place of the song: back up to it)
         if (songs_page_ == 2) chain_page(), in_place_ = -1;
         if (songs_page_ == 2 && !song_clock_.running()) place_layers();
-        if (folder) chain_view_ = kChainFolder;
         mode_ = kSongs;
     }
     const char *sound_name(int track, int k) const {
@@ -2123,9 +2124,7 @@ public:
         }
     }
     void target_turn(int t, int delta) {
-        hand_over_line(t);
         turn_target(t, delta);
-        if (now_ < song_line_gone_) show_text("$  DE LA SONG OTEE");
         if (const char *why = t >= 0 ? guarded(t) : nullptr; why && shown_[0] != '$') show_text(why);   // (AUTO EFFACEE stays)
     }
     void turn_target(int t, int delta) {
@@ -3869,7 +3868,6 @@ public:
         end_touches();
         if (history_) check_history(true);     // what was just done is on the list first
         if (undo_mutes(by) || !history_) return;
-        if (by < 0 && history_at_ <= dropped_history_ + 1) bring_line_back();   // (the song's line that setting took away, with it)
         int at = history_at_;                  // (a block's start is no change: stepped over)
         if (by < 0) while (at > 0 && history_start_[slot_of(at)]) at--;
         else while (at + 1 < history_count_ && history_start_[slot_of(at + 1)]) at++;
@@ -4026,7 +4024,7 @@ public:
             case ENAGA_KEY_LEFT:
             case ENAGA_KEY_RIGHT: {
                 if (!has_song_[song_cursor_] && song_cursor_ != slot()) { show_text("RIEN A COLLER"); break; }
-                const int to = list_base() + (song_cursor_ - list_base() + (key == ENAGA_KEY_RIGHT ? 1 : list_size() - 1)) % list_size();
+                const int to = (song_cursor_ + (key == ENAGA_KEY_RIGHT ? 1 : kSlots - 1)) % kSlots;
                 if (ask_copy(song_cursor_, to, kPasteAll)) song_cursor_ = to;
                 break;
             }
@@ -5257,10 +5255,6 @@ public:
         forget_slot(which, kFiles, int(sizeof kFiles / sizeof kFiles[0]));
         has_song_[which] = false;
         if (which < kSlots || which >= kChainFirst) forget_title(which);
-        if (in_folder() && own(which) && !chain_on_) {   // (a song's own: its places go too)
-            bool any = false;
-            for (int k = chain::kPlaces - 1; k >= 0; k--) if (chain_.places[k].slot == own_place(which)) { if (!any) chain_edit(); any = true, chain_.take_out(k), places_moved(k + 1, -1); }
-        }
         if (which == slot()) {                // the one here: it starts again, empty
             song_clock_.stop();
             recording_ = false;
@@ -5278,7 +5272,7 @@ public:
         return false;
     }
     void open_chosen(int to) {
-        song_cursor_ = to, from_order_ = false;
+        song_cursor_ = to;
         if ((to != slot() || !chain_on_) && (to == slot() || !song_clock_.running() || sure_ == to)) chain_leave();
         if (to == slot() || sure(to, "ENCORE: OUVRIR")) choose_slot(to);
     }
@@ -5415,7 +5409,7 @@ public:
                     if (at - trk_hit_at_[i] < kMergeMs) return;
                     trk_hit_at_[i] = at;
                 }
-                if (on_chain()) { if (chain_clr_with()) show_text("PAS ICI"); else chain_trk(i); return; }
+                if (on_chain()) { chain_trk(i); return; }
                 if (clr_with()) { said("PISTE PAR DEFAUT:", "F8, PUIS CLR TENU", false); return; }   // (CLR: only what is seen, simon)
                 if (mode_ == kSongs && songs_page_ == 1) { trk_take_ = i; return; }   // F4's recordings: load it here, once let go (+ STOP: muted)
                 trk_held_[i] = true;
@@ -5581,6 +5575,7 @@ public:
         for (int i = 0; i < kTrackCount; i++)
             if (kTrackPad[i] == pad) {
                 if (trk_take_ == i) { trk_take_ = -1; if (mode_ == kSongs && songs_page_ == 1) live_assign(kTrackOrder[i]); }
+                chain_trk_up(i);
                 if (trk_held_[i] && !trk_long_[i] && trk_fx_[i] && !autos_shown()) mute_track(i, false);
                 // The track already chosen, touched again (not held, no key or knob meanwhile): its menus; open, the next.
                 if (trk_held_[i] && !trk_long_[i] && !trk_used_[i] && trk_again_[i] && mode_ == kPlaying && track_ == kTrackOrder[i]) {
@@ -5730,7 +5725,7 @@ public:
     void short_press(int key) {
         switch (key) {
         case ENAGA_KEY_F2:                     // REC: the pads and knobs onto the steps (stopped: ready for PLAY)
-            if (on_chain()) { recording_ = !recording_; if (recording_) chain_stop_hearing(), chain_view_ = kChainAutos; break; }
+            if (on_chain()) { song_rec(!recording_); break; }
             if (mode_ == kSongs) { if (on_list()) ask_export(); break; }
             recording_ = !recording_;
             break;
@@ -5742,8 +5737,7 @@ public:
             break;
         case ENAGA_KEY_F4:                     // HOUSE: the songs; again: back
             if (on_chain() && chain_view_ != kChainGrid) { chain_stop_hearing(), chain_view_ = kChainGrid; break; }   // (its windows: back to its places)
-            if (in_folder()) { folder_close(); break; }
-            if (mode_ == kSongs) { stop_preview(); if (chain_on_) chain_play_track(track_); else mode_ = kPlaying; }
+            if (mode_ == kSongs) { stop_preview(); chain_out(); }
             else { leave_sampling(); open_songs(); }
             break;
         case ENAGA_KEY_F7:                     // GLOBAL, the song's settings; again: back (there TRK mutes, held soloes, simon)
@@ -5929,7 +5923,6 @@ public:
             clr_key(down);                     // once, twice, held (the base screen, the pencil)
             return;
         }
-        if (key == ENAGA_KEY_PUSH_A && in_folder()) { if (!down && !key_long_[key] && !key_turned_[0] && !writing()) folder_close(); return; }   // (its 16 morceaux: back to its order)
         if (!down) {
             if (key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) let_go_step(key);
             if (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D && step_held_ >= 0 && mode_ == kPlaying) {
@@ -6173,7 +6166,7 @@ public:
         if (!tempo && clr_turn(encoder)) return;
         if (writing()) { if (encoder == 4 && !tempo) write_icon((write_icon_ + kFavourites + (delta > 0 ? 1 : -1)) % kFavourites); return; }
         if (on_chain() && !tempo) { pace_ = turn.pace, fast_ = turn.by, full_ = turn.full, tempo_fast_ = fast_ >= 12 ? 10 : fast_ >= 8 ? 5 : fast_ >= 2 ? 2 : 1; chain_turn(encoder, delta); return; }
-        if (on_chain()) { show_text("TEMPO: F7 PUIS D"); return; }
+        if (on_chain()) { tempo_fast_ = turn.by >= 12 ? 10 : turn.by >= 8 ? 5 : turn.by >= 2 ? 2 : 1; chain_tempo_turn(delta); return; }
         if (mode_ == kSongs && songs_page_ == 1 && encoder == 4 && !tempo) {   // ENREGISTREMENTS: VALUE = its icon, as a song's
             if (live_count_ == 0 || on_folder()) return;
             const char *file = lives_[live_cursor_].name;
@@ -6187,7 +6180,7 @@ public:
             const int i = song_cursor_;
             if (!song_here(i)) { show_text("MORCEAU VIDE"); return; }
             favourite_[i] = uint8_t((favourite_[i] + kFavourites + (delta > 0 ? 1 : -1)) % kFavourites);
-            keep_small(i < kSlots ? kSmallFavourites : kSmallSongs);
+            name_changed(i, kSmallFavourites);
             show_text(kFavouriteNames[favourite_[i]]);
             return;
         }
@@ -6859,7 +6852,7 @@ public:
         else if (mode_ == kOverview) *out = bank_shown() ? Band{"OK:SORTIE TRK=SOLO", knobs} : song_owner() ? Band{"^_:PISTE {}:BOUCLE", "VALUE:AMPLITUDE $"} : Band{"TRK*MUET ^_:PISTE", "VALUE:VOL {}:BOUCLE"};
         else if (writing()) *out = Band{signs_ ? "OCTAVE-:LETTRES" : "OCTAVE+:CHIFFRES", "}:ESPACE CLR:EFFACE"};
         else if (on_chain()) *out = chain_band();
-        else if (mode_ == kSongs) *out = songs_page_ == 1 ? (laying_ != kLayNone ? Band{"^_:CHOIX OK:OUI", "AUTRE:NON"} : on_folder() ? Band{"OK:ECOUTE LE MIX", "TRK7:DANS LE LOOPER"} : Band{"OK:ECOUTE A:DEBUT", "TRK5-7:LE CHARGE"}) : in_folder() ? Band{"STEP,OK:OUVRE CLR:OTE", "VALUE*NOM A*L'ORDRE"} : Band{"STEP,OK:OUVRE CLR:OTE", "VALUE*NOM REC:EXPORT"};
+        else if (mode_ == kSongs) *out = songs_page_ == 1 ? (laying_ != kLayNone ? Band{"^_:CHOIX OK:OUI", "AUTRE:NON"} : on_folder() ? Band{"OK:ECOUTE LE MIX", "TRK7:DANS LE LOOPER"} : Band{"OK:ECOUTE A:DEBUT", "TRK5-7:LE CHARGE"}) : Band{"STEP,OK:OUVRE CLR:OTE", "VALUE*NOM REC:EXPORT"};
         else if (mode_ == kSounds) *out = {"^_:CHOIX OK:REGLE", "CLR:EFFACE"};
         else if (mode_ == kTrack) {
             if (pencil_two()) *out = {stem_here() ? "D:REGLE PAD:CHOIX" : shape_sound() >= 0 ? (track_ == kVoice3 ? "A-D:REGLE OK:ECOUTE" : "A-C:REGLE OK:ECOUTE") : "PAD:CHOIX", shape_sound() >= 0 ? "{}:CALE AU TEMPS" : track_ == kDrums ? "&:INSTRU" : track_ == kVoice3 ? "&:BOUCLES" : "&:LE SON"};
@@ -7619,7 +7612,7 @@ private:
         if (now & kSmallFavourites) { if (favourites_read_) save_favourites(favourite_); }
         if (now & kSmallTitles) { if (titles_read_) save_titles(title_[0], kTitlesBytes); }
         if (now & kSmallSongs) keep_chain_names();
-        if (now & kSmallSimple) save_simple(true, slot() - kSlots, simple_icon_);
+        if (now & kSmallSimple) save_simple(true, simple_now(), simple_icon_);
         if (now & kSmallBand) save_band(band_);
         if (now & kSmallClock) save_clock_ms(clock_ms_);
         if (now & kSmallNames) live_names_save(live_names_, sizeof live_names_);
@@ -8509,7 +8502,7 @@ private:
             if (enaga::event_ms() - trk_hit_at_[i] < kMergeMs) return;   // (the same touch, landed in two goes: as it was before the first)
             solo_by_ = -1;
             was_mode_ = mode_, was_menu_ = menu_, was_track_ = track_, was_drum_ = drum_one_, was_page_ = track_page_, was_bank_ = bank_;
-            was_rec_ = recording_, was_live_ = chain_live_, was_order_ = from_order_, was_lane_ = lane_track_;
+            was_rec_ = recording_, was_lane_ = lane_track_;
             // Letters, a song's passage or a STEP held there: a TRK is something else, already done.
             trk_apart_ = writing() || (on_chain() && (chain_heard_ || chain_view_ == kChainPass || chain_step_ >= 0));
         }
@@ -8531,12 +8524,12 @@ private:
         trk_long_[held] = trk_used_[held] = true, trk_take_ = -1;   // (let go: nothing more)
         if (was_rec_ && !recording_) recording_ = true;
         mode_ = was_mode_, menu_ = was_menu_, track_ = was_track_, drum_one_ = was_drum_, track_page_ = was_page_, bank_ = was_bank_;
-        chain_live_ = was_live_, from_order_ = was_order_, lane_track_ = was_lane_;
+        lane_track_ = was_lane_;
         const int t = kTrackOrder[held];
         mutes_undo_ = kMutesNone;
-        const bool given = !off && place_unmute(t);
+        if (on_chain() && song_plays()) { song_held_used_ = true, song_cut(t, off); return true; }   // (the song's cut, not the morceau's mute)
         groove_.set_muted(t, off);
-        show_text(off ? "MUET" : !given && groove_.place_mutes(t) ? "STEP TENU+TRK: COUPE" : "ON ENTEND");   // (cut by the song's place: there)
+        show_text(off ? "MUET" : groove_.place_mutes(t) ? "STEP TENU+TRK: COUPE" : "ON ENTEND");   // (cut by the song's place: there)
         return true;
     }
     // PLAY while it plays: every track and note heard again. FUNC + CLR gives them back as they were, FUNC + OK does it again (simon,
@@ -8581,7 +8574,6 @@ private:
     // off or on again, during a solo too. A solo is six mutes, nothing more (simon): no screen says SOLO, the tracks muted show. Live only: never recorded (simon).
     void mute_track(int i, bool held) {
         const int t = kTrackOrder[i];
-        if (!held && place_unmute(t)) return;
         mutes_undo_ = kMutesNone;
         if (held) {
             solo_was_ = groove_.mutes(), solo_by_ = i;
@@ -8638,9 +8630,10 @@ private:
             "FUNC+BAS: COLLE BLOC", "HAUT/BAS: LIGNE", "  PISTE OU GLOBAL", "  A-D ET VALUE: SIENS", "{}: BOUCLE DES $", "  1/2 A 16 MESURES", "LIGNE GLOBAL, VALUE:", "  AMPLITUDE DES $", "  0 A 150%,*COUPE", "C, GAMME PERSO: PIANO", "  PAD+HAUT/BAS, OCT.", "CLR*DERNIER BOUTON", "CLR=LES 4", "CLR TENU + BOUTON:", "  ENLEVE SON $", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+{}: DOUBLER", "CLR: EFFACER",
             "VALUE: SON ICONE", "VALUE*NOM", "  STEP, PADS: LETTRES", "  OCTAVE+: CHIFFRES", "  }: ESPACE", "  CLR: EFFACE", "  OK: GARDER", "REC: EXPORTER", "  UN WAV PAR PISTE", "  + LE MIX", "SOUS ECRAN &:PRISES", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  TRK+STOP: MUET", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE*NOM", "  DOSSIER + TRK7:", "  DANS LE LOOPER", nullptr};
-        static const char *const kChainH[] = {"SONG (F4)", "DES MORCEAUX DE SUITE", "STEP: UNE PLACE", "A: QUEL MORCEAU ICI", "B: COMBIEN DE FOIS", "C: LE PASSAGE", "D: SA LONGUEUR", "OK: ENTRER DEDANS", "  F4: REMONTER",
-            "OK SUR VIDE: NOUVEAU", "A*SES 16 MORCEAUX", "VALUE: SONG 1 A 16", "  VALUE*SON NOM", "STEP TENU: TRK, PADS", "  COUPE PISTES, BLOCS", "TRK, LA SONG JOUE:", "  A-D EN DIRECT", "TRK+STOP: MUET", "B-D POUSSE: PASSAGE", "  PLAY: L'ECOUTER", "  {}: FIN OU DEBUT", "  HAUT/BAS: UN AUTRE", "F7: AUTOMATIONS", "  REC, PUIS A-D", "  TRK: CELLES DE", "  CETTE PISTE", "CLR*OTE LA PLACE", "CLR=VIDE LA SONG", "  $  : LES 4 ICI", "CLR TENU + STEP:", "  PLACE PAR DEFAUT", "  + BOUTON: SON $", nullptr};
-        static const char *const kChainF[] = {"FUNC (SONG)", "HAUT: COPIE LA PLACE", "BAS: LA COLLE", "  (OU LE MORCEAU PRIS", "  DANS UNE LISTE)", "{} &: DOUBLE A COTE", "CLR: ANNULER", "OK: REFAIRE", nullptr};
+        static const char *const kChainH[] = {"SONG (F4)", "DES MORCEAUX DE SUITE", "STEP: UNE PLACE", "A: QUEL MORCEAU ICI", "  (SA COPIE A ELLE)", "B: COMBIEN DE FOIS", "C: SON ENTREE", "D: SA SORTIE", "OK: ENTRER DEDANS", "  F4: REMONTER",
+            "OK SUR VIDE: NOUVEAU", "VALUE: SONG 1 A 16", "  VALUE*SON NOM", "QUAND LA SONG JOUE:", "  TRK: COUPE, REMET", "  A-D: GLOBAL", "  TRK TENU: SES A-D", "  ET VALUE SON VOLUME", "  REC: TOUT EST GARDE", "STEP TENU: TRK, PADS", "  COUPE PISTES, BLOCS", "  C, D: LONGUEURS",
+            "B-D POUSSE: PASSAGE", "  PLAY: L'ECOUTER", "  {}: FIN OU DEBUT", "  HAUT/BAS: UN AUTRE", "F7: AUTOMATIONS", "  TRK: CELLES DE", "  CETTE PISTE", "CLR*OTE LA PLACE", "CLR=VIDE LA SONG", "  $  : LES 5 ICI", "CLR TENU + STEP:", "  PLACE PAR DEFAUT", "  + BOUTON: SON $", nullptr};
+        static const char *const kChainF[] = {"FUNC (SONG)", "HAUT: COPIE LA PLACE", "BAS: LA COLLE", "  (OU LE MORCEAU PRIS", "  DANS UNE LISTE)", "{} &: DOUBLE A COTE", "VALUE: TEMPO", "CLR: ANNULER", "OK: REFAIRE", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: SES REGLAGES",
             "CLR: EFFACER", "CRAYON: RETOUR", nullptr};
         static const char *const kOverF[] = {"FUNC (GLOBAL)", "HAUT: COPIE BLOC", "BAS: COLLE BLOC", "{} &: DOUBLE BLOC", "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER",
@@ -8651,12 +8644,12 @@ private:
         const char *const *lines = kMelodicH;
         const char *const *func = kBaseF;
         if (help_back_ == kOverview) func = kOverF;
-        else if (help_back_ == kSongs) func = songs_page_ == 2 && chain_view_ != kChainFolder ? kChainF : kSongsF;
+        else if (help_back_ == kSongs) func = songs_page_ == 2 ? kChainF : kSongsF;
         else if (help_back_ == kTrack) func = kTrackF;
         else if (help_back_ == kSounds || step_held_ >= 0) func = nullptr;
         if (help_back_ == kTrack) lines = is_voice(track_) ? kTrackVoiceH : kTrackH;
         else if (help_back_ == kOverview) lines = autos_ ? kAutosH : kOverH;
-        else if (help_back_ == kSongs) lines = songs_page_ == 2 && chain_view_ != kChainFolder ? kChainH : kSongsH;
+        else if (help_back_ == kSongs) lines = songs_page_ == 2 ? kChainH : kSongsH;
         else if (help_back_ == kSounds) lines = kSoundsH;
         else if (step_held_ >= 0) lines = kStepH;
         else if (help_bank_ >= 0) lines = kGroupH;
@@ -9120,10 +9113,8 @@ private:
         const bool own = four == kVoiceFour, none = four == kShapeFour || (four == kTapeFour && k < 2);
         const int t = none || own ? -1 : k == 4 ? 16 + int(kMixVolume) : four == kTapeFour ? (k == 2 ? int(kTapeKeepT) : int(kTapeSpeedT)) : four < 0 ? macro_target(k) : four_target(four, k);
         const char *const name = four == kShapeFour ? (k < 3 ? shape_name(k) : "SUIT TEMPO") : four == kTapeFour ? tape_setting(k) : own ? kLoopKnobName[k] : target_name(t);
-        const bool line = t >= 0 && song_line_on(t);
-        if (!(own ? moving(kLoopKnob[k]) : target_moving(t)) && !line) { said(name, "PAS D'AUTOMATION ICI", false); return; }
+        if (!(own ? moving(kLoopKnob[k]) : target_moving(t))) { said(name, "PAS D'AUTOMATION ICI", false); return; }
         clearing(name, "$  OTEE", [&]() {
-            if (line) drop_song_line(t);
             if (own) clear_moves(kLoopKnob[k]); else target_clear(t, false);
         });
     }
@@ -9467,7 +9458,10 @@ private:
             if (p == kLength) return groove_.step_value(track_, row, p, step_held_, shown_page());
             return m != kNoMovement ? m : groove_.param(track_, row, p);
         }
-        if (const int s = track_ == kDrums ? kNoMovement : groove_.song_param(track_, p); s != kNoMovement) return s;   // (the song's line)
+        const int own = value_own(row, p);
+        return track_ == kDrums ? own : groove_.song_over(track_, p, own);   // (what the song adds)
+    }
+    int value_own(int row, int p) const {
         if (note_param(p)) return groove_.param(track_, row, p);   // (the track's knob over the notes': no automation)
         const int step = groove_.rec_step(track_, row, p);
         if (song_clock_.running() && step >= 0 && (step < kMaxSteps || step >= Groove::kExact)) {
@@ -10567,7 +10561,7 @@ private:
     int pad_shift_row_ = -1, pad_shift_sum_ = 0;
     Mode was_mode_ = kPlaying;
     int was_menu_ = 0, was_track_ = 0, was_drum_ = -1, was_page_ = 0, was_bank_ = -1, was_lane_ = -1;
-    bool was_rec_ = false, was_live_ = false, was_order_ = false;
+    bool was_rec_ = false;
     uint32_t pad_shift_at_ = 0;
     int pad_held_row() const {
         if (simple()) return -1;                         // (a pad held is only played there)

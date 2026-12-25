@@ -2,7 +2,10 @@
     // It is on when one of its own 16 songs is open (kSlots and on: folders J01 to J32), so the others can't be touched.
     // In: F4 held, the music stopped. Out: FUNC and F4 held together kSimpleOutMs. Kept when the power goes (JEU.BIN).
     // Included in EasyDaw (app.cpp).
-    static bool simple() { return slot() >= kSlots && slot() < kChainFirst; }
+    static constexpr int kKidFirst = kChainFirst + kChains * kChainSlots;   // (then the copies its 4 songs play)
+    static bool simple() { return (slot() >= kSlots && slot() < kChainFirst) || slot() >= kKidFirst; }
+    int simple_last_ = 0;                                  // the morceau open, 0 to 31; a song's copy open, the one before it
+    int simple_now() const { return slot() >= kSlots && slot() < kChainFirst ? slot() - kSlots : simple_last_; }
     static constexpr uint32_t kSimpleOutMs = 3000;
     // 16 STEPs, 2 bars of 8 (clock_tempo): what goes with the STEPs starts twice as fast, to sound as in the whole app.
     static constexpr int kSimpleEcho = 36, kSimpleArp = 84, kSimpleTempoMin = 80;   // (80: a round of 6 s; the echoes know no clock under 40)
@@ -23,6 +26,7 @@
         const bool tapes = mode_ == kPlaying && track_ == kVoice3;
         if (mode_ == kSongs && !on_chain()) {                  // the morceau open (as F4 in the whole app: asked first; simple_key answers)
             if (song_clock_.running()) { show_text("STOP D'ABORD"); return; }
+            if (slot() >= kChainFirst) { show_text("STEP: UN MORCEAU"); return; }   // (a song's copy open: none of these)
             song_cursor_ = slot(), simple_show(slot()), ask(kAskSlot);
             return;
         }
@@ -34,14 +38,10 @@
     }
 
 #include "simple_song.inc"
-    // The question answered yes: that morceau goes, and its places in the song.
+    // The question answered yes: that morceau goes. (The songs play copies of it: they stay.)
     void simple_delete() {
         const int which = slot();
-        if (chain_song_ != kSimpleSong) chain_open(kSimpleSong);
-        bool any = false;
-        for (int k = chain::kPlaces - 1; k >= 0; k--)
-            if (chain_.places[k].slot == which + 1) chain_.take_out(k), places_moved(k + 1, -1), any = true;
-        if (any) chain_can_undo_ = chain_can_redo_ = false, chain_edited();   // (never back: its morceau is no more)
+        if (which >= kChainFirst) return;
         in_place_ = -1;
         simple_song_[which - kSlots] = false, simple_icon_[which - kSlots] = 0;
         simple_copied_ = false;
@@ -64,7 +64,7 @@
         leave_sampling();
         simple_song_off(true);
         const int last = load_last_slot();
-        save_simple(false, slot() - kSlots, simple_icon_);
+        save_simple(false, simple_now(), simple_icon_);
         func_ = false, func_used_ = key_long_[ENAGA_KEY_F4] = true, func_since_ = now_;   // (FUNC, F4 let go: nothing more)
         choose_slot(last < 0 ? 0 : last);
     }
@@ -228,7 +228,7 @@
         }
         if (mode_ == kSongs && encoder == 4) {             // VALUE: this song's icon, as in the whole app
             simple_show(slot());
-            uint8_t &icon = simple_icon_[slot() - kSlots];
+            uint8_t &icon = simple_icon_[simple_now()];
             icon = uint8_t((icon + kKidDrawings + (delta > 0 ? 1 : -1)) % kKidDrawings);
             keep_small(kSmallSimple);
             return;
@@ -572,7 +572,7 @@
     // F4, the songs: one copied to make another of it (simon), as in the whole app: FUNC + UP copies the one open, FUNC + DOWN pastes it
     // on the place open, FUNC + < > copies it at once onto the next free place. Never onto a song: only an empty place takes it.
     int simple_sheet_ = 0;                                 // the 16 shown: 0, 1 (LEFT, RIGHT)
-    void simple_show(int which) { simple_sheet_ = (which - kSlots) / kBankSlots; }
+    void simple_show(int which) { simple_sheet_ = (which < kChainFirst ? which - kSlots : simple_last_) / kBankSlots; }
     bool simple_copied_ = false;                           // (since F4: an empty STEP is only chosen, the list stays)
     bool simple_blank() const {
         if (!groove_.empty()) return false;
@@ -599,7 +599,7 @@
         if (simple_blank()) { show_text("RIEN A COPIER"); return; }
         if (key == ENAGA_KEY_UP) { simple_show(slot()), clip_song_ = slot(), clip_morceau_ = simple_copied_ = true, show_value("COPIE", slot_number(slot()), false); return; }
         for (int i = 1; i < kSimpleSlots; i++) {
-            const int to = kSlots + (slot() - kSlots + (key == ENAGA_KEY_RIGHT ? i : kSimpleSlots - i)) % kSimpleSlots;
+            const int to = kSlots + (simple_now() + (key == ENAGA_KEY_RIGHT ? i : kSimpleSlots - i)) % kSimpleSlots;
             if (!taken(to)) { simple_paste(slot(), to); return; }
         }
         show_text("PLUS DE PLACE");
@@ -614,7 +614,8 @@
             if (simple_used_ || mode_ == kSampling) return;
             if (key == ENAGA_KEY_F1 && on_chain()) { if (!ready_on_) chain_undo(-1); return; }
             if (key == ENAGA_KEY_F1) { if ((mode_ == kPlaying || mode_ == kOverview) && !tape_busy(key) && !undo_drum()) undo(-1); return; }
-            if (mode_ == kSongs) { if (chain_on_ && in_place_ < 0) in_place_ = chain_place_; mode_ = kPlaying; return; }
+            if (mode_ == kSongs) { chain_out(); return; }
+            settle_place();
             for (int i = 0; i < kSimpleSlots; i++) simple_song_[i] = has_song_[kSlots + i];   // (known.inc: never off the card)
             simple_page(chain_on_ || in_place_ >= 0 ? 2 : 0);   // (from a place of the song: back up to it, as in the whole app)
             if (in_place_ >= 0) chain_at_ = in_place_, in_place_ = -1;
@@ -703,13 +704,15 @@
             const uint32_t at = enaga::event_ms();
             if (at - trk_hit_at_[i] < kMergeMs) return true;
             trk_hit_at_[i] = at;
+            if (on_chain() && !ready_on_) { if (simple_clr_with()) song_clr_track(kTrackOrder[i]); else chain_trk(i); return true; }
             if (simple_clr_with()) return true;
             if (asking_ != kAskNone) { answer(false); return true; }
             tape_off();
             if (mode_ == kOverview) { mute_track(i, false); return true; }
             track_ = kTrackOrder[i];
             simple_cuts_ = false;
-            if (mode_ == kSongs && chain_on_ && in_place_ < 0) in_place_ = chain_place_;   // (down into it, as F4)
+            if (mode_ == kSongs && (chain_on_ || slot() >= kChainFirst)) chain_out();   // (down into it, as F4)
+            track_ = kTrackOrder[i];
             if (mode_ == kSongs || mode_ == kChoosePad || is_voice(track_)) mode_ = kPlaying;
             return true;
         }

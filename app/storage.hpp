@@ -33,9 +33,11 @@ void forget_sound(int row);
 constexpr int kBankSlots = 16, kBanks = 4, kSlots = kBankSlots * kBanks;   // 4 banks of 16 songs (the STEP keys), folders M02 to M64
 // MODE SIMPLE's own songs, after them: folders J01 to J32, 2 pages of 16 (app/simple.inc).
 constexpr int kSimpleSlots = 32;
-// The mode song's (simon: a song has its own places, the 64 stay free): 16 songs of 16 morceaux each, folders S01/M01 to S16/M16.
-constexpr int kChains = 16, kChainFirst = kSlots + kSimpleSlots, kAllSlots = kChainFirst + kChains * kBankSlots;
-constexpr int slot_number(int slot) { return slot < kSlots ? slot + 1 : slot < kChainFirst ? slot - kSlots + 1 : slot % kBankSlots + 1; }   // as shown: 1 to 64, a child's 1 to 32, 1 to 16 in a song's
+// The mode song's: each song has copies of its own (simon: one for each place set differently), apart from the 64. 16 songs, then MODE SIMPLE's 4;
+// 64 copies each at most, folders SONGS/SONG01/M01 on, SONGS/ENFANT1/M01 on.
+constexpr int kChains = 16, kKidChains = 4, kAllChains = kChains + kKidChains, kChainSlots = 64;
+constexpr int kChainFirst = kSlots + kSimpleSlots, kAllSlots = kChainFirst + kAllChains * kChainSlots;
+constexpr int slot_number(int slot) { return (slot < kSlots ? slot : slot < kChainFirst ? slot - kSlots : (slot - kChainFirst) % kChainSlots) + 1; }   // as its folder says
 void set_slot(int slot);
 int slot();
 bool slot_has_song(int slot, const char *song_file);   // that song's music file is on the card
@@ -74,7 +76,7 @@ void save_last_slot(int slot);
 // MODE SIMPLE (JEU.BIN): on or not, and its song chosen last (0 to 31): given back, 0 if none.
 void save_simple(bool on, int song, const uint8_t *icons);   // (JEU.BIN; icons: each of its songs', kSimpleSlots bytes)
 int load_simple(bool *on, uint8_t *icons = nullptr);
-// (a song's own morceau: DERNIER.BIN, beside MORCEAU.BIN, which keeps the free one)
+// (a song's own copy: SONGS/DERNIER.BIN, beside MORCEAU.BIN, which keeps the free one)
 int load_last_slot();   // -1 if none was ever kept (the first time on this card)
 // The language on the screen (0 French, 1 English), kept beside it for every song: -1 if never chosen.
 void save_waking(int on);
@@ -102,6 +104,7 @@ bool load_bytes(const char *name, void *data, uint32_t bytes);
 // The shelf (mode song): songs whose files are in RAM as they are on the card, so that the next one can be opened while
 // another plays without a look at the card. A song on it is read from it by load_bytes, load_wav, load_sound; what is saved in it
 // goes there too, and to the card at once, or later while the shelf holds (the music plays). Main context only.
+// Two songs with the same file hold it once.
 // shelve_file: that file, if the song has it (false: no memory, or too many). shelve_done: all of them are there.
 bool shelve_file(int slot, const char *name);
 void shelve_done(int slot);
@@ -140,33 +143,46 @@ private:
     void got(int32_t result);
     void path(int i, char *out, uint32_t max) const;
     void close(State now);
+    bool find_sounds();
     const char *const *names_ = nullptr;
     enaga::files::File file_;
-    uint8_t *data_ = nullptr;
-    uint32_t size_[kMost] = {}, at_ = 0, all_ = 0, done_ = 0;
+    void *block_ = nullptr;                            // (the file being read: a Block of the shelf)
+    uint32_t size_[kMost] = {}, sum_[kMost] = {}, at_ = 0, all_ = 0, done_ = 0;
     uint8_t state_[kMost] = {};
     bool cut_[kMost] = {};                             // a save cut short once its new file was whole: NAME.TMP is the one
     int slot_ = -1, count_ = 0, now_ = 0;
     int32_t result_ = 0;
-    bool asked_ = false, busy_ = false, full_ = false, lost_ = false;
+    bool asked_ = false, seen_ = false, busy_ = false, full_ = false, lost_ = false;
 };
-// The songs of the mode song (chain.hpp): S01/SONG.BIN to S16/SONG.BIN; the next one (kChains), MODE SIMPLE's, SONGJ.BIN in the data folder.
-// load_old_chain: SONGA.BIN to SONGD.BIN, the first version's, whose places were the 64 morceaux: read once, left as they are.
+// The songs of the mode song (chain.hpp), 0 to 15, then MODE SIMPLE's: SONG.BIN in the song's folder.
 bool save_chain(int which, const void *data, uint32_t bytes);
-bool load_old_chain(int which, void *data, uint32_t bytes);
-// For what F4 knows in RAM (known.inc): the folders to list, a song's file opened, an order read in the background (tracks: AUTOS.BIN; old: SONGA.BIN...).
-void data_folder_path(char *out, uint32_t max);
-void chain_folder(int which, char *out, uint32_t max);
-int32_t open_slot_file(int slot, const char *name, enaga::files::File &file);
-int32_t load_chain_later(int which, bool tracks, bool old, void *data, uint32_t bytes, enaga_file_done_t done, void *user);
-// SONGS.BIN: the names and icons of those songs and of their morceaux, whole.
+bool load_chain(int which, void *data, uint32_t bytes);
+bool chain_there(int which);
+// SONGS/NOMS.BIN: the songs' names and icons, whole.
 bool save_chain_names(const void *data, uint32_t bytes);
 bool load_chain_names(void *data, uint32_t bytes);     // (none kept: zeros; false: the card refused it)
-bool load_chain(int which, void *data, uint32_t bytes);
-// S01/AUTOS.BIN: its tracks' automations (chain::Tracks), there once it has had any.
-bool save_chain_tracks(int which, const void *data, uint32_t bytes);
-bool load_chain_tracks(int which, void *data, uint32_t bytes);
-
+// Another file of the song's folder, whole (0 bytes: deleted). load: how much there was, `bytes` at most; under 0: none.
+// AUTOS.BIN: what it does to the settings (chain::Tracks). LISTE.TXT: which place plays what, for a computer.
+bool save_chain_file(int which, const char *name, const void *data, uint32_t bytes);
+int32_t load_chain_file(int which, const char *name, void *data, uint32_t bytes);
+// A song's copies hold no WAV: each has SONS.TXT, a line a sound, "VOIX2.WAV=VOIX2-3FA2C1D0.WAV", and the WAVs are in the song's SONS folder, once each,
+// named by what is in them (simon: a take not changed is not copied). A new take is a new file; the one before stays while a copy plays it.
+// All of this is done below: a copy's sounds are read and written by their usual names.
+// copy_slot: all of a song into a song's copy, on the shelf if it is there itself (written by shelf_write), else on the card, with `names` its files but
+// the WAVs. false: no memory, or the card refused.
+bool copy_slot(int from, int to, const char *const *names, int count, uint8_t *scratch, uint32_t max);
+// Called before a file of the open song is written, for the app to give it a copy of its own first.
+void before_write(void (*f)(void *), void *app);
+// The WAVs of a song that no copy of it plays any more, deleted: a little a call, the music stopped, everything written. true: done, or given up
+// (a list that can't be read: nothing is deleted).
+void tidy_sons(int which);
+bool tidy_some();
+void tidy_stop();
+// For what F4 knows in RAM (known.inc): the folders to list, a song's file opened, a file of a mode song's read in the background.
+void data_folder_path(char *out, uint32_t max);
+void songs_folder_path(char *out, uint32_t max);
+int32_t open_slot_file(int slot, const char *name, enaga::files::File &file);
+int32_t load_chain_later(int which, const char *name, void *data, uint32_t bytes, enaga_file_done_t done, void *user);
 
 // The recorded sounds changed since they were last on the card. They play from RAM; writing 1.5 MB holds the main loop
 // for the better part of a second, a click in a full song, so nothing is written while the music plays (simon): marked
@@ -201,6 +217,7 @@ private:
     void fail();
     bool open_first();
     bool put_in_place();
+    void new_path(char *out, uint32_t max);
 
     Entry entries_[kMost] = {};
     int count_ = 0;
@@ -209,6 +226,7 @@ private:
     uint8_t *piece_ = nullptr;
     uint32_t at_ = 0;                    // frames of the first entry handed to the card
     uint32_t asked_ = 0;                 // bytes of the piece under way
+    uint32_t sum_ = 0;                   // of what is written (a song's copy: the WAV's name)
     int cancelled_ = 0;                  // answers still to come from files closed before their piece was written
     bool busy_ = false, failed_ = false, fresh_ = false;
 };

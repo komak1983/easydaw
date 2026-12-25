@@ -123,7 +123,8 @@
         char text[24];
         canvas.clear();
         canvas.rect(0, 0, 128, 11, 15);
-        label(text, "MORCEAU", slot_number(to), false);
+        if (to >= kChainFirst) label(text, "PLACE", chain_at_ + 1, false);
+        else label(text, "MORCEAU", slot_number(to), false);
         canvas.text(2, 2, text, 0);
         if (const char *const name = song_name(to)) canvas.text(126 - 6 * text_length(name), 2, name, 0);
         const int p = reader_.percent() > 99 ? 99 : reader_.percent();

@@ -1,13 +1,13 @@
     // ---- Mode song (chain.hpp, decks.hpp): F4's middle page. Its places on the STEPs, A-D what the one chosen does; the passage from it
     // to the next (C or D pushed), heard over and over (PLAY) while it is set; its automations (F7). OK goes down into the morceau, F4 back up.
     static constexpr uint32_t kBarTicks = uint32_t(enaga::clock::sixteenth_ticks) * kSteps;
-    enum ChainView : int { kChainGrid, kChainPass, kChainAutos, kChainFolder };   // (the last: its 16 morceaux, F4's list)
-    int chain_song_ = -1;                              // 0 to 15; its 16 morceaux: slots chain_first() on (simon: apart from the 64)
+    enum ChainView : int { kChainGrid, kChainPass, kChainAutos };
+    int autos_back_ = kChainGrid;                      // where F7 goes back to
+    int chain_song_ = -1;                              // 0 to 15, then MODE SIMPLE's 4; its copies: slots chain_first() on
     int chain_view_ = kChainGrid, chain_at_ = 0;       // the place chosen
     int chain_side_ = 0;                               // the passage: 0 the end of this one, 1 the start of the next
     int chain_knob_ = 0;                               // turned last (CLR)
-    uint32_t chain_turned_ = 0, chain_changed_ = 0;    // when (the folder shown while MORCEAU turns); when it last changed (its file)
-    bool chain_tracks_kept_ = false;                   // (its AUTOS.BIN is on the card)
+    uint32_t chain_turned_ = 0, chain_changed_ = 0;    // when; when it last changed (its file)
     bool chain_unsaved_ = false, chain_can_undo_ = false, chain_can_redo_ = false;
     bool chain_on_ = false, chain_heard_ = false;      // it plays; only a passage, over and over
     int chain_place_ = -1, chain_next_ = -1, chain_jump_ = -1, chain_first_ = -1;   // on air; ready in the other groove; asked by its STEP; the passage's first
@@ -21,126 +21,260 @@
     uint32_t songs_until_ = 0;                         // VALUE turned: the 16 songs shown until then, a STEP picks one
     uint8_t tempos_[kAllSlots] = {};       // each morceau's tempo, once seen (0 not yet; 1: none to read)
     uint8_t rounds_[kAllSlots] = {};       // and the bars its blocks make, once opened
-    int8_t rec_point_[chain::kLanes] = {-1, -1, -1, -1};   // REC: the point each lane wrote last
 
-    bool on_chain() const { return mode_ == kSongs && songs_page_ == 2 && chain_view_ != kChainFolder; }
-    bool in_folder() const { return mode_ == kSongs && songs_page_ == 2 && chain_view_ == kChainFolder; }
-    bool on_list() const { return mode_ == kSongs && (songs_page_ == 0 || in_folder()); }   // F4's 64, or a song's 16: the same list, the same gestures
+    bool on_chain() const { return mode_ == kSongs && songs_page_ == 2; }
+    bool on_list() const { return mode_ == kSongs && songs_page_ == 0; }   // F4's 64
     bool choosing_song() const { return songs_until_ && int32_t(songs_until_ - now_) > 0; }
-    int chain_first() const { return kChainFirst + (chain_song_ < 0 || chain_song_ >= kChains ? 0 : chain_song_) * kBankSlots; }
+    static constexpr int copies_of(int song) { return kChainFirst + (song < 0 || song >= kAllChains ? 0 : song) * kChainSlots; }   // (a song's first slot)
+    int chain_first() const { return copies_of(chain_song_); }
     bool in_chain() const { return in_place_ >= 0; }
     chain::Place &place() { return chain_.places[chain_at_]; }
-    int slot_of(const chain::Place &p) const { return p.slot > chain::kOwn ? chain_first() + p.slot - chain::kOwn - 1 : int(p.slot) - 1; }
-    static int place_number(const chain::Place &p) { return p.slot > chain::kOwn ? p.slot - chain::kOwn : p.slot; }
-    uint8_t own_place(int which) const { return uint8_t(chain::kOwn + 1 + which - chain_first()); }   // one of its 16, as a place says it
-    bool own(int which) const { return which >= chain_first() && which < chain_first() + kBankSlots; }
-    int own_free() const {                             // the first of its 16 with nothing; -1: full
-        for (int i = chain_first(); i < chain_first() + kBankSlots; i++) if (!taken(i) && i != bring_to_ && !(copy_state_ != kNoCopy && i == copy_to_)) return i;
+    int slot_of(const chain::Place &p) const { return p.slot ? chain_first() + p.slot - 1 : -1; }
+    uint8_t own_number(int which) const { return uint8_t(which - chain_first() + 1); }   // one of its copies, as a place says it
+    bool own(int which) const { return chain_song_ >= 0 && which >= chain_first() && which < chain_first() + kChainSlots; }
+    // ---- its copies (simon, 25 Dec: a place never plays one of the 64 itself, and the same one at four places is four copies to vary).
+    // Until one of them is changed, places doubled or pasted share one: nothing to load twice, and no seam between them. The first change made at one
+    // of them gives it its own (split_open, before anything of it is written). ----
+    bool copy_used(int which) const {
+        const uint8_t n = own_number(which);
+        return chain_.plays(n) || ((chain_can_undo_ || chain_can_redo_) && chain_was_.plays(n)) || which == slot() || which == bring_to_ || which == clip_song_ ||
+               (desk_[other()] && desk_[other()]->slot == which);
+    }
+    int own_free() {                                   // a number no place has; one with nothing on the card first
+        for (int left = 0; left < 2; left++) {
+            int got = -1;
+            for (int i = chain_first() + kChainSlots - 1; i >= chain_first(); i--) if (!copy_used(i) && (got < 0 || !has_song_[i] || has_song_[got])) got = i;
+            if (got >= 0) return got;
+            chain_can_undo_ = chain_can_redo_ = false; // (what FUNC + CLR would bring back holds the last ones)
+        }
         return -1;
     }
-    void chain_open(int which) {                       // song 1 to 16, from the card
+    void copies_in() {                                 // chain_ just opened: what is known of its copies
+        for (int i = 0; i < chain::kCopies; i++) {
+            const chain::Copy &c = chain_.copies[i];
+            const int which = chain_first() + i;
+            has_song_[which] = c.there || chain_.plays(i + 1);
+            copy_bytes(title_[which], c.title, kTitle + 1), mend_title(title_[which]);
+            favourite_[which] = c.icon < kFavourites ? c.icon : uint8_t(0), tempos_[which] = c.tempo, rounds_[which] = c.rounds;
+        }
+    }
+    void copies_out() {
+        for (int i = 0; i < chain::kCopies; i++) {
+            chain::Copy &c = chain_.copies[i];
+            const int which = chain_first() + i;
+            c.there = has_song_[which];
+            copy_bytes(c.title, title_[which], kTitle + 1);
+            c.icon = favourite_[which], c.tempo = tempos_[which], c.rounds = rounds_[which];
+        }
+    }
+    void copy_known(int from, int to) {                // `to` is now that one, copied
+        has_song_[to] = true;
+        copy_bytes(title_[to], title_[from], kTitle + 1);
+        favourite_[to] = from >= kSlots && from < kChainFirst ? uint8_t(0) : favourite_[from], tempos_[to] = from == slot() ? uint8_t(tempo_) : tempos_[from], rounds_[to] = rounds_[from];
+        chain_.copies[to - chain_first()].from = own(from) ? chain_.copies[from - chain_first()].from : from < kSlots ? uint8_t(from + 1) : from < kChainFirst ? uint8_t(from - kSlots + 1) : uint8_t(0);
+    }
+    // What a place plays, to read: the number in F4 of what it was copied from, a letter after it when the song has several copies of it that differ;
+    // N1, N2: made here.
+    void place_text(char *out, const chain::Place &p) const {
+        if (!p.slot) { out[0] = '-', out[1] = 0; return; }
+        const uint8_t from = chain_.copies[p.slot - 1].from;
+        int rank = 0, all = 0;
+        uint64_t seen = 0;
+        for (const chain::Place &q : chain_.places) {
+            if (!q.slot || chain_.copies[q.slot - 1].from != from || (seen >> (q.slot - 1) & 1u)) continue;
+            seen |= uint64_t(1) << (q.slot - 1);
+            if (q.slot == p.slot) rank = all;
+            all++;
+        }
+        if (!from) { out[0] = 'N', label(out + 1, "", rank + 1, false); return; }
+        label(out, "", from, false);
+        if (all < 2) return;
+        const int n = text_length(out);
+        out[n] = char('A' + (rank < 26 ? rank : 25)), out[n + 1] = 0;
+    }
+    void chain_open(int which) {                       // a song, as last kept
         chain_store();
         chain_song_ = which;
-        bool old = false;
-        if (!order_give(which, old) && !old) chain_.clear();
-        if (chain_.magic != chain::Chain::kMagic) chain_.clear();
-        chain_tracks_kept_ = order_give_tracks(which) && (chain_.tracks.magic == chain::Tracks::kMagic || chain_.tracks.magic == chain::Tracks::kBefore);
-        if (!chain_tracks_kept_) chain_.clear_tracks();
-        else if (chain_.tracks.magic == chain::Tracks::kBefore) {
-            chain_.tracks.magic = chain::Tracks::kMagic;
-            for (int l = 0; l < chain::kTrackLanes; l++)
-                for (int p = 0; p < chain::kPlaces; p++)
-                    if (chain_.tracks.aim[l][p].kind == Groove::kKnobStrip)
-                        for (int8_t &v : chain_.tracks.points[l][p]) v = int8_t(Groove::new_strip(l / chain::kKnobs, chain_.tracks.aim[l][p].what, v));
-        }
-        lane_track_ = -1, dropped_lane_ = -1;
+        if (!order_give(which)) chain_.clear();
         chain_.mend();
-        if (old && !chain_.empty()) chain_edited();
-        bring_no_ = false;
+        copies_in();
+        lane_track_ = -1, pick_from_ = -1;
         chain_can_undo_ = chain_can_redo_ = false, chain_view_ = kChainGrid;
-        chain_at_ = 0, chain_next_ = chain_jump_ = -1;
+        chain_at_ = 0, chain_next_ = chain_jump_ = -1, chain_clip_ = -1;
+        clean_at_ = 0, tidy_due_ = true;
+    }
+    // The open morceau is about to be written: played at other places too, it becomes this place's own first.
+    bool splitting_ = false;
+    void split_open() {
+        if (splitting_ || filling_ || !own(slot())) return;
+        const uint8_t n = own_number(slot());
+        if (chain_.plays(n) < 2) return;
+        int at = in_place_ >= 0 ? in_place_ : chain_on_ ? chain_place_ : chain_at_;
+        for (int k = 0; k < chain::kPlaces && chain_.places[at].slot != n; k++) at = k;
+        const int from = slot(), to = own_free();
+        if (to < 0) return;
+        splitting_ = true;
+        const bool done = copy_slot(from, to, kSongFiles, int(sizeof kSongFiles / sizeof kSongFiles[0]), file_, sound_file_bytes());
+        splitting_ = false;
+        if (!done) { kept(false); return; }
+        copy_known(from, to);
+        const uint8_t own = own_number(to);
+        chain_.places[at].slot = own;
+        if (chain_was_.places[at].slot == n) chain_was_.places[at].slot = own, chain_was_.copies[own - 1] = chain_.copies[own - 1];
+        else chain_can_undo_ = chain_can_redo_ = false;
+        set_slot(to);
+        deck_slot_[deck_at()] = to;
+        if (chanson_slot_ == from) chanson_slot_ = to;
+        chain_next_ = -1;
+        chain_edited();
+    }
+    // The copies no place plays any more, off the card: stopped, everything written, a little a pass; then the sounds nothing plays (tidy_sons).
+    int clean_at_ = 0;
+    bool tidy_due_ = false, tidying_ = false;
+    void clean_copies() {
+        if (chain_song_ < 0 || bring_from_ >= 0 || copy_state_ != kNoCopy || quiet_from_ != 0) return;
+        if (tidying_) { tidying_ = !tidy_some(); return; }
+        for (; clean_at_ < kChainSlots; clean_at_++) {
+            const int which = chain_first() + clean_at_;
+            if (!has_song_[which] || copy_used(which)) continue;
+            constexpr int files = int(sizeof kSongFiles / sizeof kSongFiles[0]);
+            forget_slot(which, kSongFiles, files);
+            const char *shapes[Shapes::kSounds];
+            for (int i = 0; i < Shapes::kSounds; i++) shapes[i] = Shapes::file(i);
+            forget_slot(which, shapes, Shapes::kSounds);
+            has_song_[which] = false, title_[which][0] = 0, favourite_[which] = tempos_[which] = rounds_[which] = 0;
+            chain_unsaved_ = tidy_due_ = true;
+            return;
+        }
+        if (tidy_due_) tidy_due_ = false, tidying_ = true, tidy_sons(chain_song_);
     }
     void chain_page() {                                // the page shown
         read_chain_names();
-        const int its = slot() >= kChainFirst ? (slot() - kChainFirst) / kBankSlots : -1;   // (the song whose morceau is open)
-        if (!chain_on_ && its >= 0 && its != chain_song_) chain_open(its);
+        const int its = slot() >= kChainFirst && !simple() ? (slot() - kChainFirst) / kChainSlots : -1;   // (the song whose copy is open)
+        if (!chain_on_ && its >= 0 && its < kChains && its != chain_song_) chain_open(its);
         else if (chain_song_ < 0) chain_open(chain_last_);
         songs_until_ = 0;
         if (in_place_ >= 0) chain_at_ = in_place_;
-        chain_step_ = -1;
+        chain_step_ = song_held_ = -1;
         chain_view_ = kChainGrid;
+        // (gone down from the passage's window: back to it, heard again if it was)
+        if (const int a = pass_back_; a >= 0 && chain_.places[a].slot) {
+            const int b = chain_.next(a, true);
+            chain_at_ = a, chain_view_ = kChainPass, passage_seen_ = -1;
+            if (chain_on_ && pass_heard_ && (chain_place_ == a || chain_place_ == b)) chain_heard_ = true, chain_first_ = a, chain_jump_ = -1;
+        }
+        pass_back_ = -1;
     }
-    void folder_open() {                               // A pushed: its 16 morceaux, in the list
-        chain_stop_hearing();
-        chain_view_ = kChainFolder, chain_turned_ = 0, chain_step_ = -1;
-        if (song_cursor_ < kSlots) list_was_ = song_cursor_;
-        const int which = slot_of(place());
-        song_cursor_ = own(which) ? which : own(slot()) ? slot() : chain_first();
-        paste_ask_ = false;
+    int song_place() const { return chain_on_ ? chain_place_ : in_place_; }   // (the S3 of the top: draw_place)
+    // F4 again: out of the song's page. Playing, down into the morceau heard (as OK); stopped, the open one, at the place that has it.
+    void chain_out() {
+        pick_settle();
+        if (chain_on_ && chain_place_ >= 0) { chain_heard_ = false, chain_view_ = kChainGrid, chain_at_ = chain_place_; chain_down(); return; }
+        mode_ = kPlaying;
+        if (!own(slot())) return;
+        const uint8_t n = own_number(slot());
+        int at = chain_at_;
+        for (int k = 0; k < chain::kPlaces && chain_.places[at].slot != n; k++) at = k;
+        if (chain_.places[at].slot == n) in_place_ = at, place_layers();
     }
-    int list_was_ = 0;                                 // the arrows' place among the 64
-    void folder_close() {
-        chain_view_ = kChainGrid;
-        paste_ask_ = false, write_to_ = kWriteNone;
+    // Back up from a place: what was changed there is written while it is known which one it was (split_open).
+    void settle_place() {
+        if (!own(slot()) || (in_place_ < 0 && !chain_on_)) return;
+        settle_open(own_number(slot()));
     }
+    int pass_back_ = -1;
+    bool pass_heard_ = false;
     void song_pick(int which) {                        // another song: nothing of this one stays
         if (chain_on_ || ready_on_) { show_text("STOP D'ABORD"); return; }
         if (which != chain_song_) {
-            if (bring_to_ >= 0 && copy_busy()) return;
+            pick_settle();
+            if (bring_from_ >= 0) { show_text("COPIE..."); return; }
             const bool open = in_place_ >= 0;
             chain_leave();
             if (open) chain_rest();
             chain_open(which);
-            chain_last_ = which;
+            if (which < kChains) chain_last_ = which; else kid_last_ = which - kChains;
             keep_small(kSmallSongs);
         }
         songs_until_ = now_ + 3000;
         if (songs_until_ == 0) songs_until_ = 1;
     }
 
-    // ---- a morceau brought into the song from elsewhere: copied into the first free one of its 16 (the one it comes from is not
-    // touched), and put at a place once it is there ----
-    int bring_from_ = -1, bring_to_ = -1, bring_at_ = -1;
-    bool bring_no_ = false;                            // (it could not be: not tried again until the song is opened again)
-    bool bring(int from, int at) {                     // at -1: at every place that plays it
+    // ---- a morceau brought into the song: copied into a free number of it (the one it comes from is not touched), a file a pass, from the
+    // card or as it is open; the place has it at once, what plays or opens it waits for the end. ----
+    int bring_from_ = -1, bring_to_ = -1, bring_file_ = 0, bring_drop_ = -1;
+    bool bring(int from, int at) {
+        if (bring_from_ >= 0) { show_text("COPIE..."); return false; }
+        if (!song_here(from)) { show_text("RIEN A COLLER"); return false; }
         const int to = own_free();
-        if (to < 0) { show_text("SONG PLEINE: 16"); return false; }
-        if (!ask_copy(from, to, kPasteAll)) return false;
-        bring_from_ = from, bring_to_ = to, bring_at_ = at;
+        if (to < 0) { show_text("SONG PLEINE"); return false; }
+        chain_edit();
+        copy_known(from, to);
+        chain::Place &p = chain_.places[at];
+        if (!p.slot) p = chain::Place();
+        p.slot = own_number(to);
+        chain_next_ = -1;
+        bring_from_ = from, bring_to_ = to, bring_file_ = 0;
+        unshelve(to);
         return true;
     }
     void watch_bring() {
-        if (bring_to_ < 0 || copy_state_ != kNoCopy) return;
-        const int from = bring_from_, to = bring_to_, at = bring_at_;
-        bring_to_ = -1;
-        if (!has_song_[to] || !own(to)) { bring_no_ = true; return; }
-        if (at >= 0) chain_edit(); else chain_edited();
-        if (at >= 0) chain_.places[at].slot = own_place(to), chain_.places[at].times = chain_.places[at].times ? chain_.places[at].times : 1;
-        else for (chain::Place &p : chain_.places) if (p.slot && slot_of(p) == from) p.slot = own_place(to);
-        chain_next_ = -1;
+        if (bring_drop_ >= 0 && !shelf_waits() && !chain_on_ && !ready_on_) { if (bring_drop_ != slot()) unshelve(bring_drop_); bring_drop_ = -1; }
+        if (bring_from_ < 0 || copy_state_ != kNoCopy) return;
+        const int from = bring_from_, to = bring_to_;
+        const int got = shelve_step(from, bring_file_);
+        if (got == 0) return;
+        bool done = got > 0;
+        if (done && from == slot()) stow();            // (what is not on the card yet)
+        done = done && copy_slot(from, to, kSongFiles, int(sizeof kSongFiles / sizeof kSongFiles[0]), file_, sound_file_bytes());
+        bring_from_ = bring_to_ = -1;
+        if (from < kChainFirst) bring_drop_ = from;
+        if (done) return;
+        has_song_[to] = false;
+        for (chain::Place &p : chain_.places) if (p.slot == own_number(to)) p.slot = 0;
+        chain_edited();
+        ready_on_ = false;
+        show_text("MEMOIRE PLEINE");
     }
-    void bring_old() {                                 // a song of the first version, on the screen, stopped: its morceaux one after the other
-        if (bring_no_ || bring_to_ >= 0 || copy_state_ != kNoCopy || ready_on_ || go_slot_ >= 0 || in_place_ >= 0 || !on_chain() || simple()) return;
-        for (const chain::Place &p : chain_.places) {
-            if (!p.slot || p.slot > kSlots || !(has_song_[p.slot - 1] || p.slot - 1 == slot())) continue;
-            if (!bring(p.slot - 1, -1)) bring_no_ = true;
-            return;
+    // MORCEAU (A): one of the 64, or of the child's 32; copied once the hand is off the knob, or as another key is pushed.
+    static constexpr uint32_t kPickMs = 600;
+    int pick_from_ = -1, pick_at_ = 0;                 // chosen, not copied yet
+    uint32_t pick_when_ = 0;
+    int pick_first() const { return simple() ? kSlots : 0; }
+    int origin(int at) const {                         // the one of F4 that place was copied from; -1: none
+        const chain::Place &p = chain_.places[at];
+        const int from = p.slot ? int(chain_.copies[p.slot - 1].from) : 0;
+        return from ? pick_first() + from - 1 : -1;
+    }
+    bool picking() const { return pick_from_ >= 0 && pick_at_ == chain_at_; }
+    void chain_choose(int delta) {
+        if (bring_from_ >= 0) { show_text("COPIE..."); return; }
+        const int first = pick_first(), all = simple() ? kSimpleSlots : kSlots, now = picking() ? pick_from_ : origin(chain_at_);
+        int k = now < 0 ? (delta > 0 ? -1 : all) : now - first;
+        for (int left = delta > 0 ? delta : -delta; left > 0; left--) {
+            int to = k;
+            do to += delta > 0 ? 1 : -1; while (to >= 0 && to < all && !song_here(first + to));
+            if (to < 0 || to >= all) break;
+            k = to;
         }
+        if (k < 0 || k >= all) { show_text("AUCUN MORCEAU"); return; }
+        pick_from_ = first + k, pick_at_ = chain_at_, pick_when_ = now_;
     }
+    void pick_settle() {
+        const int from = pick_from_;
+        pick_from_ = -1;
+        if (from >= 0 && from != origin(pick_at_)) bring(from, pick_at_);   // (gone and come back: nothing)
+    }
+    void watch_pick() { if (pick_from_ >= 0 && (now_ - pick_when_ >= kPickMs || !on_chain() || pick_at_ != chain_at_)) pick_settle(); }
     void chain_edit() { chain_was_ = chain_, chain_can_undo_ = true, chain_can_redo_ = false; chain_edited(); }   // (before a change that FUNC + CLR takes back)
     void chain_edited() { chain_unsaved_ = true, chain_changed_ = now_; }
-    void chain_there_now() { if (chain_song_ >= 0 && chain_song_ < kChains) chain_kept_[chain_song_] = true; }
-    void chain_store() {                               // onto the card (the music stopped)
+    void chain_store() {                               // onto the card (stopped; else at STOP), and what F4 gives back from RAM
         if (!chain_unsaved_ || chain_song_ < 0) return;
-        const bool tracks = (chain_tracks_kept_ || chain_.tracks.any()) && chain_song_ < kChains;
         order_take(chain_song_);
-        const Order &o = orders_[chain_song_];
-        if (song_clock_.running() && o.head && (!tracks || o.tracks)) {   // (another song shown while it plays: this one's file at STOP)
-            orders_due_ |= 1u << chain_song_, chain_unsaved_ = false, chain_there_now();
-            return;
-        }
-        if (order_write(chain_song_, &chain_, tracks ? &chain_.tracks : nullptr)) chain_unsaved_ = false, chain_tracks_kept_ = tracks, orders_due_ &= ~(1u << chain_song_);
-        else chain_changed_ = now_;
+        if (!orders_[chain_song_].head) { chain_changed_ = now_; return; }
+        chain_unsaved_ = false, chain_kept_[chain_song_] = true;
+        orders_due_ |= 1u << chain_song_;
+        if (!song_clock_.running() && quiet_from_ == 0 && !shelf_waits()) orders_write();
     }
 
     // ---- what is in the two grooves and on the shelf ----
@@ -172,13 +306,11 @@
         chain::Playing p;
         p.chain = &chain_, p.place = at, p.prev = prev, p.bar = kBarTicks;
         p.ticks = chain_ticks(g, at);
-        p.volume = chain_.held(chain::kVolume, at), p.tempo = chain_.held(chain::kTempo, at);
+        p.tempo = chain_.held(chain::kTempo, at);
         return p;
     }
-    void place_layers() {                              // stopped in a place: what it cuts
-        chain::Over o;
-        if (in_place_ >= 0) o.mutes = chain_.places[in_place_].mutes;
-        groove_.set_over(o);
+    void place_layers() {                              // stopped in a place: its blocks; the rest is the morceau's own (simon)
+        groove_.set_over(chain::Over());
         groove_.set_place_blocks(in_place_ >= 0 ? chain_.places[in_place_].blocks : 0);
     }
 
@@ -188,19 +320,22 @@
     int ready_then_ = kThenNothing, ready_a_ = -1, ready_b_ = -1, ready_part_ = 0, ready_file_ = 0, ready_place_ = 0;
     void make_ready(int a, int b, int then) { ready_on_ = true, ready_a_ = a, ready_b_ = b, ready_then_ = then, ready_part_ = 0, ready_file_ = ready_place_ = 0; }
     void ready_no(const char *why) { ready_on_ = false; show_text(why); }
-    bool shelve_some(int which) {                      // one more file of it; true: all there
-        if (shelved(which)) return true;
+    // One more file of it onto the shelf (`file`: the next one). 1: all there; -1: no memory.
+    int shelve_step(int which, int &file) {
+        if (shelved(which)) { file = 0; return 1; }
         constexpr int files = int(sizeof kSongFiles / sizeof kSongFiles[0]), all = files + Shapes::kSounds;
-        if (ready_file_ == 0) unshelve(which);
-        const char *const name = ready_file_ < files ? kSongFiles[ready_file_] : Shapes::file(ready_file_ - files);
-        if (!shelve_file(which, name)) { unshelve(which); ready_file_ = 0; ready_no("MEMOIRE PLEINE"); return false; }
-        if (++ready_file_ < all) return false;
-        ready_file_ = 0;
+        if (file == 0) { unshelve(which); if (which >= kChainFirst && !shelve_file(which, "SONS.TXT")) return -1; }
+        const char *const name = file < files ? kSongFiles[file] : Shapes::file(file - files);
+        if (!shelve_file(which, name)) { unshelve(which); file = 0; return -1; }
+        if (++file < all) return 0;
+        file = 0;
         shelve_done(which);
-        return true;
+        return 1;
     }
+    void shelve_some(int which) { if (shelve_step(which, ready_file_) < 0) ready_no("MEMOIRE PLEINE"); }
     void ready_step() {
         if (song_clock_.running()) { ready_on_ = false; return; }
+        if (bring_from_ >= 0) return;                  // (a copy under way first)
         switch (ready_part_) {
         case 0:                                        // what is open goes to the card first
             save_failed_ = false;
@@ -287,13 +422,18 @@
     }
 
     // ---- playing ----
-    uint32_t over_ticks(const chain::Place &p) const { return chain::half_bars(p.length) * kBarTicks / 2; }
+    // What is heard of one side in the passage's window: how it ends or begins (its last 4 bars, its first 4, when it is longer), and a bar more.
+    static uint32_t heard_ticks(int length, uint32_t all) {
+        const uint32_t over = chain::over_of(length, all, kBarTicks);
+        return ((over < 4 * kBarTicks ? over : 4 * kBarTicks) + 2 * kBarTicks - 1) / kBarTicks * kBarTicks;
+    }
     uint32_t passage_from(int at) const {              // the passage heard: a bar, then what of it changes, to the end
         const uint32_t all = chain_ticks(at == chain_place_ || slot_of(chain_.places[at]) == slot() ? groove_ : decks_.groove[other()], at);
-        const uint32_t heard = (over_ticks(chain_.places[at]) + 2 * kBarTicks - 1) / kBarTicks * kBarTicks;
+        const uint32_t heard = heard_ticks(chain_.places[at].length, all);
         return heard < all ? all - heard : 0;
     }
     void chain_play() {                                // PLAY on that page
+        pick_settle();
         if (ready_on_) return;
         if (export_state_ != 0) { show_text("EXPORT EN COURS"); return; }
         const bool passage = chain_view_ == kChainPass;
@@ -315,6 +455,10 @@
         chain_on_ = true, chain_held_ = false, chain_enter_ = false;
         chain_place_ = a, chain_next_ = ready_b_, chain_jump_ = -1, chain_armed_ = 0;
         in_place_ = -1, chain_rest_at_ = 0;
+        chain_changes_ = decks_.changes();
+        rec_lanes_ = 0, rec_cuts_ = 0;
+        for (SongHand &h : song_hand_) h = SongHand();
+        tempo_go_ = SongHand();
         groove_.set_place_blocks(chain_.places[a].blocks);
         groove_.reset_playhead();
         chain::Playing p = playing_of(groove_, a, -1);
@@ -338,7 +482,6 @@
     void chain_rest() {                                // stopped: the morceau open sounds as itself again
         if (chain_rest_at_ == 0) return;
         chain_rest_at_ = 0;
-        chain_live_ = false;
         if (song_clock_.running()) return;
         decks_.begin_with(chain::Playing(), 0);
         for (Groove &g : decks_.groove) g.set_place_blocks(0);
@@ -352,25 +495,15 @@
         chain_rest_at_ = 1, chain_free_ = true;
     }
     // Gone down into the morceau: it goes round, and until a take begun there is over and in place (the takes know one groove).
-    bool chain_hold() const { return (mode_ != kSongs && !(mode_ == kHelp && help_back_ == kSongs) && !chain_live_) || (chain_held_ && (takes_.working() || keeping_)); }
+    bool chain_hold() const { return (mode_ != kSongs && !(mode_ == kHelp && help_back_ == kSongs)) || (chain_held_ && (takes_.working() || keeping_)); }
     // The song plays and goes on to the next one: nothing is recorded into a morceau that may leave. false: it goes round, held there.
     bool song_moves() const { return chain_on_ && !(chain_held_ && chain_hold() && decks_.changes() == chain_changes_); }
-    // TRK while it plays (simon: A-D played over the song, live): that track's screen, the song goes on. What is turned is the morceau's, kept as
-    // everywhere (simon: a morceau of a song is one thing, wherever it is changed).
-    bool chain_live_ = false, from_order_ = false;   // (from_order_: F4 goes back to the order, not to its 16)
-    void chain_play_track(int t) {
-        chain_live_ = from_order_ = true;
-        recording_ = false;
-        track_ = t, mode_ = kPlaying, bank_ = -1, clr_bank_ = -1;
-        came_until_ = now_ + 4000;                         // (A-D by name, once "LA SONG CONTINUE" is gone)
-        show_text("LA SONG CONTINUE");
-    }
     void watch_chain() {
-        if (mode_ == kSongs) chain_live_ = false;
         if (!song_clock_.running()) {
             if (chain_on_) chain_ended();              // (STOP)
             if (chain_rest_at_ && int32_t(now_ - chain_rest_at_) >= 0) chain_rest();
             takes_.follow(&groove_);
+            if (keeper_.pending() && own(slot())) tidy_due_ = true;   // (the sound it had may be nobody's now)
             if (keeper_.pending() && shelved(slot()) && copy_state_ == kNoCopy) stow();
             if (shelf_waits() && !shelf_failed_ && quiet_from_ == 0) { if (!shelf_write()) shelf_failed_ = true, kept(false); return; }
             if (chain_unsaved_ && now_ - chain_changed_ > 1000 && quiet_from_ == 0) chain_store();
@@ -380,11 +513,13 @@
                 clear_shelf();
                 deck_ok_[0] = deck_ok_[1] = false;
             }
-            watch_bring(), bring_old();
+            if (!chain_unsaved_ && !orders_due_ && !ready_on_ && !shelf_waits() && !keeper_.pending() && go_slot_ < 0) clean_copies();
             if (on_chain()) morceau_seen(), look_passage(), look_lanes();
         } else {
             shelf_failed_ = false;
+            if (tidying_) tidy_stop(), tidying_ = false, tidy_due_ = true;
         }
+        watch_pick(), watch_bring();
         if (ready_on_) { ready_step(); return; }
         if (chain_on_) chain_follow();
     }
@@ -392,13 +527,14 @@
     float chain_offset_ = 0.0f;                        // TEMPO, over the morceau's own
     void chain_follow() {
         const uint32_t at = decks_.own(song_clock_.state().position);
+        if (decks_.changes() != chain_changes_) return;    // (it has just passed: watch_decks)
         chain::Playing p = decks_.playing();
         if (!p.chain || chain_place_ < 0) return;
         const float offset = chain::tempo_at(p, at);
         if (offset - chain_offset_ > 0.05f || chain_offset_ - offset > 0.05f) chain_offset_ = offset, enaga::clock::set_tempo(clock_tempo());
         const uint32_t all = chain_ticks(groove_, chain_place_), round = all / chain_.places[chain_place_].times;
         p.place = chain_place_;
-        p.volume = chain_.held(chain::kVolume, chain_place_), p.tempo = chain_.held(chain::kTempo, chain_place_);
+        p.tempo = chain_.held(chain::kTempo, chain_place_);
         if (chain_hold()) {
             decks_.cancel();
             chain_armed_ = 0, chain_held_ = true;
@@ -421,7 +557,7 @@
         if (next >= 0 && !chain_.places[next].slot) next = -1;
         uint32_t end = uint32_t(p.from + int32_t(all));
         if (chain_heard_ && chain_place_ != chain_first_) {   // (the start of the next one: as long as the passage, a bar more)
-            const uint32_t heard = (over_ticks(chain_.places[chain_first_]) + 2 * kBarTicks - 1) / kBarTicks * kBarTicks;
+            const uint32_t heard = heard_ticks(chain_.places[chain_place_].enter_over, all);
             if (heard < all) end = uint32_t(p.from) + heard;
         } else if (!chain_heard_ && chain_jump_ >= 0) {     // asked by its STEP: at the end of this round
             const int32_t in = int32_t(at) + 96 - p.from;
@@ -434,7 +570,9 @@
         if (next >= 0 && decks_.armed() && chain_next_ == next && int32_t(at + 96 - chain_armed_) >= 0 && int32_t(at - chain_armed_) < 24) return;
         while (next >= 0 && int32_t(end - at) <= 0) p.from += int32_t(round), end += round;   // (it wasn't ready: once more)
         p.last = next < 0, p.ticks = end - uint32_t(p.from), p.hold = false;
-        const bool there = next < 0 || (chain_next_ == next && other_has(slot_of(chain_.places[next])) && !stems_of_[other()].loading());   // (its sounds still on their way from the card: this one goes round once more)
+        const bool same = next >= 0 && slot_of(chain_.places[next]) == slot();
+        const bool here = same && !(chain_heard_ && next == chain_first_) && chain_.places[next].blocks == chain_.places[chain_place_].blocks;   // (the same morceau again: it goes on, no seam)
+        const bool there = next < 0 || here || (chain_next_ == next && other_has(slot_of(chain_.places[next])) && !stems_of_[other()].loading());   // (its sounds still on their way from the card: this one goes round once more)
         if (decks_.armed() && (!there || chain_armed_ != end)) decks_.cancel();
         if (decks_.changes() != chain_changes_) return;    // (it has just passed: watch_decks)
         decks_.set_playing(p);
@@ -447,6 +585,17 @@
                 chain_ended();
                 chain_at_ = chain_.next(-1, false);
             }
+            return;
+        }
+        if (here) {
+            if (!decks_.armed() && end - at >= 10) {
+                chain::Playing n = playing_of(groove_, next, chain_place_);
+                n.from = int32_t(end);
+                chain_next_ = next;
+                decks_.arm_here(end, n);
+                chain_armed_ = end;
+            }
+            fill_after(next);
             return;
         }
         if (decks_.leaving()) {                        // (its tail as long as there is time for it: 1.2 s to fill, 0.4 s to pass)
@@ -472,11 +621,24 @@
         const uint32_t from = again ? passage_from(next) : 0;
         g.start_at(int(from / kBarTicks));
         const float mine = clock_tempo(), its = (simple() ? 0.5f : 1.0f) * (float(desk_[other()]->tempo) + chain::tempo_at(n, from));
-        decks_.arm(end, again || (!chain_heard_ || chain_place_ == chain_first_ ? chain_.places[chain_place_].pass == chain::kNet : false), mine, its, n, from);
+        decks_.arm(end, again || (!chain_heard_ || chain_place_ == chain_first_ ? chain_.places[chain_place_].pass == chain::kNet : false), mine, its, n, from, same);
         chain_armed_ = end;
+    }
+    // The same morceau comes next: the one after it is made ready meanwhile (that place may be short).
+    void fill_after(int next) {
+        if (decks_.leaving() || chain_heard_) return;
+        for (int k = 0, q = next; k < chain::kPlaces; k++) {
+            q = chain_.next(q, chain_.loop);
+            if (q < 0) return;
+            const int which = slot_of(chain_.places[q]);
+            if (which == slot()) continue;
+            if (!other_has(which) && shelved(which)) fill_next(which);
+            return;
+        }
     }
     // A morceau put in the song while it plays: read from the card now, a file a pass.
     void ready_missing(int which) {
+        if (which == bring_to_) return;                // (its copy is not done)
         shelve_some(which);
         chain_next_ = -1;
     }
@@ -507,12 +669,13 @@
     }
     // ---- the keys ----
     void chain_down() {                                // OK: into the morceau
+        pick_settle();
         const int which = slot_of(chain_.places[chain_at_]);
         if (which < 0) return;
         chain_step_ = -1;
         if (chain_on_) {
-            if (chain_heard_ || chain_at_ != chain_place_) {
-                if (chain_heard_) { show_text("STOP D'ABORD"); return; }
+            if (chain_heard_ || chain_at_ != chain_place_) {   // (the passage's window: pass_down)
+                if (chain_heard_) return;
                 chain_jump_ = chain_at_, chain_enter_ = true;
                 show_text("ENTRE AU TOUR SUIVANT");
                 return;
@@ -531,26 +694,40 @@
             in_place_ = chain_at_;
             place_layers();
         }
-        recording_ = false;
+        song_rec(false);
+        song_held_ = -1;
         mode_ = simple() ? kPlaying : kOverview, bank_ = -1, clr_bank_ = -1;
         track_ = kDrums;
     }
+    // OK in the passage's window: down into the side chosen; F4 comes back to the window.
+    void pass_down() {
+        const int a = chain_heard_ && chain_first_ >= 0 ? chain_first_ : chain_at_, b = chain_.next(a, true);
+        pass_back_ = a, pass_heard_ = chain_heard_;
+        chain_heard_ = false;
+        chain_view_ = kChainGrid;
+        chain_at_ = chain_side_ && b >= 0 ? b : a;
+        chain_down();
+        if (chain_on_ && chain_enter_) chain_view_ = kChainPass;   // (there once it plays)
+    }
     bool go_enter_ = false;
-    // OK on a place with nothing: a new morceau, the first free one of its 16, at the tempo of the one before.
+    // OK on a place with nothing: a new morceau, the song's own, at the tempo of the one before.
     void chain_new() {
         if (song_clock_.running()) { show_text("STOP D'ABORD"); return; }
         const int free = own_free();
-        if (free < 0) { show_text("SONG PLEINE: 16"); return; }
+        if (free < 0) { show_text("SONG PLEINE"); return; }
         int before = chain_.before(chain_at_, false);
         const int tempo = before >= 0 && tempos_[slot_of(chain_.places[before])] >= kTempoMin ? tempos_[slot_of(chain_.places[before])] : tempo_;
         chain_edit();
         place() = chain::Place();
-        place().slot = own_place(free);
+        place().slot = own_number(free);
+        delete_files(free);                            // (whatever was left of an older copy)
+        chain_.copies[free - chain_first()] = chain::Copy();
+        title_[free][0] = 0, favourite_[free] = 0, tempos_[free] = uint8_t(tempo);
         has_song_[free] = true;
         keep_song();
         new_tempo_ = tempo;
         chain_down();
-        show_value("NOUVEAU MORCEAU", slot_number(free), false);
+        show_text("NOUVEAU MORCEAU");
     }
     int new_tempo_ = 0;                                // (given to it once open: go_to_slot)
     void chain_place_key(int step, bool down) {        // a STEP: the place; held, what it cuts; playing, let go: it comes next
@@ -575,17 +752,16 @@
     }
     // What STEP, passage and grid do not decide alone: true if the key was the song's.
     bool chain_key(int key, bool down) {
+        if (down) pick_settle();
         if (choosing_song() && key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) { if (down) song_pick(key - ENAGA_KEY_STEP1), songs_until_ = 0; return true; }
         if (key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) { chain_place_key(key - ENAGA_KEY_STEP1, down); return true; }
         if (key == ENAGA_KEY_PUSH_VALUE && !func_) { if (down) songs_until_ = 0, write_chain(); return true; }
         if (down && choosing_song()) songs_until_ = 0;
-        if (key == ENAGA_KEY_PUSH_A && chain_view_ == kChainGrid) {   // its 16 morceaux (again: back)
-            if (!down && !key_long_[key] && !key_turned_[0]) folder_open();
-            return true;
-        }
+        if (key == ENAGA_KEY_PUSH_A && chain_view_ == kChainGrid && !song_plays()) return true;   // (A turned chooses, OK opens)
         if (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D) {
             if (down || key_long_[key] || key_turned_[key - ENAGA_KEY_PUSH_A]) return true;
             if (chain_view_ == kChainAutos) return true;
+            pass_back_ = -1;
             chain_view_ = chain_view_ == kChainPass ? kChainGrid : place().slot ? kChainPass : kChainGrid;   // its passage (again: the places)
             passage_seen_ = -1, chain_turned_ = 0;
             if (chain_view_ != kChainPass) chain_stop_hearing();
@@ -600,21 +776,26 @@
             return false;
         }
         if (key == ENAGA_KEY_F7) {
-            chain_stop_hearing();
-            chain_view_ = chain_view_ == kChainAutos ? kChainGrid : kChainAutos;
+            if (chain_view_ == kChainAutos) chain_view_ = autos_back_;
+            else autos_back_ = chain_view_, chain_view_ = kChainAutos;   // (from the passage's window: it goes on, F7 again comes back to it)
             lane_track_ = -1;
             return true;
         }
         if (func_) {
             const int at = chain_at_;
             switch (key) {
-            case ENAGA_KEY_UP: clip_morceau_ = false, chain_clip_ = at, chain_clip_song_ = chain_song_, show_value("PLACE COPIEE", at + 1, false); return true;
+            case ENAGA_KEY_UP:
+                if (!place().slot) { show_text("RIEN A COPIER"); return true; }
+                clip_morceau_ = false, chain_clip_ = at, chain_clip_song_ = chain_song_, clip_song_ = slot_of(place());   // (pasted in F4's list: that copy, back among the 64)
+                show_value("PLACE COPIEE", at + 1, false); return true;
             case ENAGA_KEY_DOWN:
                 if (clip_morceau_ && clip_song_ >= 0) { chain_bring_clip(); return true; }
                 if (chain_clip_ < 0 || chain_clip_song_ != chain_song_ || !chain_.places[chain_clip_].slot) { show_text("RIEN A COLLER"); return true; }
                 if (chain_on_ && at == chain_place_ && chain_.places[at].slot != chain_.places[chain_clip_].slot) { show_text("ELLE JOUE"); return true; }
+                settle_open(chain_.places[chain_clip_].slot);
                 chain_edit();
                 chain_.copy(chain_clip_, at);
+                chain_next_ = -1;
                 show_value("PLACE COLLEE", at + 1, false);
                 return true;
             case ENAGA_KEY_LEFT: case ENAGA_KEY_SELECT_LEFT:
@@ -623,6 +804,7 @@
                 const bool after = key == ENAGA_KEY_RIGHT || key == ENAGA_KEY_SELECT_RIGHT;
                 const int to = after ? at + 1 : at, from = after ? at : at + 1;
                 if (to >= chain::kPlaces || chain_.places[chain::kPlaces - 1].slot) { show_text("SONG PLEINE"); return true; }
+                settle_open(place().slot);
                 chain_edit();
                 chain_.put_in(to);
                 chain_.copy(from, to);
@@ -649,7 +831,8 @@
             }
             return true;
         case ENAGA_KEY_OK:
-            if (chain_view_ == kChainPass) { chain_stop_hearing(); chain_view_ = kChainGrid; return true; }
+            if (chain_view_ == kChainPass && place().slot) { pass_down(); return true; }
+            pass_back_ = -1;
             if (place().slot) chain_down(); else chain_new();
             return true;
         default: return false;
@@ -658,13 +841,16 @@
     int chain_clip_ = -1, chain_clip_song_ = -1;
     bool clip_morceau_ = false;                        // FUNC + UP was last on a morceau (the lists), not on a place
     void chain_bring_clip() {                          // FUNC + DOWN with a morceau copied from a list: into the song, at this place
-        if (!(has_song_[clip_song_] || clip_song_ == slot())) { show_text("RIEN A COLLER"); return; }
         if (chain_on_ && chain_at_ == chain_place_) { show_text("ELLE JOUE"); return; }
-        if (!own(clip_song_)) { bring(clip_song_, chain_at_); return; }
-        chain_edit();
-        place().slot = own_place(clip_song_);
-        chain_next_ = -1;
-        show_value(morceau_word(), slot_number(clip_song_), false);
+        if (bring(clip_song_, chain_at_)) show_value(morceau_word(), slot_number(bring_from_), false);
+    }
+    void settle_open(uint8_t copy) {                   // that copy is about to be shared: what was changed in it, open, is in it first
+        if (slot() != chain_first() + copy - 1) return;
+        if (shelved(slot())) stow(); else if (!song_clock_.running()) keep_song();
+    }
+    void delete_files(int which) {
+        forget_slot(which, kSongFiles, int(sizeof kSongFiles / sizeof kSongFiles[0]));
+        for (int i = 0; i < Shapes::kSounds; i++) { const char *const name = Shapes::file(i); forget_slot(which, &name, 1); }
     }
     void chain_stop_hearing() {                        // the passage window left: the song goes on from there
         if (!chain_heard_) return;
@@ -680,9 +866,9 @@
         if (by < 0 ? !chain_can_undo_ : !chain_can_redo_) { show_text(by < 0 ? "RIEN A ANNULER" : "RIEN A REFAIRE"); return; }
         if (!same_playing()) { show_text("STOP D'ABORD"); return; }
         chain_undone_ = chain_, chain_ = chain_was_, chain_was_ = chain_undone_;
-        for (int8_t *&row : rec_row_) row = nullptr;
+        for (SongHand &h : song_hand_) h.point = -1, h.until = 0;
+        tempo_go_.point = -1, tempo_go_.until = 0;
         chain_can_undo_ = by > 0, chain_can_redo_ = by < 0;
-        dropped_lane_ = -1;
         chain_edited();
         chain_next_ = -1;
         show_text(by < 0 ? "ANNULE" : "REFAIT");
@@ -723,43 +909,61 @@
         if (chain_view_ == kChainAutos && !chain_lanes_any()) { show_text("PAS D'AUTOMATION ICI"); return; }
         if (chain_view_ == kChainPass) { chain_answer(kAskPassage); return; }
         chain_edit();
-        if (chain_view_ == kChainAutos) { chain_lanes_off(); said("$  OTEES", "LES 4 MONTREES", true); return; }
+        if (chain_view_ == kChainAutos) { chain_lanes_off(); said("$  OTEES", "TOUT CE QUI EST ICI", true); return; }
         const chain::Place made;
         chain::Place &p = place();
-        set_pass(p, made.pass);
-        p.times = made.times, p.length = made.length, p.mutes = made.mutes, p.blocks = made.blocks;
+        const uint8_t slot = p.slot;
+        p = made, p.slot = slot;
+        p.mutes = made.mutes, p.blocks = made.blocks;
         if (chain_on_ && chain_at_ == chain_place_) groove_.set_place_blocks(p.blocks);
         chain_next_ = -1;
         said("PLACE", "REGLAGES EFFACES", true);
     }
-    // The automations this place has on the four shown (the song's, or the track's chosen).
-    bool chain_lane_any(int k) const { return lane_track_ >= 0 ? chain_.tracks.used[chain_at_] >> (lane_track_ * chain::kKnobs + k) & 1u : chain_.has_auto(k, chain_at_); }
-    bool chain_lanes_any() const { for (int k = 0; k < 4; k++) if (chain_lane_any(k)) return true; return false; }
-    void chain_lane_clear(int k) {
-        rec_until_[k] = 0, rec_row_[k] = nullptr;      // (REC on: the hand no longer writes it)
-        if (lane_track_ >= 0) chain_.tracks.clear(lane_track_ * chain::kKnobs + k, chain_at_);
-        else for (int8_t &v : chain_.autos[k][chain_at_]) v = chain::kNone;
+    // The automations this place has on what F7 shows (GLOBAL's, or the track's chosen): A-D, the volume, the track's cuts, the song's TEMPO.
+    int lane_owner() const { return lane_track_ >= 0 ? lane_track_ : int(chain::kGlobal); }
+    bool chain_lane_any(int l) const { return chain_.tracks.used[chain_at_] >> l & 1u; }
+    bool chain_lanes_any() const {
+        for (int k = 0; k < chain::kKnobs; k++) if (chain_lane_any(lane_owner() * chain::kKnobs + k)) return true;
+        return lane_track_ >= 0 ? chain_.tracks.has_cuts(chain_at_, uint8_t(1u << lane_track_)) : chain_.has_auto(chain::kTempo, chain_at_);
     }
-    void chain_lanes_off() { for (int k = 0; k < 4; k++) if (chain_lane_any(k)) chain_lane_clear(k); }
-    void chain_lane_off(int k) {
-        if (!chain_lane_any(k)) { show_text("PAS D'AUTOMATION ICI"); return; }
-        const char *const name = lane_track_ < 0 ? kLaneNames[k] : as_track(lane_track_, [&] { return target_name(chain_.tracks.aim[lane_track_ * chain::kKnobs + k][chain_at_].target); });
-        chain_edit();
-        chain_lane_clear(k);
-        said(name, "$  OTEE ICI", true);
+    void chain_lane_clear(int l, int at) {
+        song_hand_[l].until = 0, song_hand_[l].point = -1;   // (REC on: the hand no longer writes it)
+        rec_lanes_ &= ~(uint64_t(1) << l);
+        chain_.tracks.clear(l, at);
+    }
+    void chain_lanes_off() {
+        for (int k = 0; k < chain::kKnobs; k++) chain_lane_clear(lane_owner() * chain::kKnobs + k, chain_at_);
+        if (lane_track_ >= 0) chain_.tracks.clear_cuts(chain_at_, uint8_t(1u << lane_track_));
+        else for (int8_t &v : chain_.autos[chain::kTempo][chain_at_]) v = chain::kNone;
+    }
+    void chain_lane_off(int l) {                       // that one, at the place shown or playing; what the hand holds over it too
+        const bool plays = song_plays();
+        const int at = plays ? chain_place_ : chain_at_;
+        chain::Live &live = decks_.live();
+        const uint64_t bit = uint64_t(1) << l;
+        const bool held = plays && (live.on & bit), line = chain_.tracks.used[at] & bit;
+        if (!held && !line) { show_text("PAS D'AUTOMATION ICI"); return; }
+        const char *const name = lane_name(l, at);
+        if (line) chain_edit();
+        live.on &= ~bit;
+        chain_lane_clear(l, at);
+        if (line) said(name, "$  OTEE ICI", true); else said(name, "COMME LE MORCEAU", false);
     }
     void chain_clr_once() {
         if (!place().slot) { show_text("PLACE VIDE"); return; }
         if (chain_view_ == kChainPass) {
             const chain::Place made;
             chain_edit();
-            uint8_t *const now[4] = {&place().vol_out, &place().vol_in, &place().pass, &place().length};
-            const uint8_t was[4] = {made.vol_out, made.vol_in, made.pass, made.length};
-            *now[chain_knob_] = was[chain_knob_];
-            said(kPassKnobs[chain_knob_], "PAR DEFAUT", true);
+            chain::Place &in = chain_.places[within(chain_.next(chain_at_, true), 0, chain::kPlaces - 1)];
+            if (chain_knob_ == 0) set_pass(place(), made.pass);
+            else if (chain_knob_ == 1) place().length = made.length;
+            else if (chain_knob_ == 2) set_enter(in, made.enter);
+            else in.enter_over = made.enter_over;
+            said(kPassKnobs[within(chain_knob_, 0, 3)], "PAR DEFAUT", true);
             return;
         }
-        if (chain_view_ == kChainAutos) { chain_lane_off(chain_knob_); return; }
+        if (chain_view_ == kChainAutos) { chain_lane_off(lane_owner() * chain::kKnobs + chain_knob_); return; }
+        if (song_plays() && chain_step_ < 0 && song_last_ >= 0) { chain_lane_off(song_last_); return; }   // (playing: the knob turned last)
         if (chain_on_ && chain_at_ == chain_place_) { show_text("ELLE JOUE"); return; }
         chain_edit();
         chain_.take_out(chain_at_);
@@ -772,44 +976,133 @@
             chain_edit();
             const chain::Place made;
             chain::Place &p = place();
-            p.pass = made.pass, p.length = made.length, p.vol_out = made.vol_out, p.vol_in = made.vol_in, p.cut_out = p.cut_in = 0;
+            p.pass = made.pass, p.length = made.length, p.vol_out = made.vol_out, p.cut_out = 0;
+            if (const int b = chain_.next(chain_at_, true); b >= 0) chain_.places[b].enter = made.enter, chain_.places[b].enter_over = made.enter_over, chain_.places[b].vol_in = made.vol_in, chain_.places[b].cut_in = 0;
             said("PASSAGE", "PAR DEFAUT", true);
         } else if (what == kAskPlaceAutos) {
             chain_edit();
             chain_lanes_off();
-            said("$  OTEES", "LES 4 MONTREES", true);
+            said("$  OTEES", "TOUT CE QUI EST ICI", true);
         } else if (what == kAskChain) {
             if (chain_on_) { show_text("STOP D'ABORD"); return; }
             chain_edit();
             chain_.clear();
-            chain_at_ = 0, in_place_ = -1;
+            chain_at_ = 0, chain_clip_ = -1, in_place_ = -1;
             said("SONG VIDEE", "LES MORCEAUX RESTENT", true);
         }
     }
-    // A TRK pad, a note pad on that page. true: the song's.
-    bool chain_trk(int i) {
+    // A TRK pad on that page (simon, 25 Dec): touched, that track cut or given back, as in GLOBAL; held, A-D and VALUE are that track's. No solo: it
+    // would begin while its settings are read. In the passage's window, touched: cut over the side chosen.
+    int song_held_ = -1;                               // the TRK held (its pad), or -1
+    bool song_held_used_ = false;
+    uint32_t song_held_at_ = 0;
+    int song_owner_held() const { return song_held_ >= 0 ? int(kTrackOrder[song_held_]) : -1; }
+    bool song_plays() const { return chain_on_ && song_clock_.running() && chain_place_ >= 0; }
+    void chain_trk(int i) {
         const int t = kTrackOrder[i];
         const uint8_t bit = uint8_t(1u << t);
-        if (chain_view_ == kChainPass && chain_step_ < 0) {
-            uint8_t &cut = chain_side_ ? place().cut_in : place().cut_out;
-            chain_edit();
-            cut ^= bit;
-            show_text(cut & bit ? "COUPEE" : "ON ENTEND");
-            return true;
+        if (chain_clr_with()) {                        // CLR held: what the song does to that track, here
+            chain_step_used_ = true;
+            song_clr_track(t);
+            return;
         }
         if (chain_step_ >= 0 && place().slot) {
             if (!chain_step_used_) chain_edit(); else chain_edited();
             chain_step_used_ = true;
             place().mutes ^= bit;
-            return true;
+            return;
         }
-        if (chain_view_ == kChainAutos) {              // whose lines: its A-D (again: the song's own)
-            lanes_end();
+        if (chain_view_ == kChainAutos) {              // whose lines: its A-D (again: GLOBAL's)
             lane_track_ = lane_track_ == t ? -1 : t, chain_turned_ = 0;
-            return true;
+            return;
         }
-        if (chain_on_ && !chain_heard_) chain_play_track(t); else show_text("STEP TENU+TRK: COUPE");
-        return true;
+        song_held_ = i, song_held_used_ = false, song_held_at_ = now_;
+    }
+    void chain_trk_up(int i) {
+        if (song_held_ != i) return;
+        song_held_ = -1;
+        if (song_held_used_ || now_ - song_held_at_ >= kLongMs || !on_chain()) return;
+        const int t = kTrackOrder[i];
+        if (chain_view_ == kChainPass) {
+            const int a = chain_heard_ ? chain_first_ : chain_at_, b = chain_.next(a, true);
+            if (chain_side_ && b < 0) return;
+            chain_edit();
+            uint8_t &cut = chain_side_ ? chain_.places[b].cut_in : chain_.places[a].cut_out;
+            cut ^= uint8_t(1u << t);
+            show_text(cut >> t & 1u ? "COUPEE" : "ON ENTEND");
+            return;
+        }
+        if (!song_plays()) { show_text("STEP TENU+TRK: COUPE"); return; }
+        song_cut(t, !groove_.silent(t));
+    }
+    // Cut or given back while it plays: with REC, kept with the song, from here on; without, until another morceau comes (Decks).
+    void song_cut(int t, bool off) {
+        const uint8_t bit = uint8_t(1u << t);
+        chain::Live &live = decks_.live();
+        if (recording_) {
+            chain_edit();
+            const chain::Playing &p = decks_.playing();
+            if (!chain_.tracks.cut(t, off, chain_place_, place_in(p, decks_.own(song_clock_.state().position)))) { show_text("SONG: PLUS DE PLACE"); return; }
+            live.cut &= uint8_t(~bit), live.given &= uint8_t(~bit);
+            rec_cuts_ |= bit;
+            decks_.carry(rec_lanes_, rec_cuts_);
+        } else if (off) live.cut |= bit, live.given &= uint8_t(~bit);
+        else live.cut &= uint8_t(~bit), live.given |= bit;
+        show_text(off ? "COUPEE" : "ON ENTEND");
+    }
+    void song_clr_track(int t) {
+        const int at = song_plays() ? chain_place_ : chain_at_;
+        const uint8_t bit = uint8_t(1u << t);
+        uint64_t lanes = 0;
+        for (int k = 0; k < chain::kKnobs; k++) lanes |= uint64_t(1) << (t * chain::kKnobs + k);
+        chain::Live &live = decks_.live();
+        const bool kept = (chain_.tracks.used[at] & lanes) || chain_.tracks.has_cuts(at, bit), held = song_plays() && ((live.on & lanes) || ((live.cut | live.given) & bit));
+        if (!kept && !held) { show_text("PAS D'AUTOMATION ICI"); return; }
+        if (kept) chain_edit();
+        live.on &= ~lanes, live.cut &= uint8_t(~bit), live.given &= uint8_t(~bit);
+        for (int k = 0; k < chain::kKnobs; k++) chain_lane_clear(t * chain::kKnobs + k, at);
+        chain_.tracks.clear_cuts(at, bit);
+        rec_cuts_ &= uint8_t(~bit);
+        said(kTrackNames[t], kept ? "$  OTEES ICI" : "COMME LE MORCEAU", kept);
+    }
+    // REC on that page: from now on the hand is kept with the song. What it held already, too.
+    void song_rec(bool on) {
+        recording_ = on;
+        rec_lanes_ = 0, rec_cuts_ = 0;
+        if (on && song_plays() && on_chain()) {
+            chain::Live &live = decks_.live();
+            const uint64_t lanes = live.on;
+            const uint8_t cuts = live.cut, given = live.given;
+            if (lanes || cuts || given) {
+                chain_edit();
+                write_live(lanes, cuts, given, place_in(decks_.playing(), decks_.own(song_clock_.state().position)));
+            }
+        }
+        decks_.carry(rec_lanes_, rec_cuts_);
+    }
+    // What the hand holds (live), written into the song where it is, `ticks` into the place.
+    void write_live(uint64_t lanes, uint8_t cuts, uint8_t given, uint32_t ticks) {
+        chain::Live &live = decks_.live();
+        const uint32_t all = decks_.playing().ticks;
+        const int from = all ? within(int(uint64_t(ticks) * chain::kLinePoints / all), 0, chain::kLinePoints - 1) : 0;
+        for (int l = 0; l < chain::kTrackLanes; l++) {
+            const uint64_t bit = uint64_t(1) << l;
+            if (!(lanes & live.on & bit)) continue;
+            const bool there = chain_.tracks.line(l, chain_place_) != nullptr;
+            if (!(there && ticks == 0)) {              // (a line of its own there already, as the place begins: that one)
+                chain::Line *const n = chain_.tracks.take(l, chain_place_, live.aim[l]);
+                if (!n) { show_text("SONG: PLUS DE PLACE"); break; }
+                n->points[from] = live.value[l];
+                rec_lanes_ |= bit;
+            }
+            live.on &= ~bit;
+        }
+        for (int t = 0; t < kTrackCount; t++) {
+            const uint8_t bit = uint8_t(1u << t);
+            if (((cuts | given) & bit) && chain_.tracks.cut(t, cuts & bit, chain_place_, ticks)) rec_cuts_ |= bit;
+        }
+        live.cut &= uint8_t(~cuts), live.given &= uint8_t(~given);
+        chain_edited();
     }
     bool chain_pad(int row) {                          // a STEP held: pads 1 to 4, its blocks
         if (chain_step_ < 0 || !place().slot) return false;
@@ -822,44 +1115,19 @@
         chain_next_ = -1;
         return true;
     }
-    // GLOBAL, gone down into a place: TRK on a track the place cuts gives it back there; the morceau's own mute is left alone.
-    bool place_unmute(int t) {
-        if (in_place_ < 0 || !(chain_.places[in_place_].mutes >> t & 1u)) return false;
-        chain_edit();
-        chain_.places[in_place_].mutes &= uint8_t(~(1u << t));
-        if (!song_clock_.running() || !chain_on_) place_layers();
-        show_text("ON ENTEND");
-        return true;
-    }
-
     // ---- the knobs ----
     static constexpr const char *kPassNames[chain::kPasses] = {"NET", "QUEUE", "FILTRE", "DUB", "FONDU"};
-    static constexpr const char *kPassKnobs[4] = {"VOLUME FIN", "VOLUME DEBUT", "PASSAGE", "LONGUEUR"};
-    static constexpr const char *kLaneNames[chain::kLanes] = {"VOLUME", "FILTRE", "DUB", "TEMPO"};
-    static constexpr const char *kLengthNames[chain::kLengths] = {"1/2 MESURE", "1 MESURE", "2 MESURES", "4 MESURES"};
+    static constexpr const char *kEnterNames[chain::kEnters] = {"NET", "FILTRE", "FONDU"};
+    static constexpr const char *kPassKnobs[4] = {"SORTIE", "LONGUEUR SORTIE", "ENTREE", "LONGUEUR ENTREE"};
+    static constexpr const char *kLengthNames[chain::kLengths] = {"1/2 MES.", "1 MES.", "2 MES.", "4 MES.", "8 MES.", "TOUT"};
     static int within(int v, int low, int high) { return v < low ? low : v > high ? high : v; }
-    void chain_choose(int delta) {                     // MORCEAU: those there are among its 16
-        const int first = chain_first(), now = slot_of(place());
-        int k = !own(now) ? (delta > 0 ? -1 : kBankSlots) : now - first;
-        for (int left = delta > 0 ? delta : -delta; left > 0; left--) {
-            int to = k;
-            do to += delta > 0 ? 1 : -1; while (to >= 0 && to < kBankSlots && !has_song_[first + to] && first + to != slot());
-            if (to < 0 || to >= kBankSlots) break;
-            k = to;
-        }
-        if (k < 0 || k >= kBankSlots) { show_text("AUCUN: OK EN FAIT UN"); return; }
-        const int which = first + k;
-        if (which == now) return;
-        if (now < 0) place() = chain::Place();
-        place().slot = own_place(which);
-        chain_next_ = -1;
-    }
     void chain_turn(int encoder, int delta) {
         if (chain_clr_with()) {                        // CLR held + a knob: its automation here
             chain_step_used_ = true;
-            if (encoder < 4 && clr_turned_ != encoder) {
+            if (clr_turned_ != encoder) {
                 clr_turned_ = encoder;
-                if (chain_view_ == kChainAutos && place().slot) chain_knob_ = encoder, chain_lane_off(encoder);
+                const int owner = song_owner_held() >= 0 ? song_owner_held() : chain_view_ == kChainAutos ? lane_owner() : song_plays() ? int(chain::kGlobal) : -1;
+                if (owner >= 0 && place().slot) song_held_used_ = true, chain_knob_ = encoder, chain_lane_off(owner * chain::kKnobs + encoder);
                 else show_text("PAS D'AUTOMATION ICI");
             }
             clr_turned_at_ = now_;
@@ -867,8 +1135,16 @@
         }
         if (clr_turned_ == encoder && now_ - clr_turned_at_ < kClrAfterMs) return;   // (the hand still going, CLR just let go)
         clr_turned_ = -1;
-        const int by = delta * fast_;
         chain_step_used_ = chain_step_used_ || chain_step_ >= 0;
+        // Playing, A-D and VALUE are the song's hand on what is heard: GLOBAL's, or the track's held (simon). A STEP held: that place's, as when stopped.
+        // The passage's window keeps its own four, but with REC on.
+        if (song_held_ >= 0) {
+            song_held_used_ = true;
+            if (song_plays()) song_turn(song_owner_held(), encoder, delta); else show_text("PLAY D'ABORD");
+            return;
+        }
+        if (chain_view_ == kChainAutos) { chain_knob_ = encoder, chain_turned_ = now_ ? now_ : 1; song_turn(lane_owner(), encoder, delta); return; }
+        if (song_plays() && chain_step_ < 0 && (chain_view_ == kChainGrid || recording_ || encoder == 4)) { song_turn(chain::kGlobal, encoder, delta); return; }
         if (encoder == 4) {                            // VALUE: which song
             if (chain_view_ != kChainGrid) return;
             song_pick(choosing_song() ? (chain_song_ + kChains + (delta > 0 ? 1 : -1)) % kChains : chain_song_);   // (the first notch shows them)
@@ -876,10 +1152,7 @@
         }
         const bool new_go = encoder != chain_knob_ || now_ - chain_turned_ > 1500;
         chain_knob_ = encoder;
-        const uint32_t was = chain_turned_;
         chain_turned_ = now_ ? now_ : 1;
-        (void)was;
-        if (chain_view_ == kChainAutos) { lane_turn(encoder, delta, new_go); return; }
         if (!place().slot && !(encoder == 0 && chain_view_ == kChainGrid)) {
             if (encoder == 1 && chain_view_ == kChainGrid && !chain_.empty()) {      // past the last one: what the song does there
                 if (new_go) chain_edit(); else chain_edited();
@@ -889,110 +1162,262 @@
             return;
         }
         if (encoder == 0 && chain_view_ == kChainGrid && chain_on_ && chain_at_ == chain_place_) { show_text("ELLE JOUE"); return; }
+        if (encoder == 0 && chain_view_ == kChainGrid) { chain_choose(delta); return; }
+        pick_settle();
         if (new_go) chain_edit(); else chain_edited();
         chain::Place &p = place();
         const int one = delta > 0 ? 1 : -1;
         if (chain_view_ == kChainGrid) {
-            if (encoder == 0) chain_choose(delta);
-            else if (encoder == 1) p.times = uint8_t(within(p.times + one, 1, chain::kTimesMost));
-            else if (encoder == 2) set_pass(p, p.pass + one);
-            else p.length = uint8_t(within(p.length + one, 0, chain::kLengths - 1));
+            if (chain_step_ >= 0 && encoder >= 2) {    // a STEP held + C, D: over how long (the first place's entry, the last one's exit: no window shows them)
+                if (encoder == 2) p.enter_over = uint8_t(within(p.enter_over + one, 0, chain::kLengths - 1));
+                else p.length = uint8_t(within(p.length + one, 0, chain::kLengths - 1));
+                return;
+            }
+            if (encoder == 1) p.times = uint8_t(within(p.times + one, 1, chain::kTimesMost));
+            else if (encoder == 2) set_enter(p, p.enter + one);
+            else set_pass(p, p.pass + one);
+            if (chain_on_ && encoder == 1) show_value("FOIS", p.times, false);   // (a STEP held while it plays: said, the screen shows what it cuts)
             return;
         }
-        // (PASSAGE and LONGUEUR on C and D, as on the places: simon, 25 Dec)
-        if (encoder == 2) set_pass(p, p.pass + one);
-        else if (encoder == 3) p.length = uint8_t(within(p.length + one, 0, chain::kLengths - 1));
-        else (encoder == 0 ? p.vol_out : p.vol_in) = uint8_t(within((encoder == 0 ? p.vol_out : p.vol_in) + by, 0, 100));
-        chain_side_ = encoder == 0 ? 0 : encoder == 1 ? 1 : chain_side_;
+        // Side by side: A and B how this one ends and over how long, C and D how the next one begins.
+        const int b = chain_.next(chain_at_, true);
+        if (encoder >= 2 && b < 0) return;
+        if (encoder == 0) set_pass(p, p.pass + one);
+        else if (encoder == 1) p.length = uint8_t(within(p.length + one, 0, chain::kLengths - 1));
+        else if (encoder == 2) set_enter(chain_.places[b], chain_.places[b].enter + one);
+        else chain_.places[b].enter_over = uint8_t(within(chain_.places[b].enter_over + one, 0, chain::kLengths - 1));
+        chain_side_ = encoder / 2;
     }
-    static void set_pass(chain::Place &p, int to) {    // FONDU: the volume down to nothing, where VOLUME FIN shows it
+    static void set_enter(chain::Place &p, int to) {   // FONDU: from nothing (vol_in)
+        to = within(to, 0, chain::kEnters - 1);
+        if (to == p.enter) return;
+        if (to == chain::kEnterFade) p.vol_in = 0; else p.vol_in = 100;
+        p.enter = uint8_t(to);
+    }
+    static void set_pass(chain::Place &p, int to) {    // FONDU: the volume down to nothing (vol_out)
         to = within(to, 0, chain::kPasses - 1);
         if (to == p.pass) return;
         if (to == chain::kFade) p.vol_out = 0;
         else if (p.pass == chain::kFade && p.vol_out == 0) p.vol_out = 100;
         p.pass = uint8_t(to);
     }
-    // AUTO SONG: with REC and the music playing, where it is; else one value for the whole place chosen.
-    int lane_now(int lane, int at) const {
-        const bool here = chain_on_ && at == chain_place_;
+    // TEMPO over the song (FUNC + VALUE there): what it adds. With REC and the music playing, where it is; else one value for the place.
+    // A line written by the hand with REC. Off the knob (kHandMs after a notch), what was written since that last notch goes back to what the line had: it
+    // goes on from there as it was; nothing on it, the value stays (simon, 25 Dec).
+    struct SongHand {
+        uint32_t until = 0, turned = 0;                // (until: still under the hand)
+        int value = 0;                                 // as shown: the difference, or the choice
+        int16_t point = -1, notch = -1, place = 0;     // the point written last, the one of the last notch
+        chain::Aim aim;
+        int8_t was[chain::kLinePoints];                // what the line had
+    };
+    SongHand tempo_go_;
+    // The hand's value on the points passed since the last one, `k` the one under the playhead.
+    void hand_write(SongHand &h, int8_t *points, int most, int k, int8_t v) {
+        if (h.point < 0 || h.point > k) {
+            for (int i = 0; i < most; i++) h.was[i] = points[i];
+            h.point = int16_t(k), h.notch = -1, h.place = int16_t(chain_place_);
+        }
+        for (int i = h.point + 1; i < k; i++) points[i] = v;
+        points[k] = v;
+        if (k + 1 < most) points[k + 1] = v;           // (the line goes straight from a point to the next: that one too, or the hand is drawn back to the old line)
+        h.point = int16_t(k);
+        chain_edited();
+    }
+    void hand_back(SongHand &h, int8_t *points, int most) {
+        if (points && h.point >= 0) { for (int i = h.notch + 1; i < most; i++) points[i] = h.was[i]; chain_edited(); }
+        h.point = -1, h.until = 0;
+    }
+    void lanes_end() {                                 // the hand off every knob
+        hand_back(tempo_go_, chain_.autos[chain::kTempo][tempo_go_.place], chain::kPoints);
+        for (int l = 0; l < chain::kTrackLanes; l++) lane_end(l);
+    }
+    void lane_end(int l) {
+        SongHand &h = song_hand_[l];
+        chain::Line *const n = chain_.tracks.line(l, h.place);
+        hand_back(h, n ? n->points : nullptr, chain::kLinePoints);
+    }
+    int tempo_now_at(int at) const {
         const chain::Playing &p = decks_.playing();
-        const float x = here && p.ticks ? float(place_in(p, decks_.own(song_clock_.state().position))) / float(p.ticks) : 0.0f;
+        const float x = chain_on_ && at == chain_place_ && p.ticks ? float(place_in(p, decks_.own(song_clock_.state().position))) / float(p.ticks) : 0.0f;
         bool none;
-        const float v = chain::lane_at(chain_.autos[lane][at], x, lane == chain::kVolume || lane == chain::kTempo ? chain_.held(lane, at) : 0, lane != chain::kDubLane, &none);
+        const float v = chain::lane_at(chain_.autos[chain::kTempo][at], x, chain_.held(chain::kTempo, at), true, &none);
         return int(v < 0.0f ? v - 0.5f : v + 0.5f);
     }
-    int lane_hand_[chain::kLanes] = {};
-    void lane_turn(int lane, int delta, bool new_go) {
-        if (lane_track_ >= 0) { track_lane_turn(lane, delta, new_go); return; }
-        const bool rec = recording_ && chain_on_ && song_clock_.running();
-        const int at = rec ? chain_place_ : chain_at_;
+    void chain_tempo_turn(int delta) {
+        const bool rec = recording_ && song_plays();
+        const int at = song_plays() ? chain_place_ : chain_at_;
         if (!chain_.places[at].slot) { show_text("PLACE VIDE"); return; }
-        int8_t *const points = chain_.autos[lane][at];
+        int8_t *const points = chain_.autos[chain::kTempo][at];
         if (!rec) {
             int n = 0;
             for (int k = 1; k < chain::kPoints; k++) n += points[k] != chain::kNone;
             if (n) { show_text("REC POUR LA REFAIRE"); return; }
         }
-        if (new_go) chain_edit(), lane_end(lane), lane_hand_[lane] = lane_now(lane, at); else chain_edited();
-        lane_hand_[lane] = within(lane_hand_[lane] + delta * (lane == chain::kTempo ? tempo_fast() : fast_), chain::kLaneMin[lane], chain::kLaneMax[lane]);
-        if (rec) lane_notch(lane);
-        else points[0] = int8_t(lane_hand_[lane]);
-        char text[22];
-        label(text, tr(kLaneNames[lane]), lane_hand_[lane], lane == chain::kFilterLane || lane == chain::kTempo);
-        show_text(text);
+        SongHand &h = tempo_go_;
+        if (now_ - h.turned > 1500 || h.turned == 0) {
+            chain_edit();
+            hand_back(h, chain_.autos[chain::kTempo][h.place], chain::kPoints);
+            h.value = tempo_now_at(at);
+        } else chain_edited();
+        h.turned = now_ ? now_ : 1;
+        h.value = within(h.value + delta * tempo_fast(), chain::kLaneMin[chain::kTempo], chain::kLaneMax[chain::kTempo]);
+        if (rec) h.until = now_ + kHandMs, tempo_write(), h.notch = h.point;
+        else points[0] = int8_t(h.value);
+        show_value("TEMPO", h.value, true);
     }
-    uint32_t rec_until_[chain::kLanes] = {};
-    void lane_write(int lane) {                        // the hand's value on the points passed since the last one
+    void tempo_write() {
         const chain::Playing &p = decks_.playing();
         if (!p.chain || !p.ticks) return;
-        int k = int(uint64_t(place_in(p, decks_.own(song_clock_.state().position))) * chain::kPoints / p.ticks);
-        k = within(k, 0, chain::kPoints - 1);
-        const int8_t v = int8_t(lane_track_ >= 0 ? rec_value_[lane] : lane_hand_[lane]);
-        int8_t *const points = lane_track_ >= 0 ? chain_.tracks.points[lane_track_ * chain::kKnobs + lane][chain_place_] : chain_.autos[lane][chain_place_];
-        if (rec_row_[lane] != points || rec_point_[lane] > k) {   // begun, or round again: what the line has, before it is written over
-            lane_back(lane);
-            rec_row_[lane] = points, rec_place_[lane] = int8_t(chain_place_), rec_notch_[lane] = -1;
-            for (int i = 0; i < chain::kPoints; i++) rec_was_[lane][i] = points[i];
-        }
-        for (int i = rec_point_[lane] < 0 || rec_point_[lane] > k ? k : rec_point_[lane] + 1; i < k; i++) points[i] = v;
-        points[k] = v;
-        // The line goes straight from a point to the next one: that one too, or the hand is drawn back to the old line between
-        // two points. Given back what it had if the hand is off before it is reached (lane_back).
-        if (k + 1 < chain::kPoints) points[k + 1] = v;
-        rec_point_[lane] = int8_t(k);
-        if (lane_track_ >= 0) chain_.tracks.used[chain_place_] |= 1u << (lane_track_ * chain::kKnobs + lane);
-        chain_edited();
-    }
-    int8_t *rec_row_[chain::kLanes] = {};              // the points being written, their place, what they had, the one of the last notch
-    int8_t rec_place_[chain::kLanes] = {}, rec_notch_[chain::kLanes] = {}, rec_was_[chain::kLanes][chain::kPoints] = {};
-    void lane_notch(int l) {
-        rec_until_[l] = now_ + kHandMs;
-        lane_write(l);
-        rec_notch_[l] = rec_point_[l];
-    }
-    // The hand off (kHandMs after a notch): the line goes on from there as it was; nothing on it, the value stays (simon, 25 Dec).
-    void lane_back(int l) {
-        if (rec_row_[l]) {
-            for (int i = rec_notch_[l] + 1; i < chain::kPoints; i++) rec_row_[l][i] = rec_was_[l][i];
-            chain_.tracks.look(rec_place_[l]);
-            chain_edited();
-        }
-        rec_row_[l] = nullptr, rec_point_[l] = -1;
-    }
-    void lane_end(int l) { lane_back(l), rec_until_[l] = 0; }
-    void lanes_end() { for (int l = 0; l < chain::kLanes; l++) lane_end(l); }
-    void watch_lanes() {
-        for (int l = 0; l < chain::kLanes; l++) {
-            if (rec_until_[l] == 0) continue;
-            if (!recording_ || !chain_on_ || int32_t(now_ - rec_until_[l]) >= 0) { lane_end(l); continue; }
-            lane_write(l);
-        }
+        hand_write(tempo_go_, chain_.autos[chain::kTempo][chain_place_], chain::kPoints, within(int(uint64_t(place_in(p, decks_.own(song_clock_.state().position))) * chain::kPoints / p.ticks), 0, chain::kPoints - 1), int8_t(tempo_go_.value));
     }
 
-    // ---- F7, a TRK: that track's A-D over the whole song (simon: two levels). The song's line moves the setting in the morceau's place, which
-    // keeps its own under it; what a knob is assigned to stays the morceau's. The last one touched wins: a setting turned in the morceau
-    // takes the song's line for it away, at that place only (hand_over_line).
-    int lane_track_ = -1;                              // whose lines F7 shows; -1: the song's own four
+    // ---- The song's hand on the settings (simon, 25 Dec): a difference over the morceau's own, never written in it. Playing, REC on: written along
+    // the place; off: heard until another morceau comes (Decks, chain::Live). Let go, a line that was there goes on.
+    SongHand song_hand_[chain::kTrackLanes];
+    uint64_t rec_lanes_ = 0;                           // written since REC, and still as the hand left them
+    uint8_t rec_cuts_ = 0;
+    int song_last_ = -1;                               // the knob turned last, and when (its value drawn; CLR)
+    uint32_t song_last_at_ = 0;
+    float song_along() const { return chain::along(decks_.playing(), decks_.own(song_clock_.state().position)); }
+    template <class F> auto as_global(F f) -> decltype(f()) {
+        const auto was = mode_;
+        const int line = line_;
+        mode_ = kOverview, line_ = kSongLine;
+        const auto got = f();
+        mode_ = was, line_ = line;
+        return got;
+    }
+    template <class F> auto as_owner(int owner, F f) -> decltype(f()) { return owner == chain::kGlobal ? as_global(f) : as_track(owner, f); }
+    // What that knob (4: VALUE) of a track or of GLOBAL moves, in the morceau open. false: not one the song can move.
+    bool song_aim(int owner, int k, chain::Aim &a) {
+        a = chain::Aim();
+        if (k == chain::kLoud) {
+            a.kind = uint8_t(owner == chain::kGlobal ? Groove::kKnobGain : Groove::kKnobMix), a.what = uint8_t(kMixVolume);
+            a.target = int8_t(16 + kMixVolume), a.how = chain::Aim::kPercent, a.low = -100, a.high = 100;
+            return true;
+        }
+        const int t = as_owner(owner, [&] { return simple() ? simple_target(k) : macro_target(k); });
+        if (owner != chain::kGlobal) return as_track(owner, [&] { return aim_of(t, a); });
+        if (t < 0 || t >= kMasterAll || t == kMasterScale || t == kMasterKey || t == kMasterArp) return false;
+        int lo, hi;
+        as_global([&] { target_range(t, &lo, &hi); return 0; });
+        a.kind = uint8_t(Groove::kKnobMaster), a.what = uint8_t(t), a.target = int8_t(t), a.low = int8_t(lo < -127 ? -127 : lo), a.high = int8_t(hi > 127 ? 127 : hi);
+        return true;
+    }
+    const char *lane_name(int l, int at) {
+        const int owner = l / chain::kKnobs, k = l % chain::kKnobs;
+        if (k == chain::kLoud) return "VOLUME";
+        chain::Aim a;
+        if (!open_at(at) || !song_aim(owner, k, a)) {
+            const chain::Line *const n = chain_.tracks.line(l, at);
+            if (!n) return "-";
+            a = n->aim;
+        }
+        return as_owner(owner, [&] { return target_name(a.target); });
+    }
+    // A setting as it is heard now, the song's part with it, as shown.
+    int song_played(int owner, int t) { return owner == chain::kGlobal ? groove_.master_played(t) : as_track(owner, [&] { return track_value(t); }); }
+    // What the song does to it now, as shown. false: nothing.
+    bool song_moves_now(int l, int at, int *v) const {
+        const chain::Live &live = decks_.live();
+        const bool plays = song_plays() && at == chain_place_;
+        if (plays && (live.on >> l & 1u)) { *v = live.value[l]; if (live.aim[l].fixed()) *v = aim_turned(live.aim[l], *v); return true; }
+        const chain::Line *const n = chain_.tracks.line(l, at);
+        if (!n) return false;
+        bool none;
+        const float x = chain::line_at(*n, plays ? song_along() : 0.0f, &none);
+        *v = int(x < 0.0f ? x - 0.5f : x + 0.5f);
+        if (n->aim.fixed()) *v = aim_turned(n->aim, *v);
+        return !none;
+    }
+    void song_turn(int owner, int k, int delta) {
+        const bool plays = song_plays(), rec = recording_ && plays;
+        const int at = plays ? chain_place_ : chain_at_, l = owner * chain::kKnobs + k;
+        const uint64_t bit = uint64_t(1) << l;
+        if (!chain_.places[at].slot) { show_text("PLACE VIDE"); return; }
+        if (!open_at(at)) { if (!plays) show_text("ELLE S'OUVRE..."); return; }
+        chain::Aim a;
+        if (!song_aim(owner, k, a)) { show_text("PAS DANS UNE SONG"); return; }
+        const int choices = k == chain::kLoud || owner == chain::kGlobal ? 0 : as_track(owner, [&] { return is_arp(a.target) ? int(Groove::kArpModes) + 1 : named_of(a.target); });
+        if (choices) a.how |= chain::Aim::kFixed;      // (a choice has no difference: the song's, or the morceau's)
+        SongHand &h = song_hand_[l];
+        chain::Live &live = decks_.live();
+        const chain::Line *const was = chain_.tracks.line(l, at);
+        if (!plays && was && was->aim.same(a)) {
+            for (int i = 1; i < chain::kLinePoints; i++) if (was->points[i] != chain::kNone && was->points[i] != was->points[0]) { show_text("REC POUR LA REFAIRE"); return; }
+        }
+        const bool new_go = h.turned == 0 || now_ - h.turned > 1500 || !h.aim.same(a);
+        if (new_go) {
+            int v = 0;
+            const bool some = song_moves_now(l, at, &v) && (plays && (live.on & bit) ? live.aim[l].same(a) : was && was->aim.same(a) && was->aim.fixed() == a.fixed());
+            h.value = some ? v : choices ? as_track(owner, [&] { return target_value(a.target); }) : 0;
+            lane_end(l);
+        }
+        if (rec || !plays) { if (new_go) chain_edit(); else chain_edited(); }
+        h.turned = now_ ? now_ : 1, h.aim = a;
+        int v = h.value;
+        if (choices && is_arp_of(owner, a.target)) {   // (named ones: a notch each, as on the knob)
+            const int m = within(Groove::arp_mode(v) + (delta > 0 ? 1 : -1), 0, Groove::kArpModes);
+            v = m == 0 ? 0 : 1 + ((2 * (m - 1) + 1) * kAmountMax) / (2 * Groove::kArpModes);
+        } else if (choices) v = Groove::choice_middle(within(Groove::choice_of(v, choices) + (delta > 0 ? 1 : -1), 0, choices - 1), choices);
+        else {
+            const int far = within(int(a.high) - int(a.low), 1, 127), to = v + delta * accel(far);
+            int least = -100, most = simple() ? 0 : 100;
+            if (k != chain::kLoud) {                   // no further than it is heard: from the morceau's own, and from where its automation has it now
+                const int own = as_owner(owner, [&] { return target_value(a.target); }), now = song_played(owner, a.target);
+                const int under = now > a.low && now < a.high ? now - v : own;
+                least = within(int(a.low) - (own > under ? own : under), -far, 0), most = within(int(a.high) - (own < under ? own : under), 0, far);
+                if (v < least) least = v;
+                if (v > most) most = v;
+            }
+            v = (v < 0 && to > 0) || (v > 0 && to < 0) ? 0 : within(to, least, most);   // (never past the middle at one go: the morceau as it is)
+        }
+        h.value = v;
+        song_last_ = l, song_last_at_ = now_;
+        const int8_t kept = int8_t(a.fixed() ? aim_turned(a, v) : v);
+        if (plays && !rec) {
+            live.aim[l] = a, live.value[l] = kept, live.on |= bit;
+            h.until = was ? now_ + kHandMs : 0;        // (a line there: it goes on once the hand is off)
+            return;
+        }
+        chain::Line *const n = chain_.tracks.take(l, at, a);
+        if (!n) { show_text("SONG: PLUS DE PLACE"); return; }
+        if (!plays) { for (int8_t &p : n->points) p = chain::kNone; n->points[0] = kept; return; }
+        live.on &= ~bit;
+        h.until = now_ + kHandMs;
+        rec_lanes_ |= bit;
+        decks_.carry(rec_lanes_, rec_cuts_);
+        song_write(l);
+        h.notch = h.point;
+    }
+    void song_write(int l) {                           // the hand's value where the song is
+        const chain::Playing &p = decks_.playing();
+        chain::Line *const n = chain_.tracks.line(l, chain_place_);
+        SongHand &h = song_hand_[l];
+        if (!n || !p.chain || !p.ticks) return;
+        const int k = within(int(uint64_t(place_in(p, decks_.own(song_clock_.state().position))) * chain::kLinePoints / p.ticks), 0, chain::kLinePoints - 1);
+        hand_write(h, n->points, chain::kLinePoints, k, int8_t(h.aim.fixed() ? aim_turned(h.aim, h.value) : h.value));
+    }
+    void watch_lanes() {
+        if (tempo_go_.until != 0) {
+            if (recording_ && chain_on_ && int32_t(now_ - tempo_go_.until) < 0) tempo_write();
+            else hand_back(tempo_go_, chain_.autos[chain::kTempo][tempo_go_.place], chain::kPoints);
+        }
+        for (int l = 0; l < chain::kTrackLanes; l++) {
+            SongHand &h = song_hand_[l];
+            if (h.until == 0) continue;
+            const uint64_t bit = uint64_t(1) << l;
+            const bool rec = recording_ && (rec_lanes_ & bit);
+            if (song_plays() && int32_t(now_ - h.until) < 0) { if (rec) song_write(l); continue; }
+            if (h.point < 0) { h.until = 0; if (song_plays() && chain_.tracks.line(l, chain_place_)) decks_.live().on &= ~bit; continue; }
+            const int at = h.notch;
+            lane_end(l);
+            if (const chain::Line *const n = chain_.tracks.line(l, h.place)) for (int i = at + 1; i < chain::kLinePoints; i++) if (n->points[i] != chain::kNone) { rec_lanes_ &= ~bit; break; }   // (what was written before goes on)
+            decks_.carry(rec_lanes_, rec_cuts_);
+        }
+    }
+    int lane_track_ = -1;                              // whose lines F7 shows; -1: GLOBAL's
     template <class F> auto as_track(int t, F f) -> decltype(f()) {
         const int was = track_;
         track_ = t;
@@ -1028,114 +1453,37 @@
         return true;
     }
     static int aim_turned(const chain::Aim &a, int v) { return a.how & chain::Aim::kFolded ? Groove::unfold(v) : a.how & chain::Aim::kNegated ? -v : v; }   // as shown, or back
-    bool open_at(int at) const { return at >= 0 && slot_of(chain_.places[at]) == slot() && !ready_on_; }   // that place's morceau is the open one: its knobs are known
-    void track_lane_turn(int k, int delta, bool new_go) {
-        const bool rec = recording_ && chain_on_ && song_clock_.running();
-        const int at = rec ? chain_place_ : chain_at_, l = lane_track_ * chain::kKnobs + k;
-        if (!chain_.places[at].slot) { show_text("PLACE VIDE"); return; }
-        if (!open_at(at)) { show_text(song_clock_.running() ? "REC POUR LA FAIRE" : "ELLE S'OUVRE..."); return; }
-        chain::Aim a;
-        const int t = knob_of(lane_track_, k);
-        if (!as_track(lane_track_, [&] { return aim_of(t, a); })) { show_text("PAS DANS UNE SONG"); return; }
-        chain::Tracks &all = chain_.tracks;
-        int8_t *const points = all.points[l][at];
-        if (!rec && all.aim[l][at].same(a)) {
-            int n = 0;
-            for (int i = 1; i < chain::kPoints; i++) n += points[i] != chain::kNone;
-            if (n) { show_text("REC POUR LA REFAIRE"); return; }
-        }
-        if (new_go || rec_aim_[k].target != a.target) {
-            chain_edit(), lane_end(k);
-            lane_hand_[k] = rec || !(all.used[at] >> l & 1u) || !all.aim[l][at].same(a) ? as_track(lane_track_, [&] { return target_value(t); }) : aim_turned(a, points[0]);
-        } else chain_edited();
-        all.take(l, at, a);
-        rec_aim_[k] = a;
-        const int choices = as_track(lane_track_, [&] { return is_arp(t) ? int(Groove::kArpModes) + 1 : named_of(t); });
-        int v = lane_hand_[k];
-        if (choices && is_arp_of(lane_track_, t)) {    // (named ones: a notch each, as on the knob)
-            const int m = within(Groove::arp_mode(v) + (delta > 0 ? 1 : -1), 0, Groove::kArpModes);
-            v = m == 0 ? 0 : 1 + ((2 * (m - 1) + 1) * kAmountMax) / (2 * Groove::kArpModes);
-        } else if (choices) v = Groove::choice_middle(within(Groove::choice_of(v, choices) + (delta > 0 ? 1 : -1), 0, choices - 1), choices);
-        else v = within(v + delta * accel(a.high - a.low), a.low, a.high);
-        lane_hand_[k] = v;
-        rec_value_[k] = aim_turned(a, v);
-        if (rec) lane_notch(k);
-        else points[0] = int8_t(rec_value_[k]), all.look(at);
-        const char *const name = as_track(lane_track_, [&] { return target_name(t); });
-        show_value(name, v, as_track(lane_track_, [&] { return target_signed(t); }));
-    }
+    bool open_at(int at) const { return at >= 0 && (!chain_on_ || (at == chain_place_ && decks_.changes() == chain_changes_)) && slot_of(chain_.places[at]) == slot() && !ready_on_; }   // that place's morceau is the open one: its knobs are known
     bool is_arp_of(int track, int t) { return as_track(track, [&] { return is_arp(t); }); }
-    chain::Aim rec_aim_[chain::kKnobs];
-    int rec_value_[chain::kLanes] = {};                // (the hand's, as the engine has it)
-    void lanes_go_on() {                               // the next place, a knob being turned: it goes on there if it moves the same setting
-        for (int l = 0; l < chain::kLanes; l++) lane_back(l);
-        if (lane_track_ < 0) return;
-        for (int k = 0; k < chain::kKnobs; k++) {
-            if (rec_until_[k] == 0) continue;
+    // The next place has begun: what the hand held with REC goes on there if it is the same morceau (Decks kept it live), written; a knob being
+    // turned goes on if it moves the same setting.
+    void lanes_go_on() {
+        { const uint32_t until = tempo_go_.until; hand_back(tempo_go_, chain_.autos[chain::kTempo][tempo_go_.place], chain::kPoints); tempo_go_.until = until; }
+        chain::Live &live = decks_.live();
+        const uint64_t lanes = rec_lanes_;
+        const uint8_t tracks = rec_cuts_;
+        rec_lanes_ = 0, rec_cuts_ = 0;
+        if (recording_ && ((live.on & lanes) || ((live.cut | live.given) & tracks))) write_live(lanes, live.cut & tracks, live.given & tracks, 0);
+        for (int l = 0; l < chain::kTrackLanes; l++) {
+            SongHand &h = song_hand_[l];
+            const uint32_t until = h.until;
+            lane_end(l);                               // (what the end of the last place had comes back)
+            h.until = until;
+            if (until == 0) continue;
             chain::Aim a;
-            const int t = knob_of(lane_track_, k);
-            if (!as_track(lane_track_, [&] { return aim_of(t, a); }) || !a.same(rec_aim_[k])) { rec_until_[k] = 0; continue; }
-            const chain::Tracks &all = chain_.tracks;  // (another line there: not the hand's to take, unless it turns)
-            const int l = lane_track_ * chain::kKnobs + k, has = all.line_of(lane_track_, chain_place_, a);
-            if (has >= 0 ? has != l : (all.used[chain_place_] >> l & 1u) != 0) { rec_until_[k] = 0; continue; }
-            chain_.tracks.take(lane_track_ * chain::kKnobs + k, chain_place_, a);
+            if (!recording_ || !song_aim(l / chain::kKnobs, l % chain::kKnobs, a) || !a.same(h.aim)) { h.until = 0, h.turned = 0; continue; }
+            if (chain_.tracks.take(l, chain_place_, h.aim)) rec_lanes_ |= uint64_t(1) << l, live.on &= ~(uint64_t(1) << l);
         }
+        decks_.carry(rec_lanes_, rec_cuts_);
     }
     // Stopped, a track's lines on the screen: the place's morceau opened a moment after it is chosen, for what its knobs move.
     int lanes_seen_ = -1;
     uint32_t lanes_at_ = 0;
     void look_lanes() {
-        if (chain_view_ != kChainAutos || lane_track_ < 0) { lanes_seen_ = -1; return; }
+        if (chain_view_ != kChainAutos) { lanes_seen_ = -1; return; }
         if (lanes_seen_ != chain_at_) { lanes_seen_ = chain_at_, lanes_at_ = now_ ? now_ : 1; return; }
         if (lanes_at_ == 0 || now_ - lanes_at_ < 400 || ready_on_ || !place().slot) return;
         lanes_at_ = 0;
         if (!open_at(chain_at_)) make_ready(chain_at_, -1, kThenNothing);
-    }
-    // In the morceau, a setting turned: the song's line on it, at this place, goes; the setting starts from what was heard. FUNC + CLR brings it back.
-    int dropped_lane_ = -1, dropped_place_ = 0, dropped_history_ = 0;
-    chain::Aim dropped_aim_;
-    int8_t dropped_points_[chain::kPoints] = {};
-    int song_place() const { return chain_on_ ? chain_place_ : in_place_; }
-    int song_line_of(int t) const {                    // the song's line on that setting of track_, here; -1: none
-        const int at = song_place();
-        chain::Aim a;
-        return at < 0 || simple() || !chain_.tracks.used[at] || !aim_of(t, a) ? -1 : chain_.tracks.line_of(track_, at, a);
-    }
-    bool song_line_on(int t) const { return song_line_of(t) >= 0; }
-    void drop_song_line(int t) {                       // CLR + its knob: the line goes, the setting stays as it is
-        const int l = song_line_of(t), at = song_place();
-        if (l < 0) return;
-        take_line_off(l, at);
-    }
-    void take_line_off(int l, int at) {                // (kept aside: FUNC + CLR)
-        dropped_history_ = history_at_;
-        dropped_lane_ = l, dropped_place_ = at, dropped_aim_ = chain_.tracks.aim[l][at];
-        copy_bytes(dropped_points_, chain_.tracks.points[l][at], sizeof dropped_points_);
-        chain_.tracks.clear(l, at);
-        chain_edited();
-        groove_.drop_line(l);
-    }
-    void hand_over_line(int t) {
-        const int at = song_place(), l = song_line_of(t);
-        if (l < 0) return;
-        const chain::Aim a = chain_.tracks.aim[l][at];
-        const bool heard = groove_.song_line(l);
-        const int v = target_value(t);
-        take_line_off(l, at);
-        if (heard && !(a.how & chain::Aim::kStairs) && !(recording_ && song_clock_.running())) {
-            exact_turn_ = true;
-            for (int k = 0; k < 2; k++) if (const int by = v - target_value(t); by != 0) turn_target(t, by);
-            exact_turn_ = false;
-        }
-        song_line_gone_ = now_ + 1000;
-    }
-    uint32_t song_line_gone_ = 0;                      // (said until then over the setting's value: target_turn)
-    void bring_line_back() {                           // FUNC + CLR in the morceau
-        if (dropped_lane_ < 0) return;
-        chain_.tracks.take(dropped_lane_, dropped_place_, dropped_aim_);
-        copy_bytes(chain_.tracks.points[dropped_lane_][dropped_place_], dropped_points_, sizeof dropped_points_);
-        chain_.tracks.look(dropped_place_);
-        chain_edited();
-        dropped_lane_ = -1;
     }
 #include "chain_screen.inc"

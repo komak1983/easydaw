@@ -67,11 +67,10 @@ One note too many? Press its `STEP` again and it goes away.
 
 ### 6. Play them in a row
 
-1. `F4`, then `▲` to choose your first song. `FUNC` + `▲` copies it.
-2. The key under `SET`, at the bottom of the screen, then `STEP` 1. `FUNC` + `▼` pastes it in that place.
-3. The key under `SONGS`, then `▼` to choose the second one. `FUNC` + `▲` copies it.
-4. The key under `SET`, then `STEP` 2, and `FUNC` + `▼`.
-5. `STEP` 1, then `PLAY`: the first song plays, the second one follows, then the set stops.
+1. `F4`, then the key under `SET`, at the bottom of the screen.
+2. `STEP` 1, then turn `A` to your first song's number.
+3. `STEP` 2, then `A` to the second one.
+4. `STEP` 1, then `PLAY`: the first song plays, the second one follows, then the set stops.
 
 The set keeps its own copies: changing a song in the set leaves the original alone.
 
@@ -473,7 +472,7 @@ Let go of the `STEP`: done. `CLR` while you hold it (or the other way round) cle
 - In `GLOBAL`, touching a `TRK` mutes it (or brings it back), during a solo too.
 - **Solo**, the same on every screen, a menu open or not (except a set's grid, the list of takes and the simple mode, where `TRK` does something else): holding a `TRK` = **SOLO**: all the other tracks are muted, and that one is heard, even if it was muted. So a solo is simply a mute of the others. Holding that `TRK` again takes it off: the mutes from before the solo come back, as they were. Holding another `TRK`: you hear only that one. To hear one more track during a solo, unmute it as usual (`TRK` + `PLAY`, or touch its `TRK` in `GLOBAL`). Nothing else shows it but the muted tracks: crossed out in `GLOBAL`, white `TRK`s, empty squares at the top of the screen.
 - In a menu, holding a `TRK` does not close it: you adjust the track while hearing it alone.
-- **From any screen**: `TRK` held + `STOP` mutes that track, `TRK` + `PLAY` brings it back (you stay where you are). In a set that plays, it is the track of the song playing; stopped, on a set's grid, there is nothing to mute. As long as a `TRK` is held, `STOP` never stops the music: where `TRK` does something else (a `STEP` held in a set, a passage's window, the keyboard for names), it does nothing.
+- **From any screen**: `TRK` held + `STOP` mutes that track, `TRK` + `PLAY` brings it back (you stay where you are). In a set that plays, the same as `TRK` alone: the set cuts the track, the song does not change; stopped, on a set's grid, there is nothing to mute. As long as a `TRK` is held, `STOP` never stops the music: where `TRK` does something else (a `STEP` held in a set, a passage's window, the keyboard for names), it does nothing.
 - `PLAY` alone during playback brings everything back, muted tracks and paused notes, and ends the solo. `FUNC + CLR` gives back the mutes, the pauses and the solo from before, `FUNC + OK` brings everything back again; no longer once a track has been muted or unmuted by hand.
 - Mute and solo are played live, they are not recorded, and `FUNC + CLR` only gives back those that `PLAY` took off; the pads always play. The song keeps its muted tracks, not the solo.
 - A track muted, or silenced by a solo, ends its notes on `CHAN OUT` at once: nothing stays held on the connected instrument. A note held on a pad goes on.
@@ -641,61 +640,82 @@ On the `GLOBAL` line, `VALUE` sets how far **all the automations** move, the son
 
 <img src="img/en/layer-set.png" width="420" alt="The SET layer's key: F4">
 
-**Try it**: `F4`, choose a song in the list and copy it (`FUNC + ▲`). Go to the `SET` tab with the keys under the screen, press `STEP 1`, then paste (`FUNC + ▼`). Do the same with another song on `STEP 2`, choose `STEP 1`, and `PLAY`.
+**Try it**: `F4`, the `SET` tab (the keys under the screen). `STEP 1`, then `A` chooses a song. `STEP 2`, `A` chooses another one. `STEP 1`, and `PLAY`.
 
-### The 16 sets and their songs
+### The 16 sets and their copies
 
-- **16 sets**: `VALUE`, music stopped, shows their list; a `STEP` chooses one, `VALUE` pressed gives it a name.
-- Each set has **16 songs of its own**, apart from the 64 of the `SONGS` tab, and up to 64 places (16 a page) that say in which order they play: the same song can come several times.
-- **Its 16 songs**: `A` pressed opens their list (`A` again, or `F4`: back to the order). Everything there works as in the `SONGS` tab: open, name, copy, delete (its places go with it).
-- **Pasting a song from elsewhere**: `FUNC + ▲` on a song in a list (the 64, or another set's), then `FUNC + ▼` on a place of the set. It is a copy: the original no longer changes with it. A set made with the first version of this mode is taken over the first time it is opened: its songs are copied into it.
+- **16 sets**: `VALUE`, music stopped, shows their list; a `STEP` chooses one, `VALUE` pressed gives it a name. Each set has 64 places (16 a page).
+- **Each place plays a copy** of the song chosen, made by itself. You can change it without touching the original, nor the other places. The same song in 4 places: 4 copies, to vary one by one. The same one repeated unchanged: `B` **X**.
+- When the copies of one song differ, a letter tells them apart: `4A`, `4B`. `N1`: a song started in the set.
+- **Taking the original again**: turn `A` and choose its number once more; the copy is made anew.
+- Recorded sounds are not copied as long as they do not change: the copies read the same file.
+- On the card, each set has its folder: `ENAGA/DATA/EASYDAW/SONGS/SONG01/`, with one folder per copy (`M01`, `M02`...), the sounds in `SONS`, and `LISTE.TXT`, the order of the places, to read on a computer.
 
 ### Filling the places
 
 | Gesture | What it does |
 |---|---|
 | `STEP 1-16`, arrows | choose a place |
-| `A` **SONG** | which of its 16, with its tempo; pressed: their list |
+| `A` **SONG** | which of the 64, with its tempo |
 | `B` **X** | how many times in a row (1 to 16); on the empty place after the last one: `END: STOP` or `END: LOOPED` |
-| `C` **PASSAGE** | how it gives way to the next one |
-| `D` **LENGTH** | how long that passage lasts: half a bar, 1, 2 or 4 bars |
-| `STEP` held + `TRK` or pads 1-4 | a track or a block cut at that place only: the song itself does not change |
-| `FUNC + ▲ / ▼`, `FUNC + ◀ / ▶` or the 2 keys under the screen | copy, paste the place (or the song copied from a list); duplicate it beside |
-| `CLR` | once: removes the place (the song is kept); held: clears the set, after a question; + `STEP`: that place's settings to their defaults. `FUNC + CLR` undoes, `FUNC + OK` redoes (one step back only) |
+| `C` **START** | how it begins: `CLEAN`, `FILTER` (the sound opens), `FADE` (the volume comes up) |
+| `D` **END** | how it ends: `TAIL`, `CLEAN`, `FILTER`, `DUB`, `FADE` |
+| `STEP` held + `C` or `D` | how long it comes in, goes out: half a bar, 1, 2, 4, 8 bars, or `ALL` (the whole place, X included) |
+| `STEP` held + `TRK` or pads 1-4 | a track or a block cut at that place only |
+| `FUNC + ▲ / ▼`, `FUNC + ◀ / ▶` or the 2 keys under the screen | copy, paste the place; duplicate it beside. The song and X are copied, not how it comes in or goes out, nor the automations |
+| `CLR` | once: removes the place; held: clears the set, after a question; + `STEP`: that place's settings to their defaults. `FUNC + CLR` undoes, `FUNC + OK` redoes (one step back only) |
 
 ### Playing the set
 
 `PLAY` starts from the chosen place. `STEP` jumps to another place, at the end of the current round. `STOP` stops and writes everything to the card; `STOP` again goes back to the start. Before the first start, the songs are loaded into memory (`LOADING %`).
 
+While it plays, the screen shows the tracks and what the knobs set:
+
+![The set playing: its places, the tracks, and what the knobs set](img/en/set.png) ![A passage's window: the end of a song on the left, the start of the next one on the right](img/en/passage.png)
+
+| Gesture | What it does |
+|---|---|
+| `TRK` | cuts the track, brings it back |
+| `A` to `D` | the 4 settings of `GLOBAL` |
+| `VALUE` | the volume of the whole set |
+| `TRK` held + `A` to `D` | that track's 4 settings |
+| `TRK` held + `VALUE` | its volume |
+| `REC` | records all of it in the set; `REC` again: done |
+
+**The set keeps a difference only**, never the song's setting. The screen says both: `BRIGHT +20 = 84`, 20 more than the song, so 84. Volumes are in per cent, 100 %: as in the song. A setting that is a choice (the arpeggio, for one) is replaced.
+
+**Without `REC`**, nothing is kept: everything is as the song again when another song comes, and at `STOP`.
+
 ### Going into a song
 
-`OK` opens the place's song on `GLOBAL`, with its blocks; `F7` goes down to the tracks and bars, to edit it as usual; `F4` goes back up to the set. During playback it loops as long as you are in it, then the set goes on at the end of its round. You can record there too (voice, drums, LOOPER): go back up during a take, and the set waits until it is over. At the top, `S3` says this is the 3rd place: full while the set goes on, an outline while the song loops or the music is stopped. `OK` on an empty place starts a new song of the set, at the tempo of the one before. A song used in several places changes everywhere; for a variation, duplicate it first in the list of 16 (`FUNC + ▶`).
-
-### Playing the settings live
-
-While the set plays, `TRK` opens that track without stopping the set; `A` to `D` are its settings, as in a song. The screen follows the song being played. What you change stays in the set's song. `F4` goes back up.
+`OK` opens the place's song on `GLOBAL`, with its blocks; `F7` goes down to the tracks and bars, to edit it as usual; `F4` goes back up to the set. During playback it loops as long as you are in it, then the set goes on at the end of its round. You can record there too (voice, drums, LOOPER): go back up during a take, and the set waits until it is over. You hear the song with its own settings there, without the set's. At the top, `S3` says this is the 3rd place: full while the set goes on, an outline while the song loops or the music is stopped. `OK` on an empty place starts a new song, at the tempo of the one before.
 
 ### The passage from one song to the next
 
-Pressing `B`, `C` or `D` opens its window: on the left the song's last bar, on the right the next one's first. `PLAY` plays only that spot, looped, so that you can set it by ear.
+Pressing `B`, `C` or `D` opens its window: on the left the song's end, on the right the next one's beginning. `PLAY` plays only that spot, looped, so that you can set it by ear.
 
 | In the window | What it does |
 |---|---|
-| `A` **END VOL**, `B` **START VOL** | how far the volume goes down before the change; where the next one starts from |
-| `C` **PASSAGE** | `CLEAN`: everything stops at once, echoes too; `TAIL`: the echoes and the reverb go on over the next one; `FILTER`: the sound closes little by little; `DUB`: the end goes off in echoes; `FADE`: the volume goes down to zero |
-| `D` **LENGTH** | over how long |
+| `A` **END** | `TAIL`: the echoes and the reverb go on over the next one; `CLEAN`: everything stops at once, echoes too; `FILTER`: the sound closes little by little, down to silence; `DUB`: the end goes off in echoes; `FADE`: the volume goes down to zero |
+| `B` | how long that lasts: half a bar, 1, 2, 4, 8 bars, or `ALL` (the whole place, X included) |
+| `C` **START**, `D` | how the next one begins, and how long that lasts |
 | `◀ / ▶` then `TRK` | choose the end or the start, and cut a track there during the passage |
+| `REC`, then `A` to `D` | records the settings of `GLOBAL`, or a track's with its `TRK` held, at that spot |
+| `OK` | opens the song of the side chosen; `F4` comes back to the window |
 | `▲ / ▼` | the passage before, the one after |
 
 The two songs never play at the same time (the unit could not keep up): at the change, only the first one's echoes and reverb remain.
 
 ### The set's automations
 
-`F7`, then `REC` and turn `A` to `D`: **VOLUME**, **FILTER**, **DUB**, **TEMPO** (from -60 to +60 BPM around the song's tempo). VOLUME and TEMPO stay where you leave them from one place to the next; FILTER and DUB go back to each song's own setting.
+`F7` shows them: five lines, `A` to `D` and the volume, along the places. `TRK` shows a track's, `TRK` again those of `GLOBAL`. The line in the middle is the song as it is.
 
-**One track's, over the whole set**: in `F7`, `TRK` shows that track's four lines `A` to `D` (the settings those knobs have in each song); `TRK` again goes back to the set's own. `REC` and turn: the line is written from one place to the next, as long as the knob is turned and sets the same thing there; let go, the line already there goes on. Without `REC`, stopped: one value for the place chosen.
+- **Writing**: `REC` while the set plays, then turn. The curve is written over the whole place, X included; let go, the curve already there goes on.
+- **Stopped**, without `REC`: one value for the place chosen.
+- **Erasing**: `CLR` removes the line of the last knob turned at that place (`CLR` + a knob: its own; `CLR` held: the 5 shown).
+- **The tempo**: `FUNC` + `VALUE`, from -60 to +60 BPM around the song's tempo.
 
-So there are two levels. Where the set has a line, it goes over the song's setting and its automation, without erasing them: `CLR` removes the line of the last knob turned at that place (`CLR` + a knob: its own; `CLR` held: the 4 shown), and they come back. It is heard in the song opened from the set too. **The last setting touched wins**: turned in the song, it removes the set's line for that setting, at that place only (`FUNC + CLR` puts it back). What is set on a STEP or a pad held, and the MIDI channels, have no line in the set.
+The automations belong to the place: they follow it when one is added or removed before it. The song's own go on under them. What is set on a STEP or a pad held, and the MIDI channels, have no line in the set.
 
 **What comes next**: this is the top layer. The set and its songs are kept on the SD card, in the next chapter.
 
@@ -809,8 +829,10 @@ The built-in microphone only works with headphones plugged in; without them the 
 
 - **`F4`**: their 32 songs, as cards, on 2 pages (`◀ / ▶`). A `STEP` opens one; `VALUE` turned chooses its drawing among 16.
 - **Copying, to make a variation**: `FUNC` + `▲` copies the open song, a `STEP` chooses an empty place, `FUNC` + `▼` pastes. `FUNC` + `▶` does it all at once, onto the next empty place. A copy never goes over another song.
-- **Deleting**: with the music stopped, `CLR`, then `OK` to the question. The open song goes, with its places in the set. `FUNC` doesn't bring it back.
-- **The set**: `F4`, then the key under `SET`. A `STEP` key chooses a place, `A` puts a song in it, `B` says how many times it plays (1 to 4). `PLAY` plays the set from the chosen place. `CLR` takes the place out, `OK` opens its song: at the top, `S3` reminds them that this is the 3rd place of the set.
+- **Deleting**: with the music stopped, `CLR`, then `OK` to the question. The open song goes; the copies a set plays stay. `FUNC` doesn't bring it back.
+- **Their 4 sets**: `F4`, then the key under `SET`. `VALUE` shows the 4, `STEP 1` to `4` opens one. A `STEP` key chooses a place, `A` puts a song in it, `B` says how many times it plays (1 to 4). `PLAY` plays the set from the chosen place. `CLR` takes the place out.
+- **While it plays**: `TRK` cuts a track and brings it back, `A` to `D` change the whole sound, `TRK` held + `A` to `D` or `VALUE` change that track. Nothing is recorded: everything is back at the next song, and at `STOP`.
+- **The set plays copies**: their songs do not change. `OK` opens a place's copy: at the top, `S3` reminds them that this is the 3rd place of the set.
 
 ---
 
@@ -833,7 +855,7 @@ While you press, the screen reminds you what `CLR` does here; afterwards, a box 
 | **`GLOBAL`** (the `GLOBAL` line; on a track's line: the same, for that track) | the last knob turned, to its default (the depth: 100 %) | the 4 settings shown, to their defaults |
 | **`AUTOMATIONS`** (`F7` held) | the chosen line or setting | all 8 lines, or the whole line open |
 | **The track, in `F8`** (list of instruments, of kits, page of a recording) | drums: takes your sounds off; `LOOPER`: empties the chosen loop (after a question) | **the whole track to its defaults**: MIDI, SYNTH, TRACK, volume, automations. The question says what goes; the notes, the instrument and the recordings stay |
-| **`SET`** (`F4`) | removes the place (the song is kept); passage window and `F7`: the last knob turned | clears the set (the songs are kept); passage window: that whole passage to its default; `F7`: the 4 automations shown, at that place |
+| **`SET`** (`F4`) | removes the place; passage window and `F7`: the last knob turned | clears the set (the songs are kept); passage window: that whole passage to its default; `F7`: the 5 automations shown, at that place |
 | **Lists** (songs, sounds, recordings) | deletes what is chosen, after a question | the same |
 
 **With a thing**:

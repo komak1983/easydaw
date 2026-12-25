@@ -1129,8 +1129,11 @@ float Groove::shut(float filter) const {
 }
 float Groove::filter_now() const {
     if ((master_hand_on_ >> kMasterFilter) & 1u) return float(master_value(kMasterFilter));
-    if (over_.filtered) return shut(over_.filter);
-    return shut(own_filter());
+    return shut(filter_meant());
+}
+float Groove::filter_meant() const {                   // (with the song's, before what a passage closes of it)
+    const float own = own_filter();
+    return !song_filters_ ? own : song_filter_fixed_ ? song_filter_ : enaga::dsp::clamp(own + song_filter_, float(kMasterMin[kMasterFilter]), float(kMasterMax[kMasterFilter]));
 }
 float Groove::own_filter() const {
     constexpr int kLane = kColMaster + kMasterFilter, kJump = 32;
@@ -1251,7 +1254,6 @@ EASYDAW_STEP_CODE void Groove::knob_step(int track, int step) {
 }
 
 int Groove::own_value(int track, int row, int p, int step, int page) const {
-    if (song_params_ && track != kDrums && !note_param(p) && song_v_[track][p] != kNoMovement) return song_v_[track][p];   // (the song's line)
     if (step >= 0 && (step < kMaxSteps || special_)) {
         const int m = note_param(p) ? note_movement(track, row, p, step, page) : special_ ? special_param(track, row, p, step) : movement(track, row, p, step);
         if (p == kPitch && m != kNoMovement)        // (a note's own pitch, over HAUTEUR; an older block's octave mark read as one)
@@ -1260,7 +1262,7 @@ int Groove::own_value(int track, int row, int p, int step, int page) const {
             const int v = m + kit_now(p);
             return v < kParamMin[p] ? kParamMin[p] : v > kParamMax[p] ? kParamMax[p] : v;
         }
-        if (m != kNoMovement) return m;
+        if (m != kNoMovement) return track != kDrums && !note_param(p) ? song_over(track, p, m) : m;   // (the song's line over it)
     }
     if (p == kLength) return kNoteLengthStart[kind(track)];   // (the track's DUREE is steps added, not a length)
     return drum_param(track, row, p);
@@ -1292,8 +1294,7 @@ const int16_t *Groove::drum_now(int s) {
 }
 
 int Groove::drum_param(int track, int row, int p) const {
-    const int over = track == kDrums ? kNoMovement : song_param(track, p);
-    const int own = over != kNoMovement ? over : param(track, row, p);
+    const int own = track == kDrums ? param(track, row, p) : song_over(track, p, param(track, row, p));
     const int kit = track == kDrums ? kit_now(p) : 0;
     if (kit == 0) return own;
     const int v = own + kit;
@@ -4006,6 +4007,7 @@ void Groove::col_turn(int head) {
     if (const uint32_t apart = autos_.halves ? auto_apart_ : 0u; apart)
         for (int p = 0; p < kMasterAll; p++) if (apart >> p & 1u) col_[kColMaster + p] = autos_.mv[master_step(p)][p];   // (each its own)
     if (special_) dose_column();                       // (the tracks' on theirs; AMPLITUDE AUTO)
+    song_fresh_ = true;
     col_drop_ = false;
     col_head_ = head;
     col_pat_ = pat;
@@ -4043,15 +4045,51 @@ void Groove::sync_column() {
     if (song_on_) line_patch();
 }
 
-// ---- The song's lines over the tracks' settings (mode song, simon): as a movement on every step, in place of the morceau's own.
+// ---- The song's lines over the settings (mode song, simon): a difference, over the morceau's own, which goes on moving under it.
+EASYDAW_SMALL_CODE int Groove::line_value(int l, int own) const {
+    const chain::Aim &a = song_aim_[l];
+    if (a.fixed()) return song_val_[l];
+    const auto turned = [&](int v) { return a.how & chain::Aim::kFolded ? unfold(v) : a.how & chain::Aim::kNegated ? -v : v; };   // (as shown, or back)
+    const int v = turned(own) + song_val_[l];
+    return turned(v < a.low ? a.low : v > a.high ? a.high : v);
+}
+EASYDAW_SMALL_CODE int Groove::line_base(int l) const {
+    const int t = l / chain::kKnobs, k = song_aim_[l].what;
+    switch (song_aim_[l].kind) {
+    case kKnobSynth: return synth_get(t, 0, k);
+    case kKnobStrip: return strip_get(t, k);
+    case kKnobTone: return tone(t, k);
+    case kKnobMix: return mix(t, k);
+    case kKnobMaster: return master_[k];
+    default: return 0;
+    }
+}
 EASYDAW_SMALL_CODE void Groove::line_patch() {
     if (col_head_ < 0) return;
-    for (int l = 0; l < chain::kTrackLanes; l++)
-        if ((song_on_ >> l & 1u) && song_at_[l] < kParamLine) col_[song_at_[l]] = song_val_[l];
+    for (int l = 0; l < chain::kTrackLanes; l++) {
+        if (!(song_on_ >> l & 1u) || song_at_[l] >= kParamLine) continue;
+        const int at = song_at_[l], t = l / chain::kKnobs;
+        bool fresh = song_fresh_;
+        for (int k = 0; k < 4 && !fresh && knobs_any_ && t < kTrackCount; k++) fresh = knob_target_[t][k].lane == at;   // (knob_patch has just put it there again)
+        if (fresh) song_raw_[l] = col_[at];
+        col_[at] = int8_t(line_value(l, song_raw_[l] != kNoMovement ? int(song_raw_[l]) : line_base(l)));
+    }
+    song_fresh_ = false;
 }
-EASYDAW_STEP_CODE int Groove::line_over(int lane) const {
-    for (int l = 0; l < chain::kTrackLanes; l++) if ((song_on_ >> l & 1u) && song_at_[l] == lane) return song_val_[l];
-    return kNoMovement;
+EASYDAW_STEP_CODE int Groove::line_over(int lane, int own) const {
+    for (int l = 0; l < chain::kTrackLanes; l++) if ((song_on_ >> l & 1u) && song_at_[l] == lane) return line_value(l, own);
+    return own;
+}
+EASYDAW_STEP_CODE int Groove::song_param(int track, int p, int v) const {
+    const int by = song_v_[track][p];
+    if (song_fixed_[track] >> p & 1u) return by;
+    if (p >= kParamCount) {                            // a voice's own four (the LOOPER's ACCELERE: both ways)
+        const int least = track == kVoice3 && p == kParamCount + 3 ? -kSoundMax : 0, to = v + by;
+        return to < least ? least : to > kSoundMax ? kSoundMax : to;
+    }
+    if (track == kDrums) { const int to = v + by, most = kit_most(p); return to < -most ? -most : to > most ? most : to; }
+    if (p == kLength) { const int to = v + by, most = length_add_most(kind(track)); return to < -most ? -most : to > most ? most : to; }
+    return clamp_param(p, v + by, param_min(track, p));
 }
 EASYDAW_SMALL_CODE int Groove::line_at(int track, int kind, int what) const {
     switch (kind) {
@@ -4061,44 +4099,59 @@ EASYDAW_SMALL_CODE int Groove::line_at(int track, int kind, int what) const {
     case kKnobTone: return tone_slot(track) < 0 || what >= kToneSettings ? -1 : kColTone + tone_slot(track) * kToneSettings + what;
     case kKnobVoice: return is_voice(track) && what < kSoundSettings ? kParamLine + kParamCount + what : -1;
     case kKnobMix: return what < kMixCount ? mix_col(track, what) : -1;
+    case kKnobMaster: return what < kMasterAll ? kColMaster + what : -1;
     default: return -1;
     }
 }
-EASYDAW_SMALL_CODE void Groove::put_line(int l, int at, int v) {
+EASYDAW_SMALL_CODE void Groove::put_line(int l, int at, const chain::Aim &a, int v) {
     const int t = l / chain::kKnobs, was = song_on_ >> l & 1u ? int(song_at_[l]) : -1;
+    const uint64_t bit = uint64_t(1) << l;
     if (was >= 0 && was != at) {                       // what it moved: as the morceau has it
-        song_on_ &= ~(1u << l);
+        song_on_ &= ~bit;
         if (was >= kParamLine) {
             song_v_[t][was - kParamLine] = int8_t(kNoMovement), song_params_--;
             if (t == kDrums) drum_stale_ = ~0u;
-        } else if (const Pattern *const pat = col_pat_; pat != nullptr && col_head_ >= 0) col_[was] = special_ ? int8_t(special(t, was, col_head_)) : col_lane(pat, was)[col_head_];   // (the track's own loop, AMPLITUDE AUTO)
+        } else if (col_head_ >= 0) col_[was] = song_raw_[l];
     }
     if (at < 0) return;
+    song_aim_[l] = a;
     if (at >= kParamLine) {
         const int p = at - kParamLine;
-        if (p >= kParamCount) v = v < 0 && !(t == kVoice3 && p == kParamCount + 3) ? 0 : v;   // (the LOOPER's ACCELERE: both ways)
-        else v = clamp_param(p, v, p == kLength || (t == kDrums && kit_move(p) < 0) ? -kSoundMax : param_min(t, p));
         if (was != at) song_params_++;
+        if (a.fixed()) song_fixed_[t] |= 1u << p; else song_fixed_[t] &= ~(1u << p), v = a.how & chain::Aim::kNegated ? -v : v;
+        if (v == kNoMovement) v++;
         if (song_v_[t][p] != v && t == kDrums) drum_stale_ = ~0u;
         song_v_[t][p] = int8_t(v);
-    } else if (at >= kColStrip) v = strip_clamp(at - kColStrip, v);
+    } else if (was != at && col_head_ >= 0) song_raw_[l] = col_[at];
     song_at_[l] = int16_t(at), song_val_[l] = int8_t(v);
-    song_on_ |= 1u << l;
+    song_on_ |= bit;
 }
-EASYDAW_SMALL_CODE void Groove::song_lines(const chain::Tracks *lines, int place, float along) {
-    const uint32_t on = lines ? lines->used[place] : 0u, all = on | song_on_;
-    if (all == 0) return;
+// Each job: what the song's lines, or the hand over them (live), do there. Without any, nothing but this look.
+EASYDAW_SMALL_CODE void Groove::song_lines(const chain::Tracks *lines, int place, float along, const chain::Live *live) {
+    const uint64_t hand = live ? live->on : 0u, on = (lines ? lines->used[place] : 0u) | hand;
+    if (on == 0 && !song_any_) return;
+    song_any_ = on != 0;
+    bool filters = false;
     for (int l = 0; l < chain::kTrackLanes; l++) {
-        if (!(all >> l & 1u)) continue;
-        int at = -1, v = 0;
+        const int k = l % chain::kKnobs, t = l / chain::kKnobs;
+        int at = -1;
+        float x = 0.0f;
+        bool none = true;
+        chain::Aim a;
         if (on >> l & 1u) {
-            const chain::Aim &a = lines->aim[l][place];
-            bool none = false;
-            const float x = chain::lane_at(lines->points[l][place], along, 0, !(a.how & chain::Aim::kStairs), &none);
-            if (!none) at = line_at(l / chain::kKnobs, a.kind, a.what), v = int(x < 0.0f ? x - 0.5f : x + 0.5f);
+            if (hand >> l & 1u) a = live->aim[l], x = float(live->value[l]), none = false;
+            else if (const chain::Line *n = lines->line(l, place)) a = n->aim, x = chain::line_at(*n, along, &none);
         }
-        if (at >= 0 || (song_on_ >> l & 1u)) put_line(l, at, v);
+        if (k == chain::kLoud) {                       // VALUE: a percentage, 0 as it is
+            song_gain_[t] = none ? 1.0f : 1.0f + 0.01f * x;
+            continue;
+        }
+        const bool filter = a.kind == kKnobMaster && a.what == kMasterFilter;   // (it glides on its own: filter_now)
+        if (filter && !none) filters = true, song_filter_ = x, song_filter_fixed_ = a.fixed();
+        if (!none && !filter && (a.kind == kKnobMaster) == (t == chain::kGlobal)) at = line_at(t, a.kind, a.what);
+        if (at >= 0 || (song_on_ >> l & 1u)) put_line(l, at, a, int(x < 0.0f ? x - 0.5f : x + 0.5f));
     }
+    song_filters_ = filters;
 }
 
 void Groove::run_late_steps() {
@@ -4369,7 +4422,7 @@ static float soft_level(int kind, int model) {
     return kind == kBass ? kBasses[model] : kind == kPiano ? kPianos[model] : kind == kPad ? kPads[model] : 0.7f;
 }
 void Groove::target_gains(int t, float *left, float *right) const {
-    const float v = float(track_volume_now(t)) * (1.0f / float(kTrackVolumeStart)), g = v * v * soft_level(kind(t), instrument_[t]);   // (80 as made, simon 21 Dec: up to +8 dB of room above it at 127)
+    const float v = float(track_volume_now(t)) * (1.0f / float(kTrackVolumeStart)), g = v * v * soft_level(kind(t), instrument_[t]) * song_gain_[t];   // (80 as made, simon 21 Dec: up to +8 dB of room above it at 127)
     const float p = enaga::dsp::clamp(float(track_pan_now(t)) * (1.0f / float(kPanMax)) + autopan(t), -1.0f, 1.0f);   // (+ AUTOPAN)
     *left = g * (p > 0.0f ? 1.0f - p : 1.0f);
     *right = g * (p < 0.0f ? 1.0f + p : 1.0f);
@@ -6405,8 +6458,8 @@ void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, 
 void Groove::render_sends(float *left, float *right, uint32_t frames) {
     const uint32_t from = chains_ ? ring(playing_) : 0;
     float *const send_l = send_l_ + from, *const send_r = send_r_ + from, *const verb_l = verb_l_ + from, *const verb_r = verb_r_ + from;
-    const float dry_to = dry_to_ * over_.gain;
-    if (dry_to < 1.0f || dry_ < 1.0f) {                // (mode song: this song leaves, or its volume there)
+    const float dry_to = dry_to_ * over_.gain * song_gain_[chain::kGlobal];
+    if (dry_to != 1.0f || dry_ != 1.0f) {                // (mode song: this song leaves, or its volume there)
         const float step = (dry_to - dry_) / float(frames);
         for (uint32_t i = 0; i < frames; i++) {
             const float g = dry_ + step * float(i);

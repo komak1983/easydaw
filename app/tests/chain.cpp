@@ -16,7 +16,7 @@ namespace {
 chain::Playing playing(const chain::Chain &c, int place, int prev, uint32_t ticks) {
     chain::Playing p;
     p.chain = &c, p.place = place, p.prev = prev, p.ticks = ticks;
-    p.volume = c.held(chain::kVolume, place), p.tempo = c.held(chain::kTempo, place);
+    p.tempo = c.held(chain::kTempo, place);
     return p;
 }
 void logic(Checks &t) {
@@ -27,39 +27,45 @@ void logic(Checks &t) {
     c.places[0].slot = 4, c.places[2].slot = 5, c.places[3].slot = 8;
     t.check("the empty places are left out", c.next(-1, false) == 0 && c.next(0, false) == 2 && c.next(3, false) < 0 && c.next(3, true) == 0);
     t.check("and going back", c.before(2, false) == 0 && c.before(0, false) < 0 && c.before(0, true) == 3);
-    c.autos[kVolume][0][31] = 40, c.autos[kTempo][2][0] = -10, c.autos[kFilterLane][2][16] = -64;
-    t.check("VOLUME and TEMPO stay as left", c.held(kVolume, 3) == 40 && c.held(kTempo, 3) == -10 && c.held(kTempo, 2) == 0);
+    c.autos[kTempo][0][31] = 40, c.autos[kTempo][2][0] = -10;
+    t.check("TEMPO stays as left", c.held(kTempo, 3) == -10 && c.held(kTempo, 2) == 40);
     c.put_in(2);
     t.check("room for one: the others go one further, automations too", !c.places[2].slot && c.places[3].slot == 5 && c.autos[kTempo][3][0] == -10 && !c.any_auto(2));
     c.take_out(2);
     t.check("taken out: back as before", c.places[2].slot == 5 && c.places[3].slot == 8 && c.autos[kTempo][2][0] == -10 && !c.any_auto(3));
-    c.places[5].slot = 200, c.places[5].times = 0, c.places[5].pass = 9, c.autos[kVolume][1][1] = 120;
+    c.places[5].slot = 200, c.places[5].times = 0, c.places[5].pass = 9, c.autos[kTempo][1][1] = 120;
     c.mend();
-    t.check("a bad file is brought back in range", !c.places[5].slot && c.places[5].times == 1 && c.places[5].pass == kTail && !c.has_auto(kVolume, 1));
+    t.check("a bad file is brought back in range", !c.places[5].slot && c.places[5].times == 1 && c.places[5].pass == kTail && !c.has_auto(kTempo, 1));
 
     const uint32_t bar = 384, all = 8 * bar;
     c.clear();
     c.places[0].slot = 1, c.places[1].slot = 2;
-    c.places[0].cut_out = 2, c.places[0].cut_in = 4, c.places[0].vol_out = 0, c.places[0].vol_in = 50, c.places[0].length = 2;   // over 2 bars
+    c.places[0].cut_out = 2, c.places[1].cut_in = 4, c.places[0].vol_out = 0, c.places[1].vol_in = 50, c.places[0].length = 2, c.places[1].enter_over = 2;   // over 2 bars
     c.places[1].mutes = 64;
     const Playing one = playing(c, 0, -1, all), two = playing(c, 1, 0, all);
-    t.check("before the passage: nothing", over_at(one, all - 2 * bar - 1).mutes == 0 && over_at(one, 0).gain == 1.0f);
+    t.check("before the exit: nothing", over_at(one, all - 2 * bar - 1).mutes == 0 && over_at(one, 0).gain == 1.0f);
     t.check("over it: its tracks cut, the volume down to what was asked", over_at(one, all - 2 * bar + 1).mutes == 2 && std::fabs(over_at(one, all - bar).gain - 0.5f) < 0.01f && over_at(one, all - 1).gain < 0.01f);
-    t.check("the next one's start: its own cuts, the volume up from there", over_at(two, 0).mutes == (4 | 64) && std::fabs(over_at(two, 0).gain - 0.5f) < 0.01f && over_at(two, 2 * bar).gain == 1.0f && over_at(two, 2 * bar).mutes == 64);
-    c.places[0].pass = chain::kFilter;
-    t.check("FILTRE shuts to the end", over_at(one, 0).shut == 0.0f && over_at(one, all - bar).shut > 0.45f && over_at(one, all - 1).shut > 0.99f);
+    t.check("the entry: its own cuts, the volume up from there", over_at(two, 0).mutes == (4 | 64) && std::fabs(over_at(two, 0).gain - 0.5f) < 0.01f && over_at(two, 2 * bar).gain == 1.0f && over_at(two, 2 * bar).mutes == 64);
+    c.places[1].vol_in = 100, c.places[1].enter = kEnterFilter, c.places[1].enter_over = kWhole;
+    t.check("an entry over the whole place: opens to its very end", over_at(two, 0).shut == 1.0f && std::fabs(over_at(two, all / 2).shut - 0.5f) < 0.01f && over_at(two, all - 1).shut < 0.01f && over_at(two, 0).gain == 1.0f);
+    c.places[0].pass = chain::kFilter, c.places[0].vol_out = 100;
+    t.check("FILTRE shuts to the end, and is silent there", over_at(one, 0).shut == 0.0f && over_at(one, all - bar).shut > 0.45f && over_at(one, all - bar).gain == 1.0f && over_at(one, all - 1).shut > 0.99f && over_at(one, all - 1).gain < 0.02f);
     c.places[0].pass = kDub;
     t.check("DUB is thrown at the end only", over_at(one, 0).dub == -1 && over_at(one, all - 1).dub > 0);
+    c.places[0].length = 4;
+    t.check("8 bars, never more than the place", over_of(4, all, bar) == all && over_of(4, 2 * all, bar) == all && over_of(kWhole, 5 * all, bar) == 5 * all && over_of(0, all, bar) == bar / 2);
+    c.places[0].length = 2;
+    c.tracks.cut(3, true, 0, bar), c.tracks.cut(3, false, 0, 3 * bar), c.tracks.cut(6, false, 1, 0);
+    t.check("cut and given back while REC: from there on", over_at(one, bar - 1).mutes == 0 && over_at(one, bar).mutes == 8 && over_at(one, 2 * bar).mutes == 8 && over_at(one, 3 * bar).mutes == 0);
+    t.check("given back: over what the place cuts", !(over_at(two, 2 * bar).mutes & 64));
     Playing held = one;
     held.hold = true;
-    t.check("held (being edited): no passage, round and round", over_at(held, all - 1).gain == 1.0f && over_at(held, all - 1).mutes == 0 && place_in(held, all + 5) == 5);
+    t.check("held (gone down into): nothing of the song's, round and round", over_at(held, all - 1).gain == 1.0f && over_at(held, bar).mutes == 0 && place_in(held, all + 5) == 5);
     Playing last = one;
     last.last = true;
     t.check("the last one, over: silent", over_at(last, all).mutes == 127);
-    c.autos[kVolume][0][0] = 100, c.autos[kVolume][0][1] = 0;
-    t.check("two points side by side: a line", std::fabs(over_at(one, all / 64).gain - 0.5f) < 0.02f && over_at(one, all / 16).gain == 0.0f);
     c.autos[kTempo][0][0] = 20;
-    t.check("TEMPO: what it adds, kept by the next", tempo_at(one, 10) == 20.0f && tempo_at(playing(c, 1, 0, all), 10) == 20.0f);
+    t.check("TEMPO: what it adds, kept by the next", tempo_at(one, 10) == 20.0f && tempo_at(playing(c, 1, 0, all), 10) == 20.0f && tempo_at(held, 10) == 0.0f);
 }
 
 // Two grooves, a kick on the beats in one, a bass on 8ths in the other, changing after a bar.
@@ -164,30 +170,47 @@ void rinsed(Checks &t) {
     if (after > 1e-4f) std::printf("before %.4f, after %.6f\n", double(before), double(after));
     t.check("rinsed: nothing comes back", before > 0.05f && after <= 1e-4f);
 }
-// The tracks' own lines (two levels): the song's value over the morceau's setting, which is as it was once the line has gone.
+// The song's lines: a difference over the morceau's setting, which is as it was once the line has gone.
 void lines(Checks &t) {
+    using chain::Aim;
     auto c = std::make_unique<chain::Chain>();
-    c->places[0].slot = c->places[1].slot = c->places[2].slot = chain::kOwn + 1;
-    const auto aim = [](int kind, int what) { chain::Aim a; a.kind = uint8_t(kind), a.what = uint8_t(what); return a; };
-    const auto line = [&](int l, int place, const chain::Aim &a, int from, int to) {
-        c->tracks.take(l, place, a);
-        c->tracks.points[l][place][0] = int8_t(from), c->tracks.points[l][place][1] = int8_t(to);
-        c->tracks.look(place);
+    c->places[0].slot = c->places[1].slot = c->places[2].slot = 1;
+    const auto aim = [](int kind, int what, int low = 0, int high = 127, int how = 0) { Aim a; a.kind = uint8_t(kind), a.what = uint8_t(what), a.low = int8_t(low), a.high = int8_t(high), a.how = uint8_t(how); return a; };
+    const auto line = [&](int l, int place, const Aim &a, int from, int to) {
+        chain::Line *const n = c->tracks.take(l, place, a);
+        for (int k = 0; k < chain::kLinePoints; k++) n->points[k] = int8_t(k < chain::kLinePoints / 2 ? from : to);
     };
-    const int bass = kBass * chain::kKnobs, drums = kDrums * chain::kKnobs, key = kVoice2 * chain::kKnobs, pad = kPad * chain::kKnobs;
-    line(bass, 1, aim(Groove::kKnobParam, kFilter), 20, 40);
-    line(bass + 1, 1, aim(Groove::kKnobMix, kMixVolume), 50, 50);
-    line(drums, 1, aim(Groove::kKnobStrip, Groove::kFreq), 33, 33);
-    line(drums + 1, 1, aim(Groove::kKnobParam, kDrumLow), -5, -5);
-    line(key, 1, aim(Groove::kKnobVoice, 0), 90, 90);
+    const int bass = kBass * chain::kKnobs, drums = kDrums * chain::kKnobs, key = kVoice2 * chain::kKnobs, pad = kPad * chain::kKnobs, global = chain::kGlobal * chain::kKnobs;
+    line(bass, 1, aim(Groove::kKnobParam, kFilter), 20, 60);
+    line(bass + 1, 1, aim(Groove::kKnobMix, kMixPan, -64, 64), 50, 50);
+    line(bass + chain::kLoud, 1, aim(Groove::kKnobMix, kMixVolume, -100, 100, Aim::kPercent), -50, -50);
+    line(drums, 1, aim(Groove::kKnobStrip, Groove::kFreq), -33, -33);
+    line(drums + 1, 1, aim(Groove::kKnobParam, kDrumLow, -64, 64), -5, -5);
+    line(key, 1, aim(Groove::kKnobVoice, 0), 9, 9);
     line(pad, 1, aim(Groove::kKnobSynth, 1), 11, 11);
-    t.check("lines: there", c->any_auto(1) && !c->any_auto(0) && c->tracks.line_of(kBass, 1, aim(Groove::kKnobMix, kMixVolume)) == bass + 1);
-    line(bass + 2, 1, aim(Groove::kKnobMix, kMixVolume), 60, 60);
-    t.check("lines: one a setting, the last", !(c->tracks.used[1] >> (bass + 1) & 1u) && c->tracks.line_of(kBass, 1, aim(Groove::kKnobMix, kMixVolume)) == bass + 2);
+    line(pad + 1, 1, aim(Groove::kKnobStrip, Groove::kLofi, 0, 127, Aim::kFixed), 44, 44);
+    line(global + 1, 1, aim(Groove::kKnobMaster, kMasterDub), 30, 30);
+    t.check("lines: there", c->any_auto(1) && !c->any_auto(0) && c->tracks.count == 9);
+    line(bass + 2, 1, aim(Groove::kKnobMix, kMixPan, -64, 64), 60, 60);
+    t.check("lines: one a setting, the last", !c->tracks.line(bass + 1, 1) && c->tracks.line(bass + 2, 1) && c->tracks.count == 9);
+    c->tracks.cut(2, true, 1, 60);
     c->put_in(1);
-    t.check("lines: they go with their place", c->tracks.used[1] == 0 && c->tracks.used[2] != 0 && c->tracks.points[bass][2][1] == 40);
+    t.check("lines: they go with their place", !c->tracks.any(1) && c->tracks.used[2] && c->tracks.has_cuts(2) && c->tracks.line(bass, 2)->points[127] == 60);
     c->take_out(1);
-    t.check("lines: and back", c->tracks.used[1] != 0 && c->tracks.used[2] == 0);
+    t.check("lines: and back", c->tracks.used[1] && c->tracks.has_cuts(1) && !c->tracks.any(2) && c->tracks.count == 9);
+    c->places[1].pass = chain::kDub, c->places[1].times = 3;
+    c->copy(1, 2);
+    t.check("copied: its morceau and FOIS alone", c->places[2].slot == c->places[1].slot && c->places[2].times == 3 && c->places[2].pass == chain::kTail && !c->tracks.any(2) && c->tracks.any(1));
+    {   // full: no more, nothing lost; emptied one by one
+        auto many = std::make_unique<chain::Tracks>();
+        int made = 0;
+        for (int p = 0; p < chain::kPlaces; p++) for (int l = 0; l < chain::kTrackLanes; l++) if (chain::Line *n = many->take(l, p, aim(1, l))) n->points[0] = int8_t(p), made++;
+        bool right = made == chain::kLines;
+        for (int p = 0; p < chain::kPlaces; p += 2) many->clear(p);
+        for (int p = 0; p < chain::kPlaces; p++) for (int l = 0; l < chain::kTrackLanes; l++) if (const chain::Line *n = many->line(l, p)) right = right && n->place == p && n->lane == l && n->points[0] == p && p % 2;
+        many->look();
+        t.check("lines: as many as there is room for, each found again", right && many->count > 0 && many->count < chain::kLines && !many->line(0, 0) && many->line(0, 1));
+    }
 
     enaga::clock::stop();
     auto g = std::make_unique<Groove>();
@@ -195,38 +218,50 @@ void lines(Checks &t) {
     for (int k = 0; k < kTrackCount; k++) g->clear_track(k);
     g->set_step(kBass, 0, 0, true);
     g->set_param(kBass, 0, kFilter, 77);
-    g->set_mix(kBass, kMixVolume, 88);
+    g->set_mix(kBass, kMixPan, -20);
     g->set_strip(kDrums, Groove::kFreq, 99);
-    for (int s = 0; s < 16; s++) g->record_strip(kDrums, Groove::kFreq, s, 100);
+    for (int s = 0; s < 16; s++) g->record_strip(kDrums, Groove::kFreq, s, s < 8 ? 100 : 90);
     g->set_synth(kPad, 0, 1, 66);
-    const int attack = g->sound(kVoice2, 0);
+    const int attack = g->sound(kVoice2, 0), lofi = g->strip_get(kPad, Groove::kLofi);
     enaga::clock::set_tempo(120.0f);
     enaga::clock::start();
-    const auto run = [&](int jobs, const chain::Tracks *lines, float along) {
+    int step = 0;
+    bool follows = true;
+    const auto run = [&](int jobs, const chain::Tracks *lines, float along, const chain::Live *live = nullptr) {
         for (int i = 0; i < jobs; i++) {
             enaga::clock::Tick ticks[32];
             uint32_t count = 0;
             for (uint32_t at = 0; at < kJobFrames; at += kHalfFrames) count += enaga::clock::ticks(ticks + count, 16);
             float l[kJobFrames] = {}, r[kJobFrames] = {};
-            g->song_lines(lines, 1, along);
+            g->song_lines(lines, 1, along, live);
             g->render(ticks, count, l, r, kJobFrames);
+            step = g->master_playhead();
+            if (step >= 0 && lines) follows = follows && g->strip_at(kDrums, Groove::kFreq, step) == (step % 16 < 8 ? 100 : 90) - 33;
         }
     };
+    const auto own = [&] { return g->master_playhead() % 16 < 8 ? 100 : 90; };
     const auto as_made = [&] {
-        return g->song_param(kBass, kFilter) == kNoMovement && g->mix_now(kBass, kMixVolume) == 88 && g->strip_now(kDrums, Groove::kFreq) == 100 &&
-               g->kit_now(kDrumLow) == 0 && g->voice_son(kVoice2, 0) == attack && g->synth_now(kPad, 0, 1) == 66;
+        return g->step_value(kBass, 0, kFilter, 0) == 77 && g->mix_now(kBass, kMixPan) == -20 && g->strip_now(kDrums, Groove::kFreq) == own() && g->strip_now(kPad, Groove::kLofi) == lofi &&
+               g->kit_now(kDrumLow) == 0 && g->voice_son(kVoice2, 0) == attack && g->synth_now(kPad, 0, 1) == 66 && g->master_played(kMasterDub) == 0;
     };
     run(60, nullptr, 0.0f);
     t.check("lines: none, as made", as_made());
-    run(200, &c->tracks, 0.5f / float(chain::kPoints));
-    t.check("lines: over the settings", g->song_param(kBass, kFilter) == 30 && g->step_value(kBass, 0, kFilter, 0) == 30 && g->mix_now(kBass, kMixVolume) == 60 && g->strip_now(kDrums, Groove::kFreq) == 33 &&
-                                            g->kit_now(kDrumLow) == -5 && g->voice_son(kVoice2, 0) == 90 && g->synth_now(kPad, 0, 1) == 11);
-    t.check("lines: what is set stays", g->param(kBass, 0, kFilter) == 77 && g->mix(kBass, kMixVolume) == 88 && g->strip_get(kDrums, Groove::kFreq) == 99);
-    t.check("lines: on any step", g->synth_at(kPad, 0, 1, 5) == 11 && g->strip_at(kDrums, Groove::kFreq, 9) == 33);
-    g->drop_line(drums);
-    t.check("lines: one dropped, at once", g->strip_now(kDrums, Groove::kFreq) == 100);
+    run(200, &c->tracks, 0.1f);
+    t.check("lines: over the settings", g->step_value(kBass, 0, kFilter, 0) == 97 && g->step_value(kBass, 0, kFilter, 0) == 97 && g->mix_now(kBass, kMixPan) == 40 && g->strip_now(kDrums, Groove::kFreq) == own() - 33 &&
+                                            g->kit_now(kDrumLow) == -5 && g->voice_son(kVoice2, 0) == attack + 9 && g->synth_now(kPad, 0, 1) == 77 && g->master_played(kMasterDub) == 30);
+    t.check("lines: over the morceau's automation, step after step", follows);
+    t.check("lines: a fixed one in place of it", g->strip_now(kPad, Groove::kLofi) == 44);
+    t.check("lines: what is set stays", g->param(kBass, 0, kFilter) == 77 && g->mix(kBass, kMixPan) == -20 && g->strip_get(kDrums, Groove::kFreq) == 99);
+    t.check("lines: on any step", g->synth_at(kPad, 0, 1, 5) == 77 && g->strip_at(kDrums, Groove::kFreq, 9) == 57 && g->strip_at(kDrums, Groove::kFreq, 2) == 67);
+    run(3, &c->tracks, 0.9f);
+    t.check("lines: never past the setting's end", g->step_value(kBass, 0, kFilter, 0) == 100);
+    chain::Live live;
+    live.on = uint64_t(1) << bass | uint64_t(1) << (pad + 2), live.value[bass] = -7, live.aim[bass] = aim(Groove::kKnobParam, kFilter), live.value[pad + 2] = 5, live.aim[pad + 2] = aim(Groove::kKnobParam, kEcho);
+    const int echo = g->param(kPad, 0, kEcho);
+    run(3, &c->tracks, 0.9f, &live);
+    t.check("lines: the hand in place of the line, and where there is none", g->step_value(kBass, 0, kFilter, 0) == 70 && g->step_value(kPad, 0, kEcho, 0) == echo + 5);
     run(3, nullptr, 0.0f);
-    t.check("lines: gone, as made", as_made());
+    t.check("lines: gone, as made", as_made() && g->step_value(kPad, 0, kEcho, 0) == echo);
     run(60, nullptr, 0.0f);
     t.check("lines: gone, still as made", as_made());
     enaga::clock::stop();

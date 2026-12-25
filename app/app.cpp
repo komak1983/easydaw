@@ -975,6 +975,7 @@ public:
         enaga::clock::set_tempo(clock_tempo());
     }
     int master_now(int p) const {
+        if (master_touch_[p].active) return master_touch_[p].value;   // (REC: the hand's, as heard; the step just begun has it a moment later)
         const int head = groove_.master_step();
         const int m = head >= 0 ? groove_.master_movement(p, head) : kNoMovement;
         return m != kNoMovement ? m : groove_.master(p);
@@ -983,11 +984,9 @@ public:
         if (kMasterMax[p] - kMasterMin[p] > 20 && !exact_turn_) delta *= accel(kMasterMax[p] - kMasterMin[p]);   // wide ranges: faster when turned fast
         const int step = groove_.master_step();
         if (recording_ && song_clock_.running() && step >= 0) {
-            const Touch &was = master_touch_[p];
-            master_turned_[p] = now_;
-            const int v = (was.active ? was.value : master_now(p)) + delta;   // the hand first, not what plays
+            const int v = master_now(p) + delta;       // the hand first, not what plays
             groove_.record_master_movement(p, step, v);
-            master_touch_[p] = {true, -1, 0, groove_.master_movement(p, step), step, kSteps, step, false, false, now_};   // (its own loop: the step last turned at)
+            master_touch_[p] = {true, -1, 0, groove_.master_movement(p, step), step, kSteps, step, false, false, now_, {}};   // (its own loop: the step last turned at)
             groove_.set_master_hand(p, master_touch_[p].value);   // (the hand first, until let go)
         } else {
             groove_.set_master(p, groove_.master(p) + delta);
@@ -1271,7 +1270,7 @@ public:
             int v = (was.active && was.track == t ? was.value : or_set(groove_.mix_movement(t, which, step), groove_.mix(t, which))) + delta;   // the hand first
             v = v < kMixMin[which] ? kMixMin[which] : v > kMixMax[which] ? kMixMax[which] : v;
             groove_.record_mix(t, which, step, v);
-            mix_touch_[which] = {true, t, 0, v, step, kSteps, go_from(was.active && was.track == t, was.first_step, step), false, false, now_};
+            mix_touch_[which] = {true, t, 0, v, step, kSteps, go_from(was.active && was.track == t, was.first_step, step), false, false, now_, {}};
             mix_turn_value(t, which, v);   // VALUE: the number by the name (simon), shown at the bottom for the others
             return;
         }
@@ -7616,22 +7615,53 @@ private:
     // A knob turned while recording: its value goes on each new step the playhead reaches, until the playhead is
     // back where this go at the knob began (so the values turned in it, one after the other, all stay), or a whole
     // bar has passed since the last turn.
+    // Turned slowly, or the wrist turned back, the hand is still on it as that comes round: it keeps the setting kHandMs more. Nothing turned
+    // by then, the go was over: the steps written meanwhile take back what they had (Back). A notch, and it goes on.
+    static constexpr uint32_t kHandMs = 1000;
+    struct Back {
+        static constexpr int kMost = 192;              // (a second of steps at the fastest tempo, the 8 rows)
+        struct Was { int16_t step; int8_t row, value; };
+        bool on;
+        int8_t block;
+        int16_t count;
+        Was was[kMost];
+        void add(int step, int row, int value) { if (count < kMost) was[count++] = {int16_t(step), int8_t(row), int8_t(value)}; }
+    };
     struct Touch {
         bool active;
         int track, row, value, last_step, steps_left, first_step;
         bool all;                               // the drums: the whole kit
         bool ahead;                             // written on the next step too (keep_ahead)
         uint32_t turned;                        // when, last
+        Back back;
     };
-    // A track on a loop of its own (GLOBAL, as GLOBAL's): the value stays until the loop's end, past it while the hand still turns.
     static int go_from(bool going_on, int first, int step) { return going_on && step < Groove::kExact ? first : step; }
-    template <class T> bool let_go(T &t, int step) {
-        if (step >= Groove::kExact) return step < t.first_step && now_ - t.turned > 300;
-        return --t.steps_left <= 0 || step == t.first_step;
+    template <class T> bool in_hand(const T &t) const { return now_ - t.turned <= kHandMs; }
+    // Come round to where the go began: kept a moment more, what the steps had kept too. A track on a loop of its own (GLOBAL, as
+    // GLOBAL's): the value stays until the loop's end.
+    template <class T> void come_round(T &t) const { if (!t.back.on) t.back.on = true, t.back.count = 0, t.back.block = int8_t(groove_.block()); }
+    template <class T> bool let_go(T &t, int step, bool own_loop) const {
+        if (t.back.on) return false;                   // (watch_back)
+        if (!own_loop && --t.steps_left <= 0) return true;
+        if (own_loop ? step >= t.first_step : step != t.first_step) return false;
+        if (!in_hand(t)) return true;
+        come_round(t);
+        return false;
     }
+    template <class T> bool let_go(T &t, int step) const { return let_go(t, step, step >= Groove::kExact); }
     // Whether the step to come is the hand's too.
-    template <class T> bool goes_on(const T &t, int at, int next) const {
-        return at >= Groove::kExact ? next > at || now_ - t.turned <= 300 : next != t.first_step;
+    template <class T> bool goes_on(T &t, int at, int next) const {
+        if (t.back.on || (at >= Groove::kExact ? next > at : next != t.first_step)) return true;
+        if (!in_hand(t)) return false;
+        come_round(t);
+        return true;
+    }
+    // Come round, and nothing turned since: let go, each step as it was (`put`), the last written first. true: over.
+    template <class T, class F> bool watch_back(T &t, bool rec, F put) const {
+        if (!t.back.on || (rec && in_hand(t))) return false;
+        if (t.back.block == groove_.block())           // (another block's steps by now: they stay)
+            for (int i = t.back.count - 1; i >= 0; i--) put(t.back.was[i]);
+        return true;
     }
     // A knob being recorded on a lane of the song's steps (synthesis, strip, colours): the hand goes on from its own
     // value (not from what plays), and keeps it on the next steps for a bar, as touch_ does for the settings.
@@ -7641,18 +7671,19 @@ private:
         int kind, track, row, k, value, last_step, steps_left, first_step;
         bool ahead;                             // (as Touch's)
         uint32_t turned;
+        Back back;
     };
     Lane &lane_touch(int kind, int track, int row, int k, int playing, int step) {
         Lane *free = nullptr;
         for (Lane &l : lanes_) {
             if (l.active && l.kind == kind && l.track == track && l.row == row && l.k == k) {
-                l.last_step = step, l.steps_left = kSteps, l.ahead = false, l.turned = now_, l.first_step = go_from(true, l.first_step, step);
+                l.last_step = step, l.steps_left = kSteps, l.ahead = false, l.turned = now_, l.back.on = false, l.first_step = go_from(true, l.first_step, step);
                 return l;
             }
             if (!l.active && !free) free = &l;
         }
         if (!free) free = &lanes_[0];
-        *free = {true, kind, track, row, k, playing, step, kSteps, step, false, now_};
+        *free = {true, kind, track, row, k, playing, step, kSteps, step, false, now_, {}};
         return *free;
     }
     // The hand's value on the step to come as well, before it is reached: written only once there, the automation being
@@ -7670,9 +7701,9 @@ private:
                 const int at = groove_.playhead(t.track, r), to = at + 1 < groove_.length(t.track, r) ? at + 1 : 0;
                 if (const int own = groove_.rec_step(t.track, r, p); own >= Groove::kExact) {
                     const int next_own = groove_.rec_next(t.track, own);
-                    if (goes_on(t, own, next_own)) groove_.record_movement(t.track, r, p, next_own, t.value);
+                    if (goes_on(t, own, next_own)) record_touch(t, r, p, next_own);
                 }
-                else if (at >= 0 && to != t.first_step) groove_.record_movement(t.track, r, p, to, t.value);
+                else if (at >= 0 && goes_on(t, at, to)) record_touch(t, r, p, to);
             }
         }
         if (head < 0) return;
@@ -7681,7 +7712,7 @@ private:
             if (!t.active || t.ahead || t.steps_left <= 1) continue;
             t.ahead = true;
             const int at = groove_.rec_step(t.track), to = at < Groove::kExact ? next : groove_.rec_next(t.track, at);
-            if (goes_on(t, at, to)) groove_.record_mix(t.track, w, to, t.value);
+            if (goes_on(t, at, to)) record_touched_mix(t, w, to);
         }
         for (Lane &l : lanes_) {
             if (!l.active || l.ahead || l.steps_left <= 1) continue;
@@ -7690,7 +7721,28 @@ private:
             if (goes_on(l, at, to)) record_lane(l, to);
         }
     }
-    void record_lane(const Lane &l, int step) {
+    void record_touch(Touch &t, int row, int p, int step) {
+        if (t.back.on) t.back.add(step, row, groove_.movement(t.track, row, p, step));
+        groove_.record_movement(t.track, row, p, step, t.value);
+    }
+    void record_touched_mix(Touch &t, int w, int step) {
+        if (t.back.on) t.back.add(step, 0, groove_.mix_movement(t.track, w, step));
+        groove_.record_mix(t.track, w, step, t.value);
+    }
+    int lane_movement(const Lane &l, int step) const {
+        return l.kind == kLaneSynth ? groove_.synth_movement(l.track, l.row, l.k, step) :
+               l.kind == kLaneStrip ? groove_.strip_movement(l.track, l.k, step) : groove_.tone_movement(l.track, l.k, step);
+    }
+    void clear_lane(const Lane &l, int step) {
+        if (l.kind == kLaneSynth) groove_.clear_synth_movement(l.track, l.row, l.k, step);
+        else if (l.kind == kLaneStrip) groove_.clear_strip_movement(l.track, l.k, step);
+        else groove_.clear_tone_movement(l.track, l.k, step);
+    }
+    void record_lane(Lane &l, int step) {
+        if (l.back.on) l.back.add(step, 0, lane_movement(l, step));
+        put_lane(l, step);
+    }
+    void put_lane(const Lane &l, int step) {
         if (l.kind == kLaneSynth) groove_.record_synth(l.track, l.row, l.k, step, l.value);
         else if (l.kind == kLaneStrip) groove_.record_strip(l.track, l.k, step, l.value);
         else groove_.record_tone(l.track, l.k, step, l.value);
@@ -7709,34 +7761,51 @@ private:
             loops_full_said_ = groove_.loops_full();
             if (loops_full_said_) show_text("$  PLUS DE PLACE");
         }
+        const bool rec = recording_ && song_clock_.running();
         for (int p = 0; p < kParamCount; p++) {
             Touch &t = touch_[p];
             if (!t.active) continue;
             const int step = groove_.rec_step(t.track, t.row, p);
-            if (!recording_ || !song_clock_.running()) { t.active = false; continue; }
+            if (watch_back(t, rec, [&](const Back::Was &b) {
+                    if (b.value == kNoMovement) groove_.clear_movement(t.track, b.row, p, b.step);
+                    else groove_.record_movement(t.track, b.row, p, b.step, b.value);
+                })) t.active = false;
+            if (!rec) t.active = false;
+            if (!t.active) continue;
             if (step < 0 || step == t.last_step) continue;
             t.last_step = step;
             if (let_go(t, step)) { t.active = false; continue; }
             t.ahead = false;
-            if (!t.all) { groove_.record_movement(t.track, t.row, p, step, t.value); continue; }
+            if (!t.all) { record_touch(t, t.row, p, step); continue; }
             for (int r = 0; r < kRows; r++)            // the whole kit: each drum on its own step
-                groove_.record_movement(t.track, r, p, groove_.rec_step(t.track, r, p), t.value);
+                record_touch(t, r, p, groove_.rec_step(t.track, r, p));
         }
         for (int w = 0; w < kMixCount; w++) {            // a track's mix, on the song's steps
             Touch &t = mix_touch_[w];
             if (!t.active) continue;
             const int step = groove_.rec_step(t.track);
-            if (!recording_ || !song_clock_.running()) { t.active = false; continue; }
+            if (watch_back(t, rec, [&](const Back::Was &b) {
+                    if (b.value == kNoMovement) groove_.clear_mix_movement(t.track, w, b.step);
+                    else groove_.record_mix(t.track, w, b.step, b.value);
+                })) t.active = false;
+            if (!rec) t.active = false;
+            if (!t.active) continue;
             if (step < 0 || step == t.last_step) continue;
             t.last_step = step;
             if (let_go(t, step)) { t.active = false; continue; }
             t.ahead = false;
-            groove_.record_mix(t.track, w, step, t.value);
+            record_touched_mix(t, w, step);
         }
         for (Lane &l : lanes_) {                         // the synthesis, the strip, the colours, on the song's steps
             if (!l.active) continue;
             const int step = groove_.rec_step(l.track);
-            if (!recording_ || !song_clock_.running()) { l.active = false; continue; }
+            if (watch_back(l, rec, [&](const Back::Was &b) {
+                    if (b.value == kNoMovement) { clear_lane(l, b.step); return; }
+                    l.value = b.value;
+                    put_lane(l, b.step);
+                })) l.active = false;
+            if (!rec) l.active = false;
+            if (!l.active) continue;
             if (step < 0 || step == l.last_step) continue;
             l.last_step = step;
             if (let_go(l, step)) { l.active = false; continue; }
@@ -7747,12 +7816,17 @@ private:
             Touch &t = master_touch_[p];
             if (!t.active) continue;
             const int step = groove_.master_step();
-            if (!recording_ || !song_clock_.running()) { t.active = false, groove_.free_master_hand(p); continue; }
+            if (watch_back(t, rec, [&](const Back::Was &b) {
+                    if (b.value == kNoMovement) groove_.clear_master_movement(p, b.step);
+                    else groove_.record_master_movement(p, b.step, b.value);
+                })) t.active = false;
+            if (!rec) t.active = false;
+            if (!t.active) { groove_.free_master_hand(p); continue; }
             if (step < 0 || step == t.last_step) continue;
             t.last_step = step;
-            // The value stays until their loop's end, past it while the hand still turns.
-            if (step < t.first_step && now_ - master_turned_[p] > 300) t.active = false, groove_.free_master_hand(p);
-            else groove_.record_master_movement(p, step, t.value);
+            if (let_go(t, step, true)) { t.active = false, groove_.free_master_hand(p); continue; }
+            if (t.back.on) t.back.add(step, 0, groove_.master_movement(p, step));
+            groove_.record_master_movement(p, step, t.value);
         }
     }
 
@@ -8245,7 +8319,7 @@ private:
         }
     }
     void block_toggle() {
-        if (!groove_.toggle_block(block_view_)) { show_text("IL EN FAUT UN"); return; }
+        if (!groove_.toggle_block(block_view_)) { show_text("GARDER 1 BLOC ACTIF"); return; }
         show_text(groove_.block_enabled(block_view_) ? "BLOC ACTIF" : "BLOC COUPE");
     }
     // GLOBAL, FUNC + UP: the block shown copied; FUNC + DOWN: pasted on the block shown (as the bars on the base screen).
@@ -9250,7 +9324,7 @@ private:
                 groove_.record_movement(track_, r, p, groove_.rec_step(track_, r, p), v);
                 last_turned_[track_][param_row(track_, r, p)][p] = v;
             }
-            touch_[p] = {true, track_, row, v, step, kSteps, go_from(going_on, was.first_step, step), one_sound(p), false, now_};   // and on the next steps
+            touch_[p] = {true, track_, row, v, step, kSteps, go_from(going_on, was.first_step, step), one_sound(p), false, now_, {}};   // and on the next steps
             if (whole_param(p)) show_percent(name, v);
             else show_value(name, shown(p, v), sign);
         } else {                                 // not recording: the setting, and its movements are gone
@@ -10771,7 +10845,6 @@ private:
     char shown_[22] = {};
     int last_turned_[kTrackCount][kRows][kParamCount] = {};   // each setting's last value, for the next movement
     Touch touch_[kParamCount] = {};                           // per setting: a knob being recorded
-    uint32_t master_turned_[kMasterAll] = {};               // when each was last turned in REC
     Touch master_touch_[kMasterAll] = {};                   // per global effect
     Touch mix_touch_[kMixCount] = {};
     Lane lanes_[6] = {};                                      // synthesis / strip / colour knobs being recorded

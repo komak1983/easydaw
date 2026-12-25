@@ -377,6 +377,8 @@ _ZN7easydaw6Groove5raiseEiPKfPfmbb
 easydaw_drum_sine
 enaga_soft_clip_buffer
 easydaw_kick_follow
+easydaw_glide_line
+easydaw_duck_far
 easydaw_smear
 easydaw_knock
 _ZN7easydaw9WindVoice11render_bodyEPfm

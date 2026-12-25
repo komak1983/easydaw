@@ -121,10 +121,11 @@ void flanger(Checks &t) {
 }
 
 void pump(Checks &t) {
-    auto take = [](auto v, bool kicks) {               // (a held chord on the left, the drums on the right)
+    auto take = [](auto v, bool kicks, float loud = 1.0f) {               // (a held chord on the left, the drums on the right)
         auto g = made();
         held(*g);
         g->set_track_pan(kDrums, kPanMax), g->set_track_pan(kPad, -kPanMax);
+        if (loud < 1.0f) g->set_mix(kDrums, kMixVolume, int(80 * loud));
         if (kicks) for (int s = 0; s < 16; s += 4) g->set_step(kDrums, 0, s, true);
         return played(*g, 4.0, [&](int i) { g->set_strip(kPad, Groove::kDuck, v(i)); });
     };
@@ -140,7 +141,15 @@ void pump(Checks &t) {
     const double on_r = part(right, 0.03, 0.08) / part(dry, 0.03, 0.08), off_r = part(right, 0.4, 0.48) / part(dry, 0.4, 0.48);
     std::printf("  POMPE left: %.2f under the kick, %.3f before the next; right: %.2f, %.2f\n", on, off, on_r, off_r);
     t.check("POMPE left: open under the kick only", on > 0.65 && off < 0.12);
-    t.check("POMPE right: as before", on_r < 0.6 && off_r > 0.9);
+    t.check("POMPE right: shut under the kick, back before the next (simon, 25 Dec)", on_r < 0.1 && off_r > 0.9);
+    const auto half = take(still(64), true), soft = take(still(127), true, 0.4f);
+    const double on_h = part(half, 0.03, 0.08) / part(dry, 0.03, 0.08), off_h = part(half, 0.4, 0.48) / part(dry, 0.4, 0.48), on_s = part(soft, 0.03, 0.08) / part(dry, 0.03, 0.08);
+    std::printf("  POMPE half way: %.2f under the kick, %.2f before the next; all the way, a soft kick: %.2f\n", on_h, off_h, on_s);
+    t.check("POMPE half way: the kick's own shape, as it was all the way", on_h < 0.6 && on_h > 0.2 && off_h > 0.9);
+    t.check("POMPE all the way: a soft kick as a loud one", on_s < 0.1);
+    double most = 0;                                   // (turned slowly from one half to the other: no step)
+    { const auto slow = take([](int i) { return i / 6; }, true); most = corner(slow, 24000); }
+    t.below("POMPE turned from 0 to its end: no jump", most, 0.01);
     t.below("POMPE all the way left, no drums: silent", rms(take(still(-127), false), 1, 4) / rms(dry, 1, 4), 0.001);
     const auto across = take([](int i) { return i / 47 % 2 ? 127 : -127; }, true);
     std::printf("  POMPE thrown from one end to the other: corner %.5f (without %.5f)\n", corner(across, 24000), corner(dry, 24000));

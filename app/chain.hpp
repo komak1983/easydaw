@@ -41,7 +41,7 @@ struct Aim {
     bool same(const Aim &o) const { return kind == o.kind && what == o.what; }
 };
 struct Tracks {
-    static constexpr uint32_t kMagic = 0x31545341u;    // "AST1"
+    static constexpr uint32_t kMagic = 0x32545341u, kBefore = 0x31545341u;   // "AST2"; "AST1": HACHE and POMPE on their older values (Groove::new_strip)
     uint32_t magic = kMagic;
     Aim aim[kTrackLanes][kPlaces];
     int8_t points[kTrackLanes][kPlaces][kPoints];

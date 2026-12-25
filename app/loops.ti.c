@@ -1439,6 +1439,25 @@ void easydaw_duck(float *restrict x, const float *restrict duck, uint32_t n, flo
     }
 }
 
+// POMPE to the right: by as much as the kick (duck, slope), and past half way by a deep wave of its own (wave, deep).
+void easydaw_duck_far(float *restrict x, const float *restrict duck, const float *restrict wave, uint32_t n, float slope, float deep,
+                      float dslope, float ddeep) {
+    for (uint32_t i = 0; i < n; i++) {
+        const float k = (float)(int32_t)i;
+        x[i] *= 1.0f - duck[i] * (slope + k * dslope) - wave[i] * (deep + k * ddeep);
+    }
+}
+
+// A value that goes in a line (to, dto), its corners rounded (1 ms: no click); state = {it}.
+void easydaw_glide_line(float *restrict out, uint32_t n, float *restrict state, float to, float dto) {
+    float at = state[0];
+    for (uint32_t i = 0; i < n; i++) {
+        at += 0.02f * (to + (float)(int32_t)i * dto - at);
+        out[i] = at;
+    }
+    state[0] = at;
+}
+
 // The kick followed (its lows): duck[] 0..1. state = {lp, env}.
 void easydaw_kick_follow(float *restrict duck, const float *restrict lows, uint32_t n, float *restrict state, float back) {
     float lp = state[0], env = state[1];

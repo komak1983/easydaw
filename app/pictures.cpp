@@ -332,11 +332,11 @@ void draw_picture(enaga::Canvas &canvas, Picture pic, int x, int y, int w, int h
         p.box(0, high - high * (122 - (c ? 0 : 30 * a / 138)) / 128 - 1, wide, 1, p.faint);
         break;
     }
-    case kPicPump: {                                   // down at each kick, then back up (c: open at each kick, then closed)
+    case kPicPump: {                                   // down at each kick, then back up, later past half way (c: open at each kick, then closed)
         const int half = wide / 2;
         for (int k = 0; k < 2; k++)
             for (int i = 0; i < wide; i++) {
-                const int left = most(0, 128 - i % half * 150 / half), kick = left * left / 128, up = high - (high - 2) * a / 127 * (c ? 128 - kick : kick) / 128;
+                const int left = least(128, most(0, 128 + (c ? 0 : most(0, a - 64) / 2) - i % half * 150 / half)), kick = left * left / 128, up = high - (high - 2) * a / 127 * (c ? 128 - kick : kick) / 128;
                 if (k == 0) p.hill(i, up);
                 else p.trace(i, high - up, p.ink);
             }
@@ -349,9 +349,9 @@ void draw_picture(enaga::Canvas &canvas, Picture pic, int x, int y, int w, int h
             p.bar(i, 1, most(1, body + (edge < 0 ? edge * 3 / 2 : edge)), t < 3 && a > 64 ? p.ink : p.mid);
         }
         break;
-    case kPicChop: {                                   // cut in time (a: the choice, 0 whole, 1 to 5; b: off the beat, its marks below)
-        static const int8_t kCuts[6] = {0, 1, 2, 4, 8, 14};
-        const int cuts = kCuts[a > 5 ? 5 : a];
+    case kPicChop: {                                   // cut in time (a: the choice, 0 whole, 1 to 8; b: off the beat, its marks below)
+        static const int8_t kCuts[9] = {0, 1, 2, 3, 4, 6, 8, 11, 14};
+        const int cuts = kCuts[a > 8 ? 8 : a];
         if (cuts == 0) { p.box(0, high / 5, wide, high * 3 / 5, p.ink); break; }
         const int late = b ? most(1, wide / cuts / 2) : 0;
         for (int i = 0; i < cuts; i++) {

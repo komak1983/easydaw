@@ -1772,7 +1772,7 @@ public:
             else show_value(name, v, false);
             return;
         }
-        if (k == Groove::kHache) {                     // HACHE: OFF and 5 lengths each way, one notch each
+        if (k == Groove::kHache) {                     // HACHE: OFF and 8 lengths each way, one notch each
             const int m = step_held_ >= 0 ? groove_.strip_movement(track_, k, held_at(track_)) : kNoMovement;
             const int was = m != kNoMovement ? m : groove_.master_playhead() >= 0 && recording_ ? groove_.strip_now(track_, k) : groove_.strip_get(track_, k);
             const int most = Groove::kChopChoices - 1, c = (was < 0 ? -1 : 1) * Groove::chop_choice(was) + (delta > 0 ? 1 : delta < 0 ? -1 : 0);
@@ -1835,7 +1835,7 @@ public:
                 return true;
             }
         } else if (k == Groove::kHache) {               // HACHE: OFF, then its lengths
-            static const char *const kChops[Groove::kChopChoices] = {"OFF", "BLANCHE", "NOIRE", "CROCHE", "DOUBLE", "1/32"};
+            static const char *const kChops[Groove::kChopChoices] = {"OFF", "BLANCHE", "NOIRE", "NOIRE T", "CROCHE", "CROCHE T", "DOUBLE", "DOUBLE T", "1/32"}   /* T: a triplet */;
             const char *w = kChops[Groove::chop_choice(v)];
             int i = 0;
             for (; w[i]; i++) out[i] = w[i];

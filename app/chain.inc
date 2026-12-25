@@ -55,8 +55,15 @@
             old = which < 4 && load_old_chain(which, &chain_, chain::Chain::bytes());
         }
         if (chain_.magic != chain::Chain::kMagic) chain_.clear();
-        chain_tracks_kept_ = load_chain_tracks(which, &chain_.tracks, sizeof chain_.tracks) && chain_.tracks.magic == chain::Tracks::kMagic;
+        chain_tracks_kept_ = load_chain_tracks(which, &chain_.tracks, sizeof chain_.tracks) && (chain_.tracks.magic == chain::Tracks::kMagic || chain_.tracks.magic == chain::Tracks::kBefore);
         if (!chain_tracks_kept_) chain_.clear_tracks();
+        else if (chain_.tracks.magic == chain::Tracks::kBefore) {
+            chain_.tracks.magic = chain::Tracks::kMagic;
+            for (int l = 0; l < chain::kTrackLanes; l++)
+                for (int p = 0; p < chain::kPlaces; p++)
+                    if (chain_.tracks.aim[l][p].kind == Groove::kKnobStrip)
+                        for (int8_t &v : chain_.tracks.points[l][p]) v = int8_t(Groove::new_strip(l / chain::kKnobs, chain_.tracks.aim[l][p].what, v));
+        }
         lane_track_ = -1, dropped_lane_ = -1;
         chain_.mend();
         if (old && !chain_.empty()) chain_edited();

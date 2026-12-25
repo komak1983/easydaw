@@ -862,11 +862,11 @@ void every_check(Checks &t) {
         g.record_strip(kDrums, Groove::kit_move(kFilter), 5, -30);
         t.check("the kit's FILTRE recorded: at rest, as set", g.kit_now(kFilter) == 0 && g.strip_movement(kDrums, Groove::kit_move(kFilter), 5) == -30);
         g.strip_flush();
-        constexpr int kOld = Groove::old_strip_lanes(4), kNew = Groove::kStripLanes;
+        constexpr int kOld = Groove::old_strip_lanes(5), kNew = Groove::kStripLanes;
         std::vector<int8_t> old(Groove::strip_bytes(), int8_t(99));
         for (int l = 0; l < kOld; l++) old[size_t(l)] = g.strip_memory()[l];
         for (int i = 0; i < kOld * kMaxSteps; i++) old[size_t(kOld + i)] = g.strip_memory()[kNew + i];
-        Groove::widen_strip(old.data(), 4);
+        Groove::widen_strip(old.data(), 5);
         bool fine = true;
         for (int l = 0; l < kNew; l++) fine = fine && old[size_t(l)] == (l < kOld ? g.strip_memory()[l] : Groove::strip_start(l));
         for (int i = 0; i < kNew * kMaxSteps; i++) fine = fine && old[size_t(kNew + i)] == (i < kOld * kMaxSteps ? g.strip_memory()[kNew + i] : int8_t(kNoMovement));
@@ -916,23 +916,23 @@ void every_check(Checks &t) {
         constexpr int kOld = Groove::kStripOldLanes, kNew = Groove::kStripLanes;
         for (int l = 0; l < kOld; l++) old[size_t(l)] = g.strip_memory()[l];
         for (int i = 0; i < kOld * kMaxSteps; i++) old[size_t(kOld + i)] = g.strip_memory()[kNew + i];
-        Groove::widen_strip(old.data(), 5);
+        Groove::widen_strip(old.data(), 6);
         bool same = true;
         for (uint32_t i = 0; i < Groove::strip_bytes(); i++) same = same && old[i] == g.strip_memory()[i];
         t.check("STRIP.BIN before ANNEAU: widened", same);
         // (BLOCS.BIN: the same file with ANNEAU's lanes taken out of each block)
         g.set_step(kPiano, 3, 5, true);
         g.record_strip(kBass, Groove::kLofi, 9, 55);
-        const uint32_t pages = (g.old_block_bytes(5) - g.old_block_bytes(6)) / 4, now = (g.block_bytes() - 16) / 4, before = (g.old_block_bytes(5) - 16) / 4;
+        const uint32_t pages = (g.old_block_bytes(6) - g.old_block_bytes(7)) / 4, now = (g.block_bytes() - 16) / 4, before = (g.old_block_bytes(6) - 16) / 4;
         std::vector<uint8_t> kept(g.block_memory(), g.block_memory() + g.block_bytes()), less(kept.begin(), kept.begin() + 16);
-        t.check("BLOCS.BIN before ANNEAU: its size", now - before == Groove::new_bytes(5));
+        t.check("BLOCS.BIN before ANNEAU: its size", now - before == Groove::new_bytes(6));
         for (uint32_t b = 0; b < 4; b++) {
             const uint8_t *p = kept.data() + 16 + b * now;
             less.insert(less.end(), p, p + before - pages);
             less.insert(less.end(), p + now - pages, p + now);
         }
         __builtin_memcpy(was.park_blocks(), less.data(), less.size());
-        was.widen_blocks(5);
+        was.widen_blocks(6);
         bool back = true;
         for (size_t i = 0; i < kept.size(); i++) back = back && was.block_memory()[i] == kept[i];
         t.check("BLOCS.BIN before ANNEAU: widened", back);
@@ -3048,7 +3048,30 @@ void every_check(Checks &t) {
                 enaga::clock::stop();
                 t.below("HACHE from one side to the other: no click", click_ratio(b), 25.0);
                 g.set_strip(kPad, Groove::kHache, -200);
-                t.check("HACHE: as far left as right, its choices the same", g.strip_get(kPad, Groove::kHache) == -127 && Groove::chop_choice(-127) == 5 && Groove::chop_choice(Groove::chop_middle(-3)) == 3);
+                t.check("HACHE: as far left as right, its choices the same", g.strip_get(kPad, Groove::kHache) == -127 && Groove::chop_choice(-127) == 8 && Groove::chop_choice(Groove::chop_middle(-3)) == 3);
+            }
+            for (int c : {3, 5, 7}) {   // HACHE's triplets (simon, 25 Dec): 6, 12 and 24 a bar, each bar the same, still so 20 bars later, SWING or not
+                const int each = c == 3 ? 16000 : c == 5 ? 8000 : 4000;
+                Groove g;
+                g.init();
+                for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+                for (int r : {0, 2, 4}) g.set_step(kPad, r, 0, true), g.record_movement(kPad, r, kLength, 0, 127);
+                g.set_strip(kPad, Groove::kHache, Groove::chop_middle(c)), g.set_param(kPad, 0, kReverb, 0);
+                g.set_swing(70);
+                run_clock(120.0f, 0);
+                const Buffer b = channel(run(g, 44.0), 0);
+                enaga::clock::stop();
+                double open = 0, shut = 0;
+                for (long bar : {1L, 20L})
+                    for (long k = 0; k < 96000 / each; k++)
+                        for (long i = 0; i < each / 8; i++) {
+                            const long at = bar * 96000 + k * each + i - long(block - kHalfFrames);   // (run()'s clock is read at the end of a call)
+                            const float on = b[size_t(at + each / 6)], off = b[size_t(at + each * 7 / 8)];
+                            open += double(on) * on, shut += double(off) * off;
+                        }
+                char what[64];
+                std::snprintf(what, sizeof what, "HACHE, triplets %d: on the bar, still so 20 bars later", c);
+                t.below(what, shut / (open + 1e-12), 0.05);
             }
             const double plain = ducked(0), under = ducked(127);
             const double glued = ducked(0, 127), glued_under = ducked(127, 127);

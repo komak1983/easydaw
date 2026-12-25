@@ -655,7 +655,7 @@ On the `GLOBAL` line, `VALUE` sets how far **all the automations** move, the son
 | `D` **LENGTH** | how long that passage lasts: half a bar, 1, 2 or 4 bars |
 | `STEP` held + `TRK` or pads 1-4 | a track or a block cut at that place only: the song itself does not change |
 | `FUNC + ▲ / ▼`, `FUNC + ◀ / ▶` | copy, paste the place (or the song copied from a list); duplicate it beside |
-| `CLR` | once: removes the place (the song is kept); held: clears the set, after a question; + `STEP`: that place's settings to their defaults. `FUNC + CLR` undoes |
+| `CLR` | once: removes the place (the song is kept); held: clears the set, after a question; + `STEP`: that place's settings to their defaults. `FUNC + CLR` undoes, `FUNC + OK` redoes (one step back only) |
 
 ### Playing the set
 

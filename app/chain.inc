@@ -8,7 +8,7 @@
     int chain_knob_ = 0;                               // turned last (CLR)
     uint32_t chain_turned_ = 0, chain_changed_ = 0;    // when (the folder shown while MORCEAU turns); when it last changed (its file)
     bool chain_tracks_kept_ = false;                   // (its AUTOS.BIN is on the card)
-    bool chain_unsaved_ = false, chain_can_undo_ = false;
+    bool chain_unsaved_ = false, chain_can_undo_ = false, chain_can_redo_ = false;
     bool chain_on_ = false, chain_heard_ = false;      // it plays; only a passage, over and over
     int chain_place_ = -1, chain_next_ = -1, chain_jump_ = -1, chain_first_ = -1;   // on air; ready in the other groove; asked by its STEP; the passage's first
     bool chain_held_ = false, chain_enter_ = false;    // it goes round, being edited; to go down into the one asked, once it plays
@@ -62,7 +62,7 @@
         if (old && !chain_.empty()) chain_edited();
         look_folder();
         bring_no_ = false;
-        chain_can_undo_ = false, chain_view_ = kChainGrid;
+        chain_can_undo_ = chain_can_redo_ = false, chain_view_ = kChainGrid;
         chain_at_ = 0, chain_next_ = chain_jump_ = -1;
     }
     void chain_page() {                                // the page shown
@@ -133,7 +133,7 @@
             return;
         }
     }
-    void chain_edit() { chain_was_ = chain_, chain_can_undo_ = true; chain_edited(); }   // (before a change that FUNC + CLR takes back)
+    void chain_edit() { chain_was_ = chain_, chain_can_undo_ = true, chain_can_redo_ = false; chain_edited(); }   // (before a change that FUNC + CLR takes back)
     void chain_edited() { chain_unsaved_ = true, chain_changed_ = now_; }
     void chain_there_now() { if (chain_song_ >= 0 && chain_song_ < kChains) chain_kept_[chain_song_] = true; }
     void chain_store() {                               // onto the card (the music stopped)
@@ -640,7 +640,8 @@
                 show_value("PLACE DOUBLEE", to + 1, false);
                 return true;
             }
-            case ENAGA_KEY_CLR: chain_undo(); return true;
+            case ENAGA_KEY_CLR: chain_undo(-1); return true;
+            case ENAGA_KEY_OK: chain_undo(1); return true;
             default: return false;
             }
         }
@@ -683,15 +684,16 @@
         for (int *k : {&chain_place_, &chain_jump_, &in_place_, &chain_clip_, &chain_first_}) if (*k >= from) *k += by;
         chain_next_ = -1;
     }
-    void chain_undo() {
+    void chain_undo(int by) {                          // FUNC + CLR, FUNC + OK: one change back, or that one again
         const auto same_playing = [&] { return !chain_on_ || (chain_was_.places[chain_place_].slot == chain_.places[chain_place_].slot); };
-        if (!chain_can_undo_) { show_text("RIEN A ANNULER"); return; }
+        if (by < 0 ? !chain_can_undo_ : !chain_can_redo_) { show_text(by < 0 ? "RIEN A ANNULER" : "RIEN A REFAIRE"); return; }
         if (!same_playing()) { show_text("STOP D'ABORD"); return; }
         chain_undone_ = chain_, chain_ = chain_was_, chain_was_ = chain_undone_;
+        chain_can_undo_ = by > 0, chain_can_redo_ = by < 0;
         dropped_lane_ = -1;
         chain_edited();
         chain_next_ = -1;
-        show_text("ANNULE");
+        show_text(by < 0 ? "ANNULE" : "REFAIT");
     }
     // CLR, as everywhere: once the chosen place (the passage's knob, the automation turned last), held all the screen (the song, the passage,
     // the four automations shown here), asked; with a STEP, what is shown of that place; with a knob, its automation here (chain_turn).

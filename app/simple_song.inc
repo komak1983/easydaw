@@ -17,7 +17,7 @@
         if (!out) return;
         song_clock_.stop();
         chain_store();
-        chain_song_ = -1, chain_can_undo_ = false, chain_unsaved_ = false;
+        chain_song_ = -1, chain_can_undo_ = chain_can_redo_ = false, chain_unsaved_ = false;
     }
     // A screen of one morceau while the song plays: that place goes round until F4 (chain_hold).
     bool simple_song_plays() { if (chain_on_ || ready_on_) { show_text("PAS PENDANT LA SONG"); return true; } return false; }

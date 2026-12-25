@@ -2333,7 +2333,7 @@ public:
         if (t < 0 || (!song_owner() && clock_target(t))) return false;
         if (song_owner()) {
             if (t < kMasterAll) return groove_.master(t) != (t == kMasterScale ? loaded_scale_ : t == kMasterKey ? loaded_key_ : master_start(t));
-            return t == kSongSwing ? groove_.swing() != kSwingMin : t == kSongEcho ? groove_.echo_time() != kEchoTimeStart : false;
+            return t == kSongSwing ? groove_.swing() != kSwingStraight : t == kSongEcho ? groove_.echo_time() != kEchoTimeStart : false;
         }
         if (const int k = kit_k(t); k >= 0) {              // (the kit, no pad held: any drum's own shows too)
             if (groove_.strip_get(kDrums, k) != 0) return true;
@@ -3862,7 +3862,7 @@ public:
         groove_.set_side_knobs(side_of(&history_[slot_of(to)]));
         if (groove_.auto_serial() != autos_at_[slot_of(to)]) groove_.restore_autos(history_autos_[slot_of(to)], autos_at_[slot_of(to)]);
         if (const int s = slot_of(to); groove_.loops_serial() != loops_at_[s] && loops_ref_[s] != -2) groove_.restore_loops(loops_of(s), loops_at_[s]);
-        if (history_clr_[cleared] && clr_kept_) groove_.load_beside(by < 0 ? clr_kept_[cleared].before : clr_kept_[cleared].after, block), shapes_back(clr_kept_[cleared], by < 0);
+        if (history_clr_[cleared] && clr_kept_) groove_.load_beside(by < 0 ? clr_kept_[cleared].before : clr_kept_[cleared].after, block), shapes_back(clr_kept_[cleared], by < 0), clocks_back(clr_kept_[cleared], by < 0);
         for (int t = 0; t < kTrackCount; t++) if (groove_.paged(t)) groove_.set_octave(t, page[t]);   // (the octave page shown stays)
         box_song(history_[slot_of(to)], rescue::song_sum(history_[slot_of(to)]));
         set_tempo(tempo);
@@ -3886,7 +3886,7 @@ public:
         else show_text(take < 0 ? "COUCHE GARDEE" : "NOTES SEULEMENT");   // (an older one: only the last one's sound is kept)
     }
     // What a CLR changed that Song doesn't hold, before and after.
-    struct ClrKept { Groove::Beside before, after; Shapes::Kept shapes, shapes_after; };
+    struct ClrKept { Groove::Beside before, after; Shapes::Kept shapes, shapes_after; int clocks[2], clocks_after[2]; };   // (clocks: HORLOGE OUT, IN)
     // Something cleared (CLR, A-D held): `act` does it, one step of the undo list by itself, whole (what Song doesn't hold
     // too), then the box at the bottom says what went and how to get it back.
     template <class Act> void clearing(const char *what, const char *more, Act act) {
@@ -3894,6 +3894,7 @@ public:
         check_history(true);
         if (clr_kept_) groove_.save_beside(&clr_before_, -1);
         const Shapes::Kept shapes = shapes_.kept();
+        const int clocks[2] = {clock_ms_[0], clock_ms_[1]};
         act();
         look_force_ = true;
         check_history(true);
@@ -3904,8 +3905,15 @@ public:
             copy_bytes(&clr_kept_[now].before, &clr_before_, sizeof clr_before_);
             groove_.save_beside(&clr_kept_[now].after, -1);
             clr_kept_[now].shapes = shapes, clr_kept_[now].shapes_after = shapes_.kept();
+            for (int i = 0; i < 2; i++) clr_kept_[now].clocks[i] = clocks[i], clr_kept_[now].clocks_after[i] = clock_ms_[i];
         }
         said(what, more, true);
+    }
+    // HORLOGE OUT and IN: only if this CLR changed them.
+    void clocks_back(const ClrKept &k, bool before) {
+        if (k.clocks[0] == k.clocks_after[0] && k.clocks[1] == k.clocks_after[1]) return;
+        for (int i = 0; i < 2; i++) clock_ms_[i] = before ? k.clocks[i] : k.clocks_after[i];
+        song_clock_.set_early(clock_ms_[0], clock_ms_[1]), keep_small(kSmallClock);
     }
     // ETIREMENT, TRANSPOSE and MODE: only those this CLR changed.
     void shapes_back(const ClrKept &k, bool before) {
@@ -7142,7 +7150,8 @@ public:
 
         if (simple() && (mode_ != kSampling || simple_split())) { draw_simple(canvas); return; }
         if (on_chain()) {
-            draw_chain(canvas);
+            if (writing()) canvas.rect(0, thin_ ? 13 : 16, 128, 128, 0), draw_writing(canvas);   // (the song's name)
+            else draw_chain(canvas);
             return;
         }
         if (mode_ == kSongs) {
@@ -8300,7 +8309,7 @@ private:
             "VALUE: SON ICONE", "VALUE*NOM", "  STEP, PADS: LETTRES", "  OCTAVE+: CHIFFRES", "  }: ESPACE", "  CLR: EFFACE", "  OK: GARDER", "REC: EXPORTER", "  UN WAV PAR PISTE", "  + LE MIX", "SOUS ECRAN &:PRISES", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE*NOM", "  DOSSIER + TRK7:", "  DANS LE LOOPER", nullptr};
         static const char *const kChainH[] = {"SONG (F4)", "DES MORCEAUX DE SUITE", "STEP: UNE PLACE", "A: QUEL MORCEAU ICI", "B: COMBIEN DE FOIS", "C: LE PASSAGE", "D: SA LONGUEUR", "OK: ENTRER DEDANS", "  F4: REMONTER",
             "OK SUR VIDE: NOUVEAU", "A*SES 16 MORCEAUX", "VALUE: SONG 1 A 16", "  VALUE*SON NOM", "STEP TENU: TRK, PADS", "  COUPE PISTES, BLOCS", "TRK, LA SONG JOUE:", "  A-D EN DIRECT", "B-D POUSSE: PASSAGE", "  PLAY: L'ECOUTER", "  {}: FIN OU DEBUT", "  HAUT/BAS: UN AUTRE", "F7: AUTOMATIONS", "  REC, PUIS A-D", "  TRK: CELLES DE", "  CETTE PISTE", "CLR*OTE LA PLACE", "CLR=VIDE LA SONG", "  $  : LES 4 ICI", "CLR TENU + STEP:", "  PLACE PAR DEFAUT", "  + BOUTON: SON $", nullptr};
-        static const char *const kChainF[] = {"FUNC (SONG)", "HAUT: COPIE LA PLACE", "BAS: LA COLLE", "  (OU LE MORCEAU PRIS", "  DANS UNE LISTE)", "{}: LA DOUBLE A COTE", "CLR: ANNULER", nullptr};
+        static const char *const kChainF[] = {"FUNC (SONG)", "HAUT: COPIE LA PLACE", "BAS: LA COLLE", "  (OU LE MORCEAU PRIS", "  DANS UNE LISTE)", "{}: LA DOUBLE A COTE", "CLR: ANNULER", "OK: REFAIRE", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: SES REGLAGES",
             "CLR: EFFACER", "CRAYON: RETOUR", nullptr};
         static const char *const kOverF[] = {"FUNC (GLOBAL)", "HAUT: COPIE BLOC", "BAS: COLLE BLOC", "{}: DOUBLE LE BLOC", "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER",

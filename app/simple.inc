@@ -453,7 +453,7 @@
             tape_off();
             if (down) { if (other) simple_used_ = true, simple_out_at_ = now_; else simple_used_ = false; return; }
             if (simple_used_ || mode_ == kSampling) return;
-            if (key == ENAGA_KEY_F1 && on_chain()) { if (!ready_on_) chain_undo(); return; }
+            if (key == ENAGA_KEY_F1 && on_chain()) { if (!ready_on_) chain_undo(-1); return; }
             if (key == ENAGA_KEY_F1) { if ((mode_ == kPlaying || mode_ == kOverview) && !tape_busy(key) && !undo_drum()) undo(-1); return; }
             if (mode_ == kSongs) { if (chain_on_ && in_place_ < 0) in_place_ = chain_place_; mode_ = kPlaying; return; }
             for (int i = 0; i < kSimpleSlots; i++) simple_song_[i] = slot_has_song(kSlots + i, kSongFile), render_pending();

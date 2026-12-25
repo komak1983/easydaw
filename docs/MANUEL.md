@@ -655,7 +655,7 @@ Sur la ligne `GLOBAL`, `VALUE` règle l'ampleur de **toutes les automations**, c
 | `D` **LONGUEUR** | la durée de ce passage : une demi-mesure, 1, 2 ou 4 mesures |
 | `STEP` tenu + `TRK` ou pads 1-4 | une piste ou un bloc coupé à cette place seulement : le morceau, lui, ne change pas |
 | `FUNC + ▲ / ▼`, `FUNC + ◀ / ▶` | copier, coller la place (ou le morceau pris dans une liste) ; la doubler à côté |
-| `CLR` | une fois : ôte la place (le morceau reste) ; tenu : vide la song, après une question ; + `STEP` : les réglages de cette place par défaut. `FUNC + CLR` annule |
+| `CLR` | une fois : ôte la place (le morceau reste) ; tenu : vide la song, après une question ; + `STEP` : les réglages de cette place par défaut. `FUNC + CLR` annule, `FUNC + OK` refait (une seule fois en arrière) |
 
 ### Jouer la song
 

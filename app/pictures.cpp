@@ -332,11 +332,11 @@ void draw_picture(enaga::Canvas &canvas, Picture pic, int x, int y, int w, int h
         p.box(0, high - high * (122 - 30 * a / 138) / 128 - 1, wide, 1, p.faint);
         break;
     }
-    case kPicPump: {                                   // down at each kick, then back up
+    case kPicPump: {                                   // down at each kick, then back up (c: open at each kick, then closed)
         const int half = wide / 2;
         for (int k = 0; k < 2; k++)
             for (int i = 0; i < wide; i++) {
-                const int left = most(0, 128 - i % half * 150 / half), up = high - (high - 2) * a / 127 * left / 128 * left / 128;
+                const int left = most(0, 128 - i % half * 150 / half), kick = left * left / 128, up = high - (high - 2) * a / 127 * (c ? 128 - kick : kick) / 128;
                 if (k == 0) p.hill(i, up);
                 else p.trace(i, high - up, p.ink);
             }

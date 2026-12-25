@@ -1416,9 +1416,13 @@ void easydaw_band(float *restrict x, const float *restrict tops, const float *re
     for (uint32_t i = 0; i < n; i++) x[i] = (tops[i] - lows[i]) * k;
 }
 
-// BAISSE: lower under the kick.
-void easydaw_duck(float *restrict x, const float *restrict duck, uint32_t n, float a) {
-    for (uint32_t i = 0; i < n; i++) x[i] *= 1.0f - a * duck[i];
+// POMPE: lower under the kick (base 1, slope under 0), or open under it only (base down to 0, slope up to 1), both gliding.
+void easydaw_duck(float *restrict x, const float *restrict duck, uint32_t n, float base, float slope, float dbase, float dslope) {
+    for (uint32_t i = 0; i < n; i++) {
+        const float k = (float)(int32_t)i;
+        const float b = base + k * dbase, d = duck[i];
+        x[i] *= b + d * ((slope + k * dslope) + (1.0f - b) * (1.0f - d));   // (opening: wide at once, 2 d - d d)
+    }
 }
 
 // The kick followed (its lows): duck[] 0..1. state = {lp, env}.

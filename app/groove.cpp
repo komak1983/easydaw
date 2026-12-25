@@ -4570,13 +4570,28 @@ float Groove::autopan(int t) const {
 
 // HACHE (PISTE C3): the track cut in time, half of each length off (a little ramp: no click); POMPE (C2, BAISSE before): the track
 // lower under the kick (the drums' lows, followed: hand-played kicks too, any kick). duck: false for the kick itself.
-void Groove::track_time(int track, float *mono, uint32_t n, bool duck, bool duck_only, float *side) {
-    const int d = track == kDrums ? 0 : strip_now(track, kDuck), hache = strip_now(track, kHache), c = chop_choice(hache);   // (the drums': PUNCH)
-    if (duck && d > 0) {
-        const float a = 0.95f * float(d) * (1.0f / float(kSoundMax));
-        easydaw_duck(mono, duck_ + part_from_, n, a);
-        if (side) easydaw_duck(side, duck_ + part_from_, n, a);
+// To the left (simon, 25 Dec) the other way round: closed, open while the kick sounds. The amount glides by steps of 64 frames
+// (however long the block: the two chains the same), so neither a step's movement nor crossing 0 clicks.
+void Groove::pump(int track, float *x, float *side, uint32_t n) {
+    const int d = strip_now(track, kDuck);
+    const float want = float(d) * ((d > 0 ? 0.95f : 1.0f) / float(kSoundMax));
+    float a = pump_[track];
+    const float *duck = duck_ + part_from_;
+    for (uint32_t done = 0; done < n;) {
+        if (a == want && a == 0.0f) break;
+        const uint32_t some = a == want ? n - done : n - done < kHalfFrames ? n - done : kHalfFrames;
+        const float was = a, off = want - a;
+        a = off < 0.004f && off > -0.004f ? want : a + 0.2f * off;
+        const float one = 1.0f / float(some), base = was < 0.0f ? 1.0f + was : 1.0f, dbase = ((a < 0.0f ? 1.0f + a : 1.0f) - base) * one;
+        easydaw_duck(x + done, duck + done, some, base, -was, dbase, (was - a) * one);   // (loops.ti.c)
+        if (side) easydaw_duck(side + done, duck + done, some, base, -was, dbase, (was - a) * one);
+        done += some;
     }
+    pump_[track] = a;
+}
+void Groove::track_time(int track, float *mono, uint32_t n, bool duck, bool duck_only, float *side) {
+    const int hache = strip_now(track, kHache), c = chop_choice(hache);   // (the drums': PUNCH)
+    if (duck && track != kDrums) pump(track, mono, side, n);
     float shut = chop_gain_[track];
     if (duck_only || (c == 0 && !chopping(track))) return;
     // Each length a swell (simon: musical, not a square): up in 5 ms at its start (simon), held full for a quarter of the
@@ -4671,7 +4686,7 @@ bool Groove::work_ahead(bool brief) {
             const uint32_t at = done_[t], jobs = brief || at / kJobHalves % 2 != 0 ? 1 : 2, end = at + jobs * kJobHalves;
             if (int32_t(at - playing_) <= 0 || int32_t(halves_ - end) < 0) continue;
             if (t == live_track_ || touched_[t] > 0 || (brief && t == kDrums)) continue;
-            const bool ducks = t != kDrums && strip_now(t, kDuck) != 0;
+            const bool ducks = t != kDrums && (strip_now(t, kDuck) != 0 || pump_[t] != 0.0f);
             const uint32_t turn = ducks && !drums_live ? 0u : uint32_t(k) & 1u;   // (the drums are first: those under them just after)
             const bool first = (at / (2 * kJobHalves) & 1u) == turn;
             if (first == (begun != 0)) continue;
@@ -4862,7 +4877,7 @@ void Groove::mix_drums(float *left, float *right, uint32_t from, uint32_t n) {
     float gains[kSoundCount];
     uint32_t sounding = 0;
     bool ducking = false;                              // (a track's BAISSE on: the drums' lows followed for it)
-    for (int t = 1; t < kTrackCount && !ducking; t++) ducking = strip_now(t, kDuck) > 0;   // (the drums' own lane: PUNCH)
+    for (int t = 1; t < kTrackCount && !ducking; t++) ducking = strip_now(t, kDuck) != 0 || pump_[t] != 0.0f;   // (the drums' own lane: PUNCH)
     const TrackTone kit = track_tone(kDrums);
     const float worn = float(son(kDrums, 2)) * 0.1f;
     const int8_t *const kit_lane = cols_ + kColStrip + strip_lane(kDrums, kKitFlange);

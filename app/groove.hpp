@@ -1166,11 +1166,11 @@ public:
     static constexpr int chop_middle(int c) { return c < 0 ? -chop_middle(-c) : c == 0 ? 0 : 1 + ((c - 1) * kSoundMax + kSoundMax / 2) / (kChopChoices - 1); }
     // ENV FILTRE is two-way, -64 (each note closes the filter) to 64 (opens it); the others 0-127.
     // Both ways whole, -127 to 127: HACHE (left, off the beat), and the effects that work another way on the left (simon,
-    // 25 Dec): FLANGER (a track's, each drum's).
+    // 25 Dec): FLANGER (a track's, each drum's), POMPE (the drums' lane is PUNCH, -64 to 64).
     static constexpr bool strip_far(int l) {
         if (l < 0 || l >= kTrackCount * kStripSettings) return l >= kTrackCount * kStripSettings && l < kTrackCount * kStripSettings + kRows * 2 && (l - kTrackCount * kStripSettings) % 2 == 0;
         const int k = l % kStripSettings;
-        return k == kHache || k == kFlanger;
+        return k == kHache || k == kFlanger || (k == kDuck && l / kStripSettings != kDrums);
     }
     static constexpr bool strip_two_way(int l) {   // (and the drums' PUNCH, on their POMPE's lane)
         return l < kTrackCount * kStripSettings && (l % kStripSettings == kFilterEnv || l % kStripSettings == kBend || l % kStripSettings == kEchoFall || l % kStripSettings == kRobotVoice || l == kDrums * kStripSettings + kDuck ||
@@ -2870,6 +2870,8 @@ private:
     void crunch(float *x, uint32_t n, float amount, float worn, FuzzState &s, bool half);
     FuzzState track_fuzz_[kTrackCount + 1];           // PISTE's CRUNCH, a track each (+ the drums' right)
     float kick_lp_ = 0.0f, kick_env_ = 0.0f;          // BAISSE: the drums' lows, followed
+    float pump_[kTrackCount] = {};                    // POMPE's amount as it glides (under 0: open under the kick only)
+    void pump(int track, float *x, float *side, uint32_t n);
     float punch_ = 0.0f, punch_fast_ = 0.0f, punch_slow_ = 0.0f, punch_hold_ = 0.0f, punch_gain_ = 1.0f;   // PUNCH (the drums' PISTE C): its amount, its followers, its gain
     void punch(float *left, float *right, uint32_t n);
     float duck_[kRingJobs * kJobFrames] = {};             // (how much under the kick, this block: 0 to 1)

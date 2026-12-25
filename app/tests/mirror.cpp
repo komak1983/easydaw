@@ -118,11 +118,42 @@ void flanger(Checks &t) {
     g->set_strip(kPad, Groove::kFlanger, -200), g->record_strip(kPad, Groove::kFlanger, 3, -100), g->set_strip(kPad, Groove::kWidth, -20);
     t.check("FLANGER's range, kept and recorded; the others' as before", g->strip_get(kPad, Groove::kFlanger) == -127 && g->strip_movement(kPad, Groove::kFlanger, 3) == -100 && g->strip_get(kPad, Groove::kWidth) == 0);
 }
+
+void pump(Checks &t) {
+    auto take = [](auto v, bool kicks) {               // (a held chord on the left, the drums on the right)
+        auto g = made();
+        held(*g);
+        g->set_track_pan(kDrums, kPanMax), g->set_track_pan(kPad, -kPanMax);
+        if (kicks) for (int s = 0; s < 16; s += 4) g->set_step(kDrums, 0, s, true);
+        return played(*g, 4.0, [&](int i) { g->set_strip(kPad, Groove::kDuck, v(i)); });
+    };
+    auto still = [](int v) { return [v](int) { return v; }; };
+    const auto dry = take(still(0), true), left = take(still(-127), true), right = take(still(127), true);
+    // Beats of half a second: just after the kick, and just before the next one.
+    auto part = [](const std::vector<float> &x, double from, double to) {
+        double e = 0;
+        for (int b = 2; b < 8; b++) { const double v = rms(x, b * 0.5 + from, b * 0.5 + to); e += v * v; }
+        return std::sqrt(e / 6);
+    };
+    const double on = part(left, 0.03, 0.08) / part(dry, 0.03, 0.08), off = part(left, 0.4, 0.48) / part(dry, 0.4, 0.48);
+    const double on_r = part(right, 0.03, 0.08) / part(dry, 0.03, 0.08), off_r = part(right, 0.4, 0.48) / part(dry, 0.4, 0.48);
+    std::printf("  POMPE left: %.2f under the kick, %.3f before the next; right: %.2f, %.2f\n", on, off, on_r, off_r);
+    t.check("POMPE left: open under the kick only", on > 0.65 && off < 0.12);
+    t.check("POMPE right: as before", on_r < 0.6 && off_r > 0.9);
+    t.below("POMPE all the way left, no drums: silent", rms(take(still(-127), false), 1, 4) / rms(dry, 1, 4), 0.001);
+    const auto across = take([](int i) { return i / 47 % 2 ? 127 : -127; }, true);
+    std::printf("  POMPE thrown from one end to the other: corner %.5f (without %.5f)\n", corner(across, 24000), corner(dry, 24000));
+    t.below("POMPE from one side to the other: no jump", corner(across, 24000), 0.01);
+    auto g = made();
+    g->set_strip(kPad, Groove::kDuck, -127), g->set_strip(kDrums, Groove::kDuck, -127);
+    t.check("POMPE -127 to 127, the drums' PUNCH -64 to 64", g->strip_get(kPad, Groove::kDuck) == -127 && g->strip_get(kDrums, Groove::kDuck) == -64);
+}
 }  // namespace
 
 int main() {
     Checks t;
     comb(t);
     flanger(t);
+    pump(t);
     return t.finish();
 }

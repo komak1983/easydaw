@@ -2784,6 +2784,7 @@ public:
             v.b = b < 0 ? 0 : 127 - v.b;               // (ECHANT: right, nothing left out)
             if (song_owner()) { const int at = target_value(t); v.a = at < 0 ? -at : at, v.c = at < 0; }   // (TRITURE: in the song's place, or added)
             break;
+        case kPicPump: v.c = v.a < 63, v.a = (v.a < 63 ? 63 - v.a : v.a - 63) * 127 / 64; break;   // (left: open under the kick only)
         case kPicComb: { const int at = target_value(t); v.a = at < 0 ? -at : at, v.c = at < 0; break; }   // (left: the odd harmonics alone)
         case kPicStutter: case kPicCrunch: if (b < 0) v.b = 0; break;
         default: break;

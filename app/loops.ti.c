@@ -2236,6 +2236,18 @@ void easydaw_unhiss(float *restrict x, uint32_t n, float *restrict lp, float dow
     }
     lp[0] = a, lp[1] = b;
 }
+// TENSION on a recorded sound: what is under 700 Hz at one gain, over 4 kHz at another, the mids as they are. Both glide.
+void easydaw_choke(float *restrict x, uint32_t n, float *restrict lp, float low, float dlow, float high, float dhigh) {
+    float a = lp[0], b = lp[1];
+    for (uint32_t i = 0; i < n; i++) {
+        const float v = x[i];
+        a += 0.168f * (v - a);
+        b += 0.649f * (v - b);
+        x[i] = b + (low - 1.0f) * a + high * (v - b);
+        low += dlow, high += dhigh;
+    }
+    lp[0] = a, lp[1] = b;
+}
 // To the right: a breath, its gain gliding. Returns the noise's seed.
 uint32_t easydaw_hit_breath(float *restrict x, uint32_t n, float *restrict lp, float gain, float dg, uint32_t seed) {
     float a = lp[0];

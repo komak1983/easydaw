@@ -3024,7 +3024,7 @@ EASYDAW_STEP_CODE void Groove::start(int track, int row, float velocity, int ste
                             float(value(kDrums, row, kFilter, step)) * 0.01f, amount(kDrums, row, kFx2, step),   // ENVELOPPE
                             float(drum_synth(row, 0, step) + tint) * (1.0f / 127.0f), float(drum_synth(row, 1, step)) * (1.0f / 64.0f),
                             float(drum_synth(row, 2, step)) * (1.0f / 127.0f), float(drum_synth(row, 3, step)) * (1.0f / 127.0f),
-                            float(drum_synth(row, 4, step)) * (1.0f / 64.0f), float(drum_synth(row, 5, step)) * (1.0f / 64.0f),
+                            float(drum_synth(row, 4, step)) * (1.0f / 64.0f), float(tension_notch(drum_synth(row, 5, step))) * (1.0f / 24.0f),
                             float(drum_body(row, 0, step)) * (1.0f / 127.0f), float(drum_body(row, 1, step)) * (1.0f / 127.0f),   // FORME, TENUE
                             sample_length_[row] > 1 ? drum_cut(row, 0, step) : 0.0f, sample_length_[row] > 1 ? drum_cut(row, 1, step) : 1.0f);   // DEBUT, FIN
     } else if (is_voice(track)) {
@@ -3334,7 +3334,7 @@ EASYDAW_STEP_CODE void Groove::start_voice(int track, int row, float velocity, i
                        velocity, float(value(track, row, kFilter, step)) * 0.01f, grain, cloud, reverse, robot, shape);
     if (mode == kChop && (slowed.more != 0.0f || slowing_any_)) slowing_[pick] = slowed, slowing_any_ = true;
     if (mode == kLoop) voices[pick].set_brake(with(kPadFrom, voice_setting(track, kVoiceFrom, step)));   // ARRET BANDE
-    if (mode == kChop) {                                 // CHUTE HAUT: up to two octaves off at the start, as the drums'
+    if (mode == kChop) {                                 // CHUTE HAUTEUR: up to two octaves off at the start, back on its note in 0.1 s
         const int fall = with(kPadFrom, voice_setting(track, kVoiceFrom, step), -64, 64);
         if (fall != 0) voices[pick].come_from(float(fall) * (24.0f / 64.0f), 0.04f);
     } else if (mode == kMelody) {                        // GLISSE: from the note before (a chord's: all from the one before it)

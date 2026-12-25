@@ -1402,7 +1402,7 @@ public:
     static constexpr int kSynthT = 26;            // a drum pad held: that drum's TIMBRE BRUIT VARIATION DISTO (26-29)
     static constexpr int kStripT = 42;            // PISTE of TRK 2-4: Groove's strip settings, 42 + k
     static constexpr int kFlangeT = 53;           // a drum's FLANGER, TEMPS FLANG (the drum chosen)
-    static constexpr int kSynthT2 = 55;           // a drum pad held: its CLIC and CHUTE (55-56: synth 4-5)
+    static constexpr int kSynthT2 = 55;           // a drum pad held: its CLIC and TENSION (55-56: synth 4-5)
     // A drum's own synthesis setting (0-5) from a target; -1 for others.
     static int drum_k(int t) { return t >= 26 && t < 30 ? t - 26 : t >= kSynthT2 && t < kSynthT2 + 2 ? t - kSynthT2 + 4 : -1; }
     static constexpr int kDuckT = 57, kChopT = 58;   // PISTE C: POMPE (was BAISSE), HACHE (every track)
@@ -1501,7 +1501,7 @@ public:
         static const int8_t kPadD[] = {39, 39, 39, 39, kModT2 + 1, 39, 39, 39, 39, 39};                                  // DURETE (CHOEUR: VOYELLE)
         static_assert(sizeof kBassD == kBassModelCount - 1 && sizeof kPianoD == kPianoModelCount - 1 && sizeof kPadC == kPadModelCount - 1 && sizeof kPadD == kPadModelCount - 1);
         switch (kind) {
-        case kDrums: return k == 1 ? int(kFlangeT) : k == 2 ? (i == kKitPercussion || i == kKitNature ? int(kSynthT) : kSynthT2 + 1) : 6;        // FLANGER, CHUTE HAUTEUR (PERCUS, NATURE: TIMBRE SON), CRUNCH SON
+        case kDrums: return k == 1 ? int(kFlangeT) : k == 2 ? (i == kKitPercussion || i == kKitNature ? int(kSynthT) : kSynthT2 + 1) : 6;        // FLANGER, TENSION (PERCUS, NATURE: TIMBRE SON), CRUNCH SON
         case kBass: return k == 1 ? 7 : kBassD[i];                                                               // WAH
         case kPiano: return k == 1 ? 6 : k == 2 ? 38 : kPianoD[i];                                               // TREMOLO, DECLIN
         case kPad: return k == 1 ? 6 : k == 2 ? kPadC[i] : kPadD[i];                                             // VAGUE
@@ -1641,9 +1641,9 @@ public:
         // FIN A3-A4), an instrument's own ones take the free places; an effect's settings side by side.
         if (pencil_synth() || menu_synth()) {
             static const int8_t kSynth[kTrackCount][4][4] = {
-                {{26, 27, 28, 3}, {kFlangeT, kFlangeT + 1, kRingT, kRingT + 1}, {55, 56, 7, kBodyT + 1}, {kBodyT, 29, 6, 10}},   // the drum chosen: TIMBRE SON DOSE BRUIT VARIATION FILTRE / FLANGER TEMPS ANNEAU NOTE / ATTAQUE CLIC CHUTE ENVELOPPE TENUE / FORME DISTO SON CRUNCH SON ABIME
+                {{26, 27, 28, 3}, {kFlangeT, kFlangeT + 1, kRingT, kRingT + 1}, {55, 56, 7, kBodyT + 1}, {kBodyT, 29, 6, 10}},   // the drum chosen: TIMBRE SON DOSE BRUIT VARIATION FILTRE / FLANGER TEMPS ANNEAU NOTE / ATTAQUE CLIC TENSION ENVELOPPE TENUE / FORME DISTO SON CRUNCH SON ABIME
                 {{34, 41, 35, 51}, {50, 8, 7, 11}, {37, 38, 10, 9}, {39, 40, kBassWidthT, 36}},           // bass: BRILLANT (COUPURE) RESONANCE SUB OCTAVE + / VIBRATO SYNC WAH BALAYE / ATTAQUE RELACHE CLAQUE (CONTREBAS: ARCHET) GLISSE / FORME DISTO OSC LARGEUR DETUNE
-                {{7, kRobotVoiceT, 22, 23}, {50, kVibDelayT, kTremT, kTremRateT}, {8, 9, 49, 51}, {24, kBassWidthT, 6, kUnisonT}},   // SPLIT: ROBOT VOIX ROBOT DEBUT FIN / VIBRATO RETARD VIB TREMOLO RYTHME TREMOLO / ATTAQUE RELACHE SCRATCH CHUTE HAUT / ENVERS VARIATION BEGAIE ACCELERE
+                {{7, kRobotVoiceT, 22, 23}, {50, kVibDelayT, kTremT, kTremRateT}, {8, 9, 49, 51}, {24, kBassWidthT, 6, kUnisonT}},   // SPLIT: ROBOT VOIX ROBOT DEBUT FIN / VIBRATO RETARD VIB TREMOLO RYTHME TREMOLO / ATTAQUE RELACHE SCRATCH CHUTE HAUTEUR / ENVERS VARIATION BEGAIE ACCELERE
                 {{34, 37, 36, 41}, {38, kVibDelayT, 6, 10}, {8, 9, 40, 39}, {kModT2, kModT2 + 1, kModT2 + 2, 35}},   // pad: BRILLANT RESONANCE SUB OCTAVE + / VIBRATO RETARD VIB VAGUE RYTHME VAGUE / ATTAQUE RELACHE PARTIELS (VIOLONCEL: ARCHET) DURETE / SOUFFLE VOYELLE EVOLUTION DETUNE
                 {{8, 39, 40, 41}, {50, 36, 6, 10}, {37, 9, 38, 34}, {kModT2, kModT2 + 1, kModT2 + 2, 35}},   // piano: BRILLANT INHARMONIE SUB OCTAVE + / VIBRATO TON TREMOLO RYTHME TREMOLO / ATTAQUE RELACHE DECLIN DURETE / MARTEAU CORPS TENUE DETUNE
                 {{kUnisonT, kUnisonGapT, 22, 23}, {24, kBassWidthT, kTremT, kTremRateT}, {8, 9, 49, 51}, {6, 10, 7, 11}},   // KEY: UNISSON ECART DEBUT FIN / ENVERS VARIATION TREMOLO RYTHME TREMOLO / ATTAQUE RELACHE SCRATCH GLISSE / GRAIN TAILLE NUAGE HAUT NUAGE (the granular four together, simon 23 Dec)
@@ -1934,7 +1934,7 @@ public:
         if (t < 12) return sound_name(track_, t - 8);
         if (t < 16) return has_tones() ? kToneNames[t - 12] : "-";
         if (drum_k(t) >= 0) {
-            static const char *const kDrumSynthNames[6] = {"TIMBRE SON", "DOSE BRUIT", "VARIATION", "DISTO SON", "ATTAQUE CLIC", "CHUTE HAUTEUR"};
+            static const char *const kDrumSynthNames[6] = {"TIMBRE SON", "DOSE BRUIT", "VARIATION", "DISTO SON", "ATTAQUE CLIC", kTensionName};
             return kDrumSynthNames[drum_k(t)];
         }
         if (t == kVibDelayT) return "RETARD VIB";
@@ -2002,7 +2002,24 @@ public:
     bool reverse_target(int t) const { return t == 24 && !song_owner() && is_voice(track_); }
     bool scratch_target(int t) const { return is_voice(track_) && t == kStripT + Groove::kScratch; }
     bool wah_param(int p) const { return p == kFx2 && groove_.param_min(track_, p) < 0; }   // the bass's WAH, both ways
-    bool split_fall(int t) const { return track_ == kVoice && t == kStripT + Groove::kVoiceFrom; }   // SPLIT's CHUTE HAUT, two ways
+    // TENSION (the drums): 24 notches each way; a kick's or a tom's, semitones.
+    static constexpr const char *kTensionName = "TENSION";
+    bool tension_target(int t) const { return !song_owner() && (kit_k(t) == Groove::kKit + 5 || drum_k(t) == 5); }
+    void tension_turn(int t, int delta) {
+        const int kit = kit_k(t);
+        int was = target_value(t);
+        if (step_held_ >= 0) {                         // (the step's own, or what it starts from)
+            const int m = groove_.synth_movement(kDrums, selected_[kDrums], 5, held_at(track_));
+            was = m != kNoMovement ? m : groove_.synth_get(kDrums, selected_[kDrums], 5);
+        }
+        const int n = Groove::tension_notch(was) + delta;
+        delta = Groove::tension_kept(n < -24 ? -24 : n > 24 ? 24 : n) - was;
+        exact_turn_ = true;
+        if (kit >= 0) strip_value_turn(kit, delta, kTensionName);
+        else synth_turn(kDrums, 5, delta, kTensionName);
+        exact_turn_ = false;
+    }
+    bool split_fall(int t) const { return track_ == kVoice && t == kStripT + Groove::kVoiceFrom; }   // SPLIT's CHUTE HAUTEUR, two ways
     bool target_signed(int t) const {
         if (song_owner()) return song_signed(t);
         if (kit_target(t) >= 0) return true;
@@ -2098,6 +2115,7 @@ public:
         if (step_held_ < 0) last_target_ = cut_target(t) ? -1 : t, last_owner_ = assign_owner();   // (DEBUT, FIN: one drum's, never a track's A-D)
         seen_target_ = t, seen_owner_ = assign_owner(), seen_until_ = now_ + kSeenMs;   // (its picture in the group shown)
         hear_setting();
+        if (tension_target(t)) { tension_turn(t, delta); return; }
         if (const int k = pad_strip(t); k >= 0) { pad_turn(t, k, delta); return; }
         // NOTE PEIGNE (GLOBAL, an octave of the GAMME each way): one notch a note, to its last.
         if (song_owner() && t == kMasterCombNote) {
@@ -2439,6 +2457,7 @@ public:
             return;
         }
         if (kit_target(t) >= 0) { *hi = Groove::kit_most(kit_target(t)), *lo = -*hi; return; }
+        if (tension_target(t)) { *lo = -64, *hi = 64; return; }
         if (kit_k(t) >= 0) { *hi = kit_far(kit_k(t)), *lo = kit_two_way(kit_k(t)) ? -*hi : 0; return; }
         if (tape_speed(t)) *lo = -Groove::kTapeFar, *hi = Groove::kTapeFar;   // (first: it takes ECHO FIN's place below)
         else if (t < 8) { const int p = effect_param(t % 4, t >= 4); *lo = groove_.param_min(track_, p), *hi = kParamMax[p]; if (length_target(t)) *hi = length_add_most(groove_.kind(track_)), *lo = -*hi; else if (p == kLength) *hi = length_most(groove_.kind(track_)); }
@@ -2606,8 +2625,9 @@ public:
         out[n] = '%', out[n + 1] = 0;
     }
     void target_text(char *out, int t) {
-        const int v = target_value(t);
+        int v = target_value(t);
         if (tape_speed(t)) { tape_text(out, v); return; }
+        if (tension_target(t)) v = Groove::tension_notch(v);
         if (reverse_target(t)) {
             const char *n = tr(v > 0 ? "OUI" : "NON");
             int i = 0;
@@ -10087,6 +10107,7 @@ private:
         show_until_ = now_ + kShowMs, free_until_ = 0;
     }
     void show_value(const char *name, int v, bool sign) {
+        if (same_text(name, kTensionName)) v = Groove::tension_notch(v), sign = true;
         int room = 21 - 2;                               // the line's 21 letters, less the space and the number (its name whole)
         for (int left = v < 0 ? -v : v; left >= 10; left /= 10) room--;
         if (v < 0 || (sign && v > 0)) room--;

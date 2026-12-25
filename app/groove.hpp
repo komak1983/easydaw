@@ -873,7 +873,10 @@ public:
     // piano DURETE DETUNE TON ATTAQUE DECLIN INHARMONIE BRUIT OCTAVE, pad and the rest BRILLANT DETUNE BRUIT RESONANCE
     // VIBRATO HARMONIQUES PARTIELS OCTAVE (see mod_mix). Their values and the live block's movements: a small file.
     static constexpr int kDrumSynth = 6, kMelodicSynth = 15, kSynthLanes = kRows * kDrumSynth + kMelodicCount * kMelodicSynth;
-    static constexpr int kSynthMin[kDrumSynth] = {0, -64, 0, 0, -64, -64}, kSynthMax[kDrumSynth] = {127, 64, 127, 127, 64, 64};   // + ATTAQUE CLIC, CHUTE HAUTEUR
+    // TENSION in 24 notches each way (kept -64 to 64), a kick's or a tom's semitones: what is shown and heard; and the way back, for a knob.
+    static constexpr int tension_notch(int v) { return (v * 24 + (v < 0 ? -32 : 32)) / 64; }
+    static constexpr int tension_kept(int n) { return (n * 64 + (n < 0 ? -12 : 12)) / 24; }
+    static constexpr int kSynthMin[kDrumSynth] = {0, -64, 0, 0, -64, -64}, kSynthMax[kDrumSynth] = {127, 64, 127, 127, 64, 64};   // + ATTAQUE CLIC, TENSION
     static constexpr int synth_lane(int track, int row, int k) {
         return track == kDrums ? (k >= 0 && k < kDrumSynth ? (row & (kRows - 1)) * kDrumSynth + k : -1)
              : melodic_slot(track) >= 0 && k >= 0 && k < kMelodicSynth ? kRows * kDrumSynth + melodic_slot(track) * kMelodicSynth + k : -1;
@@ -1111,7 +1114,7 @@ public:
     // As made: 0 (off), FREQUENCE 127 (wide open).
     // The voices' lanes of settings they have no use for hold their own: VIBRATO and RETARD VIB as the others', and
     static constexpr int kScratch = kArpSpeed;         // the voices' SCRATCH (C3, -64..64): the hand on the sound, 12 ms a unit; 0: let go
-    static constexpr int kVoiceFrom = kBassOctave;      // SPLIT: CHUTE HAUT (C4, -64..64); KEY: GLISSE (C4); LOOPER: ARRET BANDE (C4)
+    static constexpr int kVoiceFrom = kBassOctave;      // SPLIT: CHUTE HAUTEUR (C4, -64..64); KEY: GLISSE (C4); LOOPER: ARRET BANDE (C4)
     static constexpr int kVoiceVary = kBassWidth;       // SPLIT, KEY: VARIATION (D2)
     static constexpr int kSplitSlow = kUnison;          // SPLIT: ACCELERE (D4), as the LOOPER's (kept the other way round: over 0 it slows down); its UNISSON is KEY's only
     // ANNEAU's note (NOTE ANNEAU, 0-127): the GAMME's notes over 5 octaves, as MIDI. As made, near the middle.

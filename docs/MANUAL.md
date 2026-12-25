@@ -221,7 +221,7 @@ On the drums, it sets the whole kit, over each sound's own settings (shown as `+
 |---|---|---|---|---|---|---|---|
 | **A TIMBRE** | SND TIMBRE, NOISE MIX, VARIATION, FILTER | CUTOFF, RESONANCE, SUB, OCTAVE + | BRIGHT, INHARMONIC, SUB, OCTAVE + | BRIGHT, RESONANCE, SUB, OCTAVE + | ROBOT, ROBOT VOX, START, END | UNISON, SPREAD, START, END | ROBOT, ROBOT VOX, START, END |
 | **B MOTION** | FLANGER, FLANGE TIME, RING, RING NOTE | VIBRATO, SYNC, WAH, SWEEP | VIBRATO, TONE, TREMOLO, TREM RATE | VIBRATO, VIB DELAY, WAVE, WAVE RATE | VIBRATO, VIB DELAY, TREMOLO, TREM RATE | REVERSE, VARIATION, TREMOLO, TREM RATE | VIBRATO, VIB DELAY, TREMOLO, TREM RATE |
-| **C ENVELOPE** | CLICK ATTACK, PITCH DROP, ENVELOPE, SUSTAIN | ATTACK, RELEASE, SLAP, GLIDE | ATTACK, RELEASE, DECAY, HARDNESS | ATTACK, RELEASE, PARTIALS, HARDNESS | ATTACK, RELEASE, SCRATCH, PITCH DROP | ATTACK, RELEASE, SCRATCH, GLIDE | ATTACK, RELEASE, SCRATCH, TAPE STOP |
+| **C ENVELOPE** | CLICK ATTACK, TENSION, ENVELOPE, SUSTAIN | ATTACK, RELEASE, SLAP, GLIDE | ATTACK, RELEASE, DECAY, HARDNESS | ATTACK, RELEASE, PARTIALS, HARDNESS | ATTACK, RELEASE, SCRATCH, PITCH DROP | ATTACK, RELEASE, SCRATCH, GLIDE | ATTACK, RELEASE, SCRATCH, TAPE STOP |
 | **D WAVE** (SPLIT, LOOPER: **PLAYBACK**; KEY: **GRAIN**) | SHAPE, SND DIST, SND CRUNCH, WRECK | SHAPE, OSC DIST, PULSE WIDTH, DETUNE | HAMMER, BODY, SUSTAIN, DETUNE | BREATH, VOWEL, EVOLVE, DETUNE | REVERSE, VARIATION, STUTTER, SPEED UP | GRAINS, GRAIN SIZE, CLOUD, CLOUD TUNE | REVERSE, STUT ENV, STUTTER, SPEED UP |
 
 #### The whole track, or a single pad
@@ -237,6 +237,7 @@ On the drums, it sets the whole kit, over each sound's own settings (shown as `+
 
 - `SHAPE` squares the sound off, from round to 8-bit, without making it louder (on the `BLIP` kit's sounds, already square, it rounds them).
 - `SUSTAIN` keeps the hit at its loudest, up to half a second, before it dies away: a kick becomes a bass. It holds the sound's note; the noise is held only on sounds that are nothing but noise, such as the hi-hat.
+- `TENSION` tightens the skin to the right, slackens it to the left, without softening the hit. Kicks and toms: the note of the body alone, a semitone per notch, two octaves at most (to tune it to the bass without touching the hit). Snare, from the hit on: drier and choked to the right, almost a rim shot; lower and longer to the left. Hats, cymbals and claps: higher and shorter to the right, darker and more open to the left.
 - On a sound of your own, recorded or imported, the same knobs do the same thing with what is in the sound: see [Your own drum sounds](#your-own-drum-sounds).
 - `RING` multiplies the sound by a note, from a bell's ringing to a robot's voice; `RING NOTE` chooses that note in the song's scale, over 5 octaves (recorded step by step, it makes the sound play a small melody). The sound's lows stay intact.
 - `SND DIST`: an overdrive pedal, gentle, that keeps the lows clean.
@@ -276,7 +277,7 @@ On the drums, it sets the whole kit, over each sound's own settings (shown as `+
 
 - `REVERSE`: the sound played backwards, on to the right, off to the left.
 - `GLIDE` (KEY): the note starts from the previous one.
-- `PITCH DROP` (SPLIT, as on the drums): 0 in the middle; to the right, the sound starts higher and falls to its note; to the left, it starts lower and rises.
+- `PITCH DROP` (SPLIT): 0 in the middle; to the right, the sound starts higher and falls to its note; to the left, it starts lower and rises.
 - `VARIATION`: each hit a little different (start, pitch, velocity).
 - `SCRATCH`: a hand on the record. Turning left pulls the playhead back, right pushes it forward; with the hand still, the record stops. Let go for a quarter of a second, the knob returns to 0 and the sound goes on; a LOOPER loop picks up exactly in time. With `REC`, the gesture is recorded, one position per step: it plays back a little less finely. With `GRAINS`, the hand turns the sound as you hear it, grains and all, forward and backward.
 - `TREMOLO` = the volume goes up and down; `TREM RATE` fully left = a slow random drift, then a real tremolo, up to a crackle (40 times a second).
@@ -348,7 +349,7 @@ Each drum pad can play a sound of your own: recorded with the microphone (hold `
 | `SND TIMBRE` | darker | brighter, with harmonics, at the same volume |
 | `NOISE MIX` | takes away the hiss and the highs above 1.5 kHz | adds a hiss that follows the sound's volume |
 | `CLICK ATTACK` | softens the attack | strengthens it |
-| `PITCH DROP` | the pitch rises at the start of the hit | it falls at the start of the hit |
+| `TENSION` | slacker: the body lower, or longer | tighter: higher, or choked and dry |
 | `SHAPE`, `SND DIST` | | squarer; more saturated |
 | `SUSTAIN` | | holds the sound in a loop, half a second at most |
 
@@ -485,7 +486,7 @@ Outside the menus, knobs A-D already have 4 settings, with the same roles on eve
 
 | Sound | A | B | C | D |
 |---|---|---|---|---|
-| `DRUMS`, `TECHNO`, `BLIP`, `ANALOG` | FILTER | FLANGER | PITCH DROP | SND CRUNCH |
+| `DRUMS`, `TECHNO`, `BLIP`, `ANALOG` | FILTER | FLANGER | TENSION | SND CRUNCH |
 | `PERC`, `NATURE` | FILTER | FLANGER | SND TIMBRE | SND CRUNCH |
 | `ACID` | CUTOFF | WAH | RESONANCE | OSC DIST |
 | `BASS`, `SOFT`, `PLUCK`, `TUBA` | FILTER | WAH | RESO | OSC DIST |
@@ -776,7 +777,7 @@ Turning a knob shows its name and its picture, large. Holding it puts the settin
 
 | Track | A | B | C | D |
 |---|---|---|---|---|
-| **DRUMS** | FILTER | > DELAY | PITCH DROP | SND CRUNCH |
+| **DRUMS** | FILTER | > DELAY | TENSION | SND CRUNCH |
 | **BASS** | FILTER | WAH | GATE | OSC DIST |
 | **PIANO** | BRIGHT | RELEASE | > DELAY | ARPEGGIO |
 | **PAD** | CHOP | WAVE | > REVERB | HARDNESS |

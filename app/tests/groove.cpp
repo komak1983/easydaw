@@ -360,7 +360,7 @@ void every_check(Checks &t) {
     }
 
     // Every drum of every kit answers each of its six synthesis settings (TIMBRE SON, DOSE BRUIT, VARIATION, DISTO SON,
-    // ATTAQUE CLIC, CHUTE HAUTEUR): lowest against highest. (Left out: PERCUS 8, a bar's modes, has no pitch to drop;
+    // ATTAQUE CLIC, TENSION): lowest against highest. (Left out: PERCUS 8, a bar's modes, has no pitch to drop;
     // TECHNO's kick, driven, hardly shows its noise.) And VAGUE moves the strings, as it does the pad.
     {
         int dead = 0;

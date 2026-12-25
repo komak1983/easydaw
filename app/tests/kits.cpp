@@ -147,7 +147,7 @@ int main() {
         put(*g, hiss);
         const auto plain = hit(*g, 0.7);
         const std::string what = hiss ? "a hiss: " : "a kick: ";
-        const char *const names[8] = {"TIMBRE SON", "DOSE BRUIT", "VARIATION", "DISTO SON", "ATTAQUE CLIC", "CHUTE HAUTEUR", "FORME", "TENUE"};
+        const char *const names[8] = {"TIMBRE SON", "DOSE BRUIT", "VARIATION", "DISTO SON", "ATTAQUE CLIC", "TENSION", "FORME", "TENUE"};
         for (int q = 0; q < 8; q++)
             for (int v : {64, -64}) {
                 if (v < 0 && (q == 0 || q == 2 || q == 3 || q > 5)) continue;

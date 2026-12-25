@@ -52,7 +52,7 @@
         if (song_owner()) { static const int8_t kSong[4] = {kMasterFilter, kMasterDub, kMasterStutter, kMasterCrush}; return kSong[k]; }
         const int kind = groove_.kind(track_);
         if (kind == kPad) { static const int8_t kSoft[4] = {kChopT, 6, 5, 39}; return kSoft[k]; }              // HACHE VAGUE REVERB DURETE, VAGUE and DURETE where the whole app has them (simon: brightness, no filter, echo nor arpeggio)
-        if (kind == kDrums && (k == 1 || k == 2)) return k == 1 ? 1 : start_knob(track_, 2);                    // > DELAI; CHUTE HAUTEUR on C, as in the whole app
+        if (kind == kDrums && (k == 1 || k == 2)) return k == 1 ? 1 : start_knob(track_, 2);                    // > DELAI; TENSION on C, as in the whole app
         if (k == 2) return kind == kBass ? 2 : 1;                                                               // > DELAI; the bass: DUREE (simon)
         if (kind == kVoice3) return k == 0 ? int(kFreqT) : k == 1 ? 6 : voice_star<Groove>(kind);                // FILTRE ROBOT - SCRATCH
         if (kind == kVoice2) return k == 0 ? int(kFreqT) : k == 1 ? 6 : voice_star<Groove>(kind);                // FILTRE GRAIN - SCRATCH

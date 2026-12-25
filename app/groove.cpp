@@ -5402,13 +5402,22 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, float *right, int p
     if (kind(track) == kBass) bass_wah(track, mono, n, half);
     }
     if (!(parts & kFxFilter)) return;
-    const int type = filter_family(strip_now(track, kLowCut));
+    int type = filter_family(strip_now(track, kLowCut));
     s.steep += ((filter_steep(strip_now(track, kLowCut)) ? 1.0f : 0.0f) - s.steep) * quick;
     if (s.steep < 0.002f) s.steep = 0.0f;
-    const float freq_to = m >= 0 ? float(value(track, 0, kFilter, played_step_[track][0])) * 0.01f   // (TRK 2-4: their FILTRE, 0-100)
+    float freq_to = m >= 0 ? float(value(track, 0, kFilter, played_step_[track][0])) * 0.01f   // (TRK 2-4: their FILTRE, 0-100)
                                  : float(strip_now(track, kFreq)) * (1.0f / float(kSoundMax));
+    float reso_to = float(strip_now(track, kLowReso)) * (1.0f / 127.0f);
+    if (sweep_) {                                      // (over the middle faster than it fades: this side let go first, then the other)
+        const int side = s.wh > 0.5f ? 2 : 0;
+        if (s.on > 0.0f) { if (type != side) type = side, freq_to = side ? 0.0f : 1.0f, reso_to = 0.0f; }
+        else {                                         // (nothing of it heard yet: at once where it is asked for)
+            s.freq = freq_to, s.reso = reso_to, s.steep = filter_steep(strip_now(track, kLowCut)) ? 1.0f : 0.0f;
+            s.wl = type == 0 ? 1.0f : 0.0f, s.wb = type == 1 ? 1.0f : 0.0f, s.wh = type == 2 ? 1.0f : 0.0f;
+        }
+    }
     s.freq += (freq_to - s.freq) * quick;
-    s.reso += (float(strip_now(track, kLowReso)) * (1.0f / 127.0f) - s.reso) * quick;
+    s.reso += (reso_to - s.reso) * quick;
     s.wl += ((type == 0 ? 1.0f : 0.0f) - s.wl) * quick;
     s.wb += ((type == 1 ? 1.0f : 0.0f) - s.wb) * quick;
     s.wh += ((type == 2 ? 1.0f : 0.0f) - s.wh) * quick;
@@ -5423,7 +5432,8 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, float *right, int p
     if (!s.rising) s.env *= enaga::dsp::exp2(-float(n) * (1.0f / (0.12f * rate)));
     // Wide open as a low-pass without its peak and no envelope: nothing to do (as the instrument was).
     // Coming in or going out, it fades over a block (its drive made it louder at once: a click on the pads, simon).
-    const bool open = type == 0 && s.freq > 0.985f && s.reso < 0.01f && s.wl > 0.99f && strip_now(track, kFilterEnv) == 0;   // (LP24 too: its second stage fades with it)
+    const bool wide = type == 0 ? s.freq > 0.985f && s.wl > 0.99f : sweep_ && type == 2 && s.freq < 0.015f && s.wh > 0.99f;
+    const bool open = wide && s.reso < 0.01f && strip_now(track, kFilterEnv) == 0;   // (LP24 too: its second stage fades with it)
     const float on_was = s.on;
     float on = on_was + ((open ? 0.0f : 1.0f) - on_was) * eased(0.25f, half ? 2 * n : n);   // (over a few blocks)
     on = open && on < 0.002f ? 0.0f : !open && on > 0.998f ? 1.0f : on;
@@ -5463,7 +5473,7 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, float *right, int p
     const float inv = 1.0f / float(n);
     const float dg = (g - gi) * inv, da = (a - ai) * inv, dk = (k - ki) * inv, db = (back - bi) * inv;
     const float dl = (wl - li) * inv, dp = (wb - pi) * inv, dh = (wh - hi) * inv, don = (on - oi) * inv;
-    const float l0 = li, h0 = hi;                                               // (the 24 dB stage glides the same)
+    const float h0 = hi;                                               // (the 24 dB stage glides the same)
     s.g_was = g, s.a_was = a, s.k_was = k, s.back_was = back, s.wl_was = wl, s.wb_was = wb, s.wh_was = wh;
     float glide[16] = {gi, ai, ki, bi, li, pi, hi, oi, dg, da, dk, db, dl, dp, dh, don};
     float s1, s2;
@@ -5491,9 +5501,9 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, float *right, int p
     if (s.steep > 0.0f) {
         const float k2 = 1.414f, a2 = 1.0f / (1.0f + g * (g + k2)), wb2 = s.wb * k2, dst = (s.steep * on - s.steep_was * on_was) * inv;
         const float st = s.steep_was * on_was, b2 = s.wb2_was;   // (st: with the filter's own fade, on)
-        const float lows = 1.0f / (1.0f + 0.6f * usual), l2 = l0 * lows, l2_to = wl * lows;   // (the lows given back once, by the first)
+        const float l2_to = wl / (1.0f + 0.6f * usual), l2 = fresh ? l2_to : s.l2_was;   // (the lows given back once, by the first; from where the last block left them: RESO turned was a step)
         const float glide2[8] = {st, l2, b2, h0, dst, (l2_to - l2) * inv, (wb2 - b2) * inv, (wh - h0) * inv};
-        s.steep_was = s.steep, s.wb2_was = wb2;
+        s.steep_was = s.steep, s.wb2_was = wb2, s.l2_was = l2_to;
         if (right) {
             float t[4] = {s.s3, s.s4, r.s3, r.s4};
             easydaw_filter2_stereo(mono, right, n, t, g, a2, k2, glide2);   // (loops.ti.c)
@@ -5504,7 +5514,7 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, float *right, int p
             s.s3 = t[0], s.s4 = t[1];
         }
     } else {
-        s.s3 = s.s4 = 0.0f, s.steep_was = 0.0f, s.wb2_was = s.wb * 1.414f;
+        s.s3 = s.s4 = 0.0f, s.steep_was = 0.0f, s.wb2_was = s.wb * 1.414f, s.l2_was = s.wl;
         if (right) r.s3 = r.s4 = 0.0f;
     }
 }
@@ -6279,12 +6289,13 @@ void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, 
         if (tick % (2u * SwingClock::kStep) == 0) place_steps(uint32_t(tick % SwingClock::kBeat));
         struct { uint32_t count; } due = {};
         const bool sixteenth = steps_.starts(uint32_t(tick), &due.count);
-        if (tick % (uint64_t(enaga::clock::sixteenth_ticks) * 4) == 0) {   // a beat: the LOOPER's loops waiting for it
-            if (metronome_ && click_left_ <= 0) {        // the song empty: a soft tick (higher on the bar)
+        if (metronome_ && click_left_ <= 0) {            // the song empty: a soft tick a beat (higher on the bar)
+            const uint32_t beat = uint32_t(enaga::clock::sixteenth_ticks) * metro_beat_;
+            if (tick % beat == 0) {
                 click_from_ = ticks[k].frame < frames ? ticks[k].frame : frames - 1;
                 if (chains_) click_next_ = true, click_job_ = halves_ / kJobHalves;   // (next_job)
                 else click_left_ = kClickFrames, click_phase_ = 0.0f;
-                click_step_ = (tick % kBarTicks == 0 ? 2000.0f : 1400.0f) / float(ENAGA_SAMPLE_RATE);
+                click_step_ = (tick % (beat * 4) == 0 ? 2000.0f : 1400.0f) / float(ENAGA_SAMPLE_RATE);
             }
         }
         const uint32_t in_bar = uint32_t(tick % kBarTicks), bar_no = uint32_t(tick / kBarTicks);   // (once a tick)

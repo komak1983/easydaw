@@ -2019,6 +2019,29 @@ void every_check(Checks &t) {
         const Buffer ticks = channel(run(g, 1.0), 0);
         t.above("the metronome ticks", rms(ticks), 0.002);
         t.below("softly", rms(ticks), 0.03);
+        // MODE SIMPLE (simon): the clock at half the tempo said, a beat 2 STEPs: as many ticks as in the whole app, the bar's higher.
+        const auto count = [](float tempo, int beat, int *high) {
+            enaga::clock::stop();
+            Groove m;
+            m.init();
+            for (int tr = 0; tr < kTrackCount; tr++) m.clear_track(tr);
+            m.set_metronome(true, beat);
+            run_clock(tempo, 0);
+            const Buffer x = channel(run(m, 3.9), 0);
+            int found = 0;
+            *high = 0;
+            for (size_t i = 0; i + 720 < x.size(); i++) {
+                if (x[i] < 0.0005 && x[i] > -0.0005) continue;
+                int turns = 0;
+                for (size_t k = i + 1; k < i + 480; k++) turns += (x[k] >= 0.0) != (x[k - 1] >= 0.0);
+                found++, *high += turns > 34;                  // (10 ms: 40 turns at 2000 Hz, 28 at 1400)
+                i += 4800;
+            }
+            return found;
+        };
+        int whole = 0, simple = 0;
+        t.check("120: 8 beats in 2 bars", count(120.0f, 4, &whole) == 8 && whole == 2);
+        t.check("the clock at 60, 2 STEPs a beat: the same", count(60.0f, 2, &simple) == 8 && simple == 2);
         g.set_step(kDrums, kKick, 0, true);
         t.check("a note: not empty", !g.empty());
         enaga::clock::stop();

@@ -669,7 +669,7 @@ On the `GLOBAL` line, `VALUE` sets how far **all the automations** move, the son
 
 ### Going into a song
 
-`OK` opens the place's song on `GLOBAL`, with its blocks; `F7` goes down to the tracks and bars, to edit it as usual; `F4` goes back up to the set. During playback it loops as long as you are in it, then the set goes on at the end of its round. `OK` on an empty place starts a new song of the set, at the tempo of the one before. A song used in several places changes everywhere; for a variation, duplicate it first in the list of 16 (`FUNC + ▶`).
+`OK` opens the place's song on `GLOBAL`, with its blocks; `F7` goes down to the tracks and bars, to edit it as usual; `F4` goes back up to the set. During playback it loops as long as you are in it, then the set goes on at the end of its round. At the top, `S3` says this is the 3rd place: full while the set goes on, an outline while the song loops or the music is stopped. `OK` on an empty place starts a new song of the set, at the tempo of the one before. A song used in several places changes everywhere; for a variation, duplicate it first in the list of 16 (`FUNC + ▶`).
 
 ### Playing the settings live
 
@@ -773,13 +773,14 @@ Turning the unit off doesn't leave it: the app opens again in simple mode.
 - **The 16 `STEP` keys** place or remove notes, on the line of the last pad touched. They make 2 bars of 8 steps, always all in view.
 - **Short `REC`**, then `PLAY`: what they play on the pads is recorded. The knobs they turn are not.
 - **`F8`**: another kit or another instrument, with `▲ / ▼`, then `OK`.
+- **`OCTAVE`** moves the pads up or down an octave (not the drums nor the `LOOPER`). All the notes stay on the same screen: a note cut at the bottom is higher, cut at the top it is lower, a little more with each octave. A `STEP` already filled removes its note, whatever its octave.
 - **`F7`**: the whole song. There, a `TRK` mutes its track or brings it back. On every screen, `TRK` held + `STOP` mutes it too, `TRK` + `PLAY` brings it back.
 - **The speed**: `FUNC` + `VALUE` turned, from 80 to 180 (except on the `SET` page).
 - **`FUNC`** tapped alone undoes. **`CLR`**, a short press, clears the chosen line; held too long, it clears nothing and the screen says `PRESS SHORTER`.
 
 ### The 4 knobs
 
-Turning a knob shows its name and its picture, large. Holding it puts the setting back as it was made. `VALUE` sets the track's volume. The extreme settings, which would silence the track or make it too loud, are out of reach.
+Turning a knob shows its name and its picture, large. Holding it puts the setting back as it was made. `VALUE` sets the track's volume. The extreme settings, which would silence the track or make it too loud, are out of reach. `FILTER` and `MANGLE` start in the middle and go both ways. `FILTER` cuts the highs on the left, the lows on the right.
 
 | Track | A | B | C | D |
 |---|---|---|---|---|
@@ -799,13 +800,16 @@ Another instrument or another kit can change one of these settings.
 The built-in microphone only works with headphones plugged in; without them the screen asks for them (`PLUG HEADPHONES IN`).
 
 - **`SPLIT` and `KEY`**: long `REC`, then they speak or sing. `REC` again ends it. `SPLIT` cuts the voice into 8 pieces, one on each pad.
+- **`KEY`, then `F8`**: the recorded sound. `A` = `REVERSE`, `B` = `START`, `C` = `END`, `D` = `PITCH`, one semitone at a time, to tune it. A knob held goes back as it was made; `OK` leaves.
 - **`LOOPER`**: holding a pad records over what was there, like a cassette. Letting go plays it.
 - **Drums, a little game**: choose a pad, long `REC`, then make a sound just after 1, 2, 3, 4. Too soon or too late, the old sound stays and they try again. Long `REC` then `CLR`: the kit's sound comes back.
 
 ### Their songs and their set
 
 - **`F4`**: their 16 songs, as cards. A `STEP` opens one; `VALUE` turned chooses its drawing among 16.
-- **The set**: `F4`, then the key under `SET`. A `STEP` key chooses a place, `A` puts a song in it, `B` says how many times it plays (1 to 4). `PLAY` plays the set from the chosen place. `CLR` takes the place out, `OK` opens its song.
+- **Copying, to make a variation**: `FUNC` + `▲` copies the open song, a `STEP` chooses an empty place, `FUNC` + `▼` pastes. `FUNC` + `▶` does it all at once, onto the next empty place. A copy never goes over another song.
+- **Deleting**: with the music stopped, `CLR`, then `OK` to the question. The open song goes, with its places in the set. `FUNC` doesn't bring it back.
+- **The set**: `F4`, then the key under `SET`. A `STEP` key chooses a place, `A` puts a song in it, `B` says how many times it plays (1 to 4). `PLAY` plays the set from the chosen place. `CLR` takes the place out, `OK` opens its song: at the top, `S3` reminds them that this is the 3rd place of the set.
 
 ---
 

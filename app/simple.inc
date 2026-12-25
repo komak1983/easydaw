@@ -21,6 +21,11 @@
         simple_clr_ = 0;
         if (!since || simple_clr_used_ || ready_on_) return;
         const bool tapes = mode_ == kPlaying && track_ == kVoice3;
+        if (mode_ == kSongs && !on_chain()) {                  // the morceau open (as F4 in the whole app: asked first; simple_key answers)
+            if (song_clock_.running()) { show_text("STOP D'ABORD"); return; }
+            song_cursor_ = slot(), ask(kAskSlot);
+            return;
+        }
         if (!on_chain() && mode_ != kPlaying) return;
         if (now_ - since >= kLongMs && !tapes) { show_text("APPUI PLUS COURT"); return; }
         if (on_chain()) chain_clr_once();
@@ -29,6 +34,22 @@
     }
 
 #include "simple_song.inc"
+    // The question answered yes: that morceau goes, and its places in the song.
+    void simple_delete() {
+        const int which = slot();
+        if (chain_song_ != kSimpleSong) chain_open(kSimpleSong);
+        bool any = false;
+        for (int k = chain::kPlaces - 1; k >= 0; k--)
+            if (chain_.places[k].slot == which + 1) chain_.take_out(k), places_moved(k + 1, -1), any = true;
+        if (any) chain_can_undo_ = chain_can_redo_ = false, chain_edited();   // (never back: its morceau is no more)
+        in_place_ = -1;
+        simple_song_[which - kSlots] = false, simple_icon_[which - kSlots] = 0;
+        simple_copied_ = false;
+        delete_slot(which);
+        simple_none_ = true;
+        show_text("MORCEAU EFFACE");
+        save_simple(true, which - kSlots, simple_icon_);
+    }
     void simple_enter() {
         if (song_clock_.running()) { show_text("STOP D'ABORD"); return; }
         leave_sampling();
@@ -72,7 +93,7 @@
         const int t = simple_target(k);
         target_range(t, lo, hi);
         const auto within = [&](int a, int b) { if (*lo < a) *lo = a; if (*hi > b) *hi = b; };
-        if (song_owner()) { if (t == kMasterFilter) within(-44, 44); if (t == kMasterCrush) within(0, 90); return; }
+        if (song_owner()) { if (t == kMasterFilter) within(-44, 44); if (t == kMasterCrush) within(-90, 90); return; }
         if (t == kFreqT || t == 3) within(*lo < 0 ? -44 : 40, *lo < 0 ? 44 : 127);
         else if (t == kChopT) within(0, 127);
         else if (t == 0) within(-12, 12);
@@ -86,16 +107,112 @@
     static constexpr int kSimplePeak = 60, kSimpleBlur = 24;
     int simple_next_ = 0;
     void simple_param(int t, int p, int v) { for (int r = 0; r < kRows; r++) if (groove_.param(t, r, p) != v) groove_.set_param(t, r, p, v); }
+    // A track's FILTRE, one knob as GLOBAL's (simon): the highs cut to the left, nothing in the middle, the lows cut to the right. In the
+    // song it is the whole app's FILTRE and TYPE FILTRE: LP24 as ever, HP24 on the right. Here from 0: how far the cutoff is moved.
+    static constexpr int kSimplePeakLows = 20;             // (a high-pass's peak swells what it is about to take away: hardly any)
+    bool simple_filter(int k) const { const int t = song_owner() ? -1 : simple_target(k); return t == kFreqT || t == 3; }
+    int filter_most(int t) const { return melodic_slot(t) >= 0 ? kParamMax[kFilter] : int(kSoundMax); }
+    int filter_far(int t, bool lows) const { const int most = filter_most(t); return !lows ? most - 40 : groove_.kind(t) == kBass ? most * 42 / 100 : most * 55 / 100; }
+    int filter_at(int t) const {
+        const int v = melodic_slot(t) >= 0 ? groove_.param(t, 0, kFilter) : groove_.strip_get(t, Groove::kFreq);
+        return filter_family(groove_.strip_get(t, Groove::kLowCut)) == 2 ? v : v - filter_most(t);
+    }
+    void filter_put(int t, int at) {
+        const int low = -filter_far(t, false), high = filter_far(t, true);
+        at = at < low ? low : at > high ? high : at;
+        const bool was = filter_family(groove_.strip_get(t, Groove::kLowCut)) == 2, lows = at > 0 || (at == 0 && was);   // (0: the side it comes from, both let all through)
+        const int v = lows ? at : at + filter_most(t);
+        if (lows != was) groove_.set_strip(t, Groove::kLowCut, lows ? 127 : 0);
+        if (melodic_slot(t) >= 0) simple_param(t, kFilter, v); else groove_.set_strip(t, Groove::kFreq, v);
+        simple_follow(t);
+    }
+    void filter_turn(int t, int delta) {
+        const int was = filter_at(t);
+        if (fast_ < 3) fast_ = 3;
+        int at = was + delta * accel(filter_far(t, false) + filter_far(t, true));
+        if ((was < 0 && at > 0) || (was > 0 && at < 0)) at = 0;   // (the middle is never jumped over)
+        filter_put(t, at);
+    }
     void simple_follow(int t) {
         const int kind = groove_.kind(t);
-        const bool own = melodic_slot(t) >= 0, shut = own ? groove_.param(t, 0, kFilter) < kParamMax[kFilter] : groove_.strip_get(t, Groove::kFreq) < kSoundMax;
-        if (const int peak = shut ? kSimplePeak : 0; groove_.strip_get(t, Groove::kLowReso) != peak) groove_.set_strip(t, Groove::kLowReso, peak);
+        if (filter_at(t) > filter_far(t, true)) groove_.set_strip(t, Groove::kLowCut, 0);   // (a setting put back as made: open, never shut)
+        const int at = filter_at(t);
+        if (const int peak = at < 0 ? kSimplePeak : at > 0 ? kSimplePeakLows : 0; groove_.strip_get(t, Groove::kLowReso) != peak) groove_.set_strip(t, Groove::kLowReso, peak);
         if (kind == kBass || kind == kPad) simple_param(t, kEcho, 0);
         if (kind == kPad) simple_param(t, kFx2, 0), simple_param(t, kFilter, kParamMax[kFilter]);
         if (kind == kPiano) simple_param(t, kFx1, 0);      // (TREMOLO, no longer on a knob)
         if (is_voice(t)) for (int k = 0; k < kRows * 8; k++) if (groove_.strip_get(t, Groove::kPadOwn + k)) groove_.set_strip(t, Groove::kPadOwn + k, 0);   // (a pad's own, set while it was held)
         if (kind == kPiano && groove_.strip_get(t, Groove::kArpSpeed) != kSimpleArp) groove_.set_strip(t, Groove::kArpSpeed, kSimpleArp);
         if (kind == kVoice2) simple_param(t, kReverb, kSimpleBlur), simple_param(t, kFx2, groove_.param(t, 0, kFx1) / 2);
+    }
+    // F8 on KEY (simon): its sound, as in the whole app: B DEBUT, C FIN, D HAUTEUR (here by semitones, the 8 pads together), and ENVERS on A,
+    // where VOLUME is there (VALUE has it). Never silent: at least kSimpleHeard of it left, or an eighth of a shorter one.
+    static constexpr int kSimpleSound[4] = {kReverse, kStart, kEnd, kPitch};
+    static constexpr const char *kSimpleSoundName[4] = {"ENVERS", "DEBUT", "FIN", "HAUTEUR"};
+    static constexpr uint32_t kSimpleHeard = ENAGA_SAMPLE_RATE / 10;
+    bool simple_sound_page() const { return mode_ == kTrack && track_ == kVoice2; }
+    int simple_least() const {                             // the least between DEBUT and FIN, in their 254ths
+        const uint32_t n = groove_.voice_length(voice_slot(kVoice2)), whole = 2 * kFineMax;
+        const uint32_t least = n > 1 ? (kSimpleHeard * whole + n - 1) / n : whole;
+        return int(least < 4 ? 4 : least > whole / 8 ? whole / 8 : least);
+    }
+    void simple_sound_set(int k, int v) {
+        const int p = kSimpleSound[k];
+        if (k == 0) v = v > 0;
+        else if (k == 1) { const int most = groove_.param(kVoice2, 0, kEnd) - simple_least(); v = v > most ? most : v; }
+        else if (k == 2) { const int least = groove_.param(kVoice2, 0, kStart) + simple_least(); v = v < least ? least : v; }
+        else v = v < -12 ? -12 : v > 12 ? 12 : v;
+        simple_param(kVoice2, p, v < kParamMin[p] ? kParamMin[p] : v > kParamMax[p] ? kParamMax[p] : v);
+    }
+    void simple_sound_turn(int k, int delta) {
+        const int p = kSimpleSound[k];
+        simple_sound_set(k, k == 0 ? delta > 0 : groove_.param(kVoice2, 0, p) + (k == 3 ? delta : delta * accel(2 * kFineMax)));
+    }
+    void draw_simple_sound(enaga::Canvas &canvas) {
+        const float *data = nullptr;
+        uint32_t n = 0;
+        canvas.rect(0, 12, 128, 116, 0), canvas.rect(0, 12, 128, 10, 15);
+        say_mid(canvas, 64, 14, "LE SON", 0);
+        if (!pad_sound(kVoice2, 0, &data, &n)) return;
+        for (int k = 0; k < 4; k++) {
+            const int y = 26 + k * 11, v = groove_.param(kVoice2, 0, kSimpleSound[k]);
+            const char letter[2] = {char('A' + k), 0};
+            canvas.rect(0, y - 1, 9, 9, 15);
+            say(canvas, 2, y, letter, 0);
+            named(canvas, 11, y, kSimpleSoundName[k], 15);
+            char text[16];
+            if (k == 0) { say_right(canvas, 128, y, v ? "OUI" : "NON", 15); continue; }
+            if (k < 3) seconds(text, kVoice2, 0, v, n); else label(text, "", v, true);
+            const int most = k < 3 ? int(kFineMax) : 12;
+            canvas.rect(62, y + 2, 26, 3, 3);
+            canvas.rect(62 + (v + most) * 25 / (2 * most), y + 1, 1, 5, 15);
+            say_right(canvas, 128, y, text, 15);
+        }
+        uint32_t from = 0, to = 0;
+        pad_span(kVoice2, 0, -1, n, &from, &to);
+        const int a = int(uint64_t(from) * 124 / n), b = int(uint64_t(to) * 124 / n);
+        draw_wave(canvas, 0, 79, data, n, 15, a, b);
+        canvas.rect(2 + (a > 123 ? 123 : a), 77, 1, 26, 15);      // where it starts: a bar
+        if (groove_.param(kVoice2, 0, kReverse)) say(canvas, 58, 70, "<<", 15);   // (as in the whole app)
+        if (now_ < show_until_) say(canvas, 2, 115, shown_, 15); else say(canvas, 2, 108, "PADS: ECOUTE", 9), say(canvas, 2, 118, "OK: SORTIE", 9);
+    }
+    void simple_octave(int by) {                           // the black keys, as in the whole app; the drums and the LOOPER have none
+        if ((mode_ != kPlaying && mode_ != kTrack) || track_ == kDrums || track_ == kVoice3) return;
+        groove_.set_octave(track_, groove_.octave(track_) + by);
+        show_value("OCTAVE", groove_.octave(track_), true);
+        simple_seen_ = 0;
+    }
+    void draw_simple_octave(enaga::Canvas &canvas) {       // the octave between its two keys, as in the whole app
+        const int o = groove_.octave(track_);
+        if (is_voice(track_)) return;                      // (said at the top: the line says REC there)
+        canvas.rect(90, 94, 38, 10, 0);
+        for (int i = 0; i < 5; i++) {
+            const int half = i < 3 ? i : 2;
+            canvas.rect(92 + i, 98 - half, 1, 2 * half + 1, o > -kPageMax ? 13 : 4);
+            canvas.rect(126 - i, 98 - half, 1, 2 * half + 1, o < kPageMax ? 13 : 4);
+        }
+        const char says[3] = {o > 0 ? '+' : o < 0 ? '-' : '0', char(o ? '0' + (o < 0 ? -o : o) : 0), 0};
+        say_mid(canvas, 109, 95, says, o ? 15 : 9);
     }
     void simple_turn(int encoder, int delta) {
         if (simple_clr_with()) { simple_clr_turned_ = now_ ? now_ : 1; return; }
@@ -115,7 +232,8 @@
             keep_small(kSmallSimple);
             return;
         }
-        if (mode_ != kPlaying && mode_ != kOverview) return;
+        if (simple_sound_page() && encoder < 4) { simple_push_ = -1, simple_sound_turn(encoder, delta); return; }
+        if (mode_ != kPlaying && mode_ != kOverview && !simple_sound_page()) return;
         const bool was = recording_;
         recording_ = false;                                // (never an automation: a setting that moves by itself is no child's play)
         if (encoder == 4 && song_owner()) {                // (AMPLITUDE AUTO there in the whole app: nothing here)
@@ -124,6 +242,10 @@
             fast_ = 1, full_ = false;                      // (put back by just so much: turned fast, it went down to 0, simon)
             const int v = groove_.mix(track_, kMixVolume);
             if (v > kSimpleVolume) mix_turn(kMixVolume, kSimpleVolume - v);
+        } else if (simple_filter(encoder)) {
+            simple_push_ = -1;
+            filter_turn(track_, delta);
+            simple_knob_ = encoder, simple_seen_ = now_ + 1300;
         } else {
             const int t = simple_target(encoder);
             simple_push_ = -1;                             // (turned while pushed: only turned)
@@ -152,7 +274,8 @@
         int shown = 0;                                     // (TRK 1 to 7 as on the unit; 0: GLOBAL)
         for (int i = 0; i < kTrackCount && !song_owner(); i++) if (kTrackOrder[i] == track_) shown = i + 1;
         lg(" T", shown);
-        if (encoder < 4) lg(" ", simple_target(encoder)), lg("=", target_value(simple_target(encoder)));
+        if (encoder < 4 && simple_sound_page()) lg(" S", encoder), lg("=", groove_.param(kVoice2, 0, kSimpleSound[encoder]));
+        else if (encoder < 4) lg(" ", simple_target(encoder)), lg("=", target_value(simple_target(encoder)));
         lg(" +", int(enaga::event_ms() - turn.at)), lg_end();
     }
 
@@ -168,7 +291,7 @@
     static constexpr uint32_t kTapeTap = 200;          // shorter: only chosen, nothing recorded
     void tape_press(int row, int velocity) {
         if (up_held_[row] && tape_row_ == row) { up_held_[row] = false; return; }   // (a pad lands in two goes)
-        if (simple_song_plays()) return;
+        if (simple_song_plays("STOP, PUIS TIENS PAD")) return;
         tape_off(), keep_all();
         pad_hit_at_[row] = enaga::event_ms(), pad_hit_vel_[row] = velocity;
         pad_down_[row] = true, pad_track_[row] = kVoice3;
@@ -432,7 +555,7 @@
         play_waits_ = false;
         leave_mic();
         song_clock_.stop();
-        if (!song_clock_.running()) keep_stopped(played);
+        if (!song_clock_.running()) keep_later(played);
         groove_.reset_playhead();
         recording_ = false;
     }
@@ -444,6 +567,38 @@
     uint32_t simple_rec_ = 0;                              // REC down on a voice track, since when
     void simple_notes() {
         recording_ = !recording_;                          // (stopped: ready for PLAY, as in the whole app)
+    }
+    // F4, the songs: one copied to make another of it (simon), as in the whole app: FUNC + UP copies the one open, FUNC + DOWN pastes it
+    // on the place open, FUNC + < > copies it at once onto the next free place. Never onto a song: only an empty place takes it.
+    bool simple_copied_ = false;                           // (since F4: an empty STEP is only chosen, the list stays)
+    bool simple_blank() const {
+        if (!groove_.empty()) return false;
+        for (int i = 0; i < kLoopSound + kRows; i++) if (groove_.made_length(i) > 1) return false;
+        return true;
+    }
+    void simple_paste(int from, int to) {
+        copy_asked_ = to + 1, copy_asked_mode_ = kPasteAll, copy_asked_at_ = now_;   // (nothing there: no second press)
+        if (!ask_copy(from, to, kPasteAll)) return;
+        simple_icon_[to - kSlots] = simple_icon_[from - kSlots];
+        keep_small(kSmallSimple);
+        if (!song_clock_.running()) show_value("COPIE EN", slot_number(to), false);
+    }
+    void simple_copy_key(int key) {
+        const bool mine = clip_song_ >= kSlots && clip_song_ < kSlots + kSimpleSlots;
+        if (key == ENAGA_KEY_DOWN) {
+            if (!mine || !(clip_song_ == slot() || slot_has_song(clip_song_, kSongFile))) show_text("RIEN A COLLER");
+            else if (clip_song_ == slot()) show_text("STEP: UNE AUTRE PLACE");
+            else if (!simple_blank()) show_text("PLACE PRISE");
+            else simple_paste(clip_song_, slot());
+            return;
+        }
+        if (simple_blank()) { show_text("RIEN A COPIER"); return; }
+        if (key == ENAGA_KEY_UP) { clip_song_ = slot(), clip_morceau_ = simple_copied_ = true, show_value("COPIE", slot_number(slot()), false); return; }
+        for (int i = 1; i < kSimpleSlots; i++) {
+            const int to = kSlots + (slot() - kSlots + (key == ENAGA_KEY_RIGHT ? i : kSimpleSlots - i)) % kSimpleSlots;
+            if (!simple_song_[to - kSlots]) { simple_paste(slot(), to); return; }
+        }
+        show_text("PLUS DE PLACE");
     }
     void simple_key(int key, bool down) {
         if (key == ENAGA_KEY_F1 || key == ENAGA_KEY_F4) {  // on letting go: OUPS, and the songs; both held: out (simple_watch)
@@ -459,7 +614,8 @@
             for (int i = 0; i < kSimpleSlots; i++) simple_song_[i] = slot_has_song(kSlots + i, kSongFile), render_pending();
             simple_page(chain_on_ || in_place_ >= 0 ? 2 : 0);   // (from a place of the song: back up to it, as in the whole app)
             if (in_place_ >= 0) chain_at_ = in_place_, in_place_ = -1;
-            mode_ = kSongs;
+            simple_none_ = simple_blank();
+            mode_ = kSongs, simple_copied_ = simple_stay_ = false;
             return;
         }
         if (key == ENAGA_KEY_F2 && !down) {                // (a voice track's REC, let go early: its notes)
@@ -470,6 +626,7 @@
         if (!down && key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D) simple_push_ = -1;
         if (key == ENAGA_KEY_CLR && !down) { simple_clr(false); return; }
         if (!down) return;
+        if (asking_ != kAskNone) { answer(key == ENAGA_KEY_OK); return; }   // (OK: yes, any other: no)
         if (key != ENAGA_KEY_F5) tape_off();               // (the pad still held: what it had recorded is kept)
         note_until_ = 0;
         simple_cuts_ = false;
@@ -478,13 +635,17 @@
             if (key == ENAGA_KEY_F2 || key == ENAGA_KEY_F6) recorder_.stop();
             return;
         }
+        if (simple_func_ && mode_ == kSongs && !on_chain() && (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN || key == ENAGA_KEY_LEFT || key == ENAGA_KEY_RIGHT)) {
+            simple_used_ = true, simple_copy_key(key);
+            return;
+        }
         if (simple_func_ && (key == ENAGA_KEY_SELECT_LEFT || key == ENAGA_KEY_SELECT_RIGHT || key == ENAGA_KEY_LEFT || key == ENAGA_KEY_RIGHT)) simple_used_ = true;   // (a bar doubled in the whole app: here nothing, and nothing undone)
         if (key == ENAGA_KEY_CLR) { simple_clr(true); return; }
         if (simple_clr_with() && ((key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) || (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D))) return;
         if (mode_ == kSongs && (key == ENAGA_KEY_SELECT_LEFT || key == ENAGA_KEY_SELECT_RIGHT)) { simple_page(key == ENAGA_KEY_SELECT_RIGHT ? 2 : 0); return; }
         if (on_chain() && simple_song_key(key)) return;
         if (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D) {   // a knob held: as made (simple_watch); only pushed, nothing (its menu in the whole app)
-            if (mode_ != kPlaying && mode_ != kOverview) return;
+            if (mode_ != kPlaying && mode_ != kOverview && !simple_sound_page()) return;
             simple_push_ = key - ENAGA_KEY_PUSH_A, simple_push_at_ = now_;
             return;
         }
@@ -493,7 +654,10 @@
             if (mode_ == kSongs) {
                 tape_finish();
                 if (in_place_ >= 0 || chain_on_ || kSlots + n != slot()) simple_song_off(false);
+                const bool stay = simple_copied_ && !simple_song_[n] && kSlots + n != slot();
                 choose_slot(kSlots + n);
+                if (stay && go_slot_ != kSlots + n) mode_ = kSongs;
+                else if (stay) simple_stay_ = true;
             }
             else if (mode_ == kPlaying && track_ != kVoice3) hold_step(key), let_go_step(key);   // (never held: no step editor)
             return;
@@ -511,16 +675,19 @@
         case ENAGA_KEY_F7: mode_ = mode_ == kOverview ? kPlaying : kOverview; break;
         case ENAGA_KEY_F8:
             if (mode_ == kTrack) { mode_ = kPlaying; break; }
-            if (is_voice(track_)) { mode_ = kPlaying; break; }   // (no sound to choose: the screen says REC)
+            if (track_ == kVoice2 && groove_.voice_length(voice_slot(kVoice2)) > 1) wave_key_[0] = 0xffffffffu;   // (its sound: draw_simple_sound)
+            else if (is_voice(track_)) { mode_ = kPlaying; break; }   // (no sound to choose: the screen says REC)
             mode_ = kTrack, drum_one_ = -1;
             break;
         case ENAGA_KEY_UP: case ENAGA_KEY_DOWN: case ENAGA_KEY_LEFT: case ENAGA_KEY_RIGHT:
+            if (simple_sound_page()) break;
             if (mode_ == kTrack) simple_sound(up ? -1 : 1);
             else if (mode_ == kPlaying && (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN))
                 selected_[track_] = (selected_[track_] + (up == notes_up() ? 1 : kRows - 1)) % kRows;
             break;
+        case ENAGA_KEY_OCTAVE_LEFT: case ENAGA_KEY_OCTAVE_RIGHT: if (simple_func_) simple_used_ = true; else simple_octave(key == ENAGA_KEY_OCTAVE_RIGHT ? 1 : -1); break;
         case ENAGA_KEY_OK: if (mode_ == kTrack || mode_ == kSongs) mode_ = kPlaying; break;
-        default: break;                                    // (OCTAVE, the two keys under the screen, F3, VALUE pushed: nothing)
+        default: break;                                    // (the two keys under the screen, F3, VALUE pushed: nothing)
         }
     }
     // An upper pad: true when it is one of the TRK (nothing more to do).
@@ -532,10 +699,12 @@
             if (at - trk_hit_at_[i] < kMergeMs) return true;
             trk_hit_at_[i] = at;
             if (simple_clr_with()) return true;
+            if (asking_ != kAskNone) { answer(false); return true; }
             tape_off();
             if (mode_ == kOverview) { mute_track(i, false); return true; }
             track_ = kTrackOrder[i];
             simple_cuts_ = false;
+            if (mode_ == kSongs && chain_on_ && in_place_ < 0) in_place_ = chain_place_;   // (down into it, as F4)
             if (mode_ == kSongs || mode_ == kChoosePad || is_voice(track_)) mode_ = kPlaying;
             return true;
         }
@@ -556,15 +725,21 @@
     void simple_watch() {                                  // (update(): the way out; the tape waiting for the music)
         if (simple_rec_ && now_ - simple_rec_ >= kLongMs) {
             simple_rec_ = 0;
-            if (simple_song_plays()) return;
+            if (simple_song_plays("STOP, PUIS TIENS REC")) return;
             if (mode_ == kPlaying && track_ == kDrums) game_start();
             else if (mode_ == kPlaying && is_voice(track_) && track_ != kVoice3) record_voice();
         }
         if (simple_push_ >= 0 && now_ - simple_push_at_ >= kLongMs) {
             const int k = simple_push_;
             simple_push_ = -1;
-            if (mode_ == kPlaying || mode_ == kOverview) target_clear(simple_target(k), true), simple_knob_ = k, simple_seen_ = now_ + 900;
+            if (simple_sound_page()) simple_sound_set(k, k == 1 ? -kFineMax : k == 2 ? int(kFineMax) : 0);
+            else if (mode_ == kPlaying || mode_ == kOverview) {
+                if (simple_filter(k)) filter_put(track_, 0); else target_clear(simple_target(k), true);
+                simple_knob_ = k, simple_seen_ = now_ + 900;
+            }
         }
+        if (simple_stay_ && go_slot_ < 0) simple_stay_ = false, mode_ = kSongs;
+        for (int i = 0; i < kSimpleSlots; i++) if (has_song_[kSlots + i]) simple_song_[i] = true;   // (a copy just made)
         watch_game();
         watch_cuts();
         if (go_slot_ < 0) simple_follow(simple_next_), simple_next_ = (simple_next_ + 1) % kTrackCount;
@@ -593,12 +768,16 @@
         switch (simple_look(k)) {
         case kPicFilter:                                   // (GLOBAL's: left closes from above, right from below)
             of.b = 0, of.c = 0;
-            if (song_owner()) of.a = at <= 0 ? v * 2 : (v - 64) * 2, of.c = at > 0 ? 2 : 0;
+            if (simple_filter(k)) { const int f = filter_at(track_); of.a = f <= 0 ? v * 2 : (v - 64) * 2, of.c = f > 0 ? 2 : 0, of.b = f < 0 ? kSimplePeak : 0; }
+            else if (song_owner()) of.a = at <= 0 ? v * 2 : (v - 64) * 2, of.c = at > 0 ? 2 : 0;
             else if (v < 127) of.b = kSimplePeak;
             break;
         case kPicDelay: of.b = Groove::echo_knob(groove_.echo_time()); break;
         case kPicChop: of.a = Groove::chop_choice(at), of.b = at < 0; break;
-        case kPicCrush: of.b = 0, of.c = 0; break;
+        case kPicCrush:                                    // (TRITURE's: in the song's place, or on the left added to it)
+            of.b = 0, of.c = song_owner() && at < 0;
+            if (song_owner()) of.a = at < 0 ? 127 - 2 * v : at > 0 ? 2 * v - 127 : 0;
+            break;
         default: break;
         }
         return of;
@@ -621,6 +800,12 @@
     bool simple_arp(int k) const { return !song_owner() && k == 3 && is_arp(simple_target(k)); }
     // The screens: the grid or the tracks as ever, and under them the 4 knobs in pictures; one turned, large.
     void simple_picture(enaga::Canvas &canvas, int k, int *v127) {
+        if (simple_filter(k)) {                            // (0 in the middle, each side its own course)
+            const int at = filter_at(track_);
+            *v127 = at <= 0 ? 64 + at * 64 / filter_far(track_, false) : 64 + at * 63 / filter_far(track_, true);
+            if (*v127 < 0) *v127 = 0; else if (*v127 > 127) *v127 = 127;
+            return;
+        }
         int lo, hi;
         simple_range(k, &lo, &hi);
         const int v = target_value(simple_target(k));
@@ -634,6 +819,7 @@
         if (simple_split() || (track_ == kVoice && mode_ == kPlaying && (cuts_wait_ || simple_cuts_))) { draw_cuts(canvas); return; }
         if (on_chain()) { draw_simple_song(canvas); return; }
         if (mode_ == kSongs) { draw_simple_songs(canvas); return; }
+        if (simple_sound_page()) { draw_simple_sound(canvas); return; }
         if (mode_ == kTrack) { draw_simple_sounds(canvas); return; }
         canvas.rect(0, mode_ == kOverview ? 104 : 94, 128, 34, 0);
         if (mode_ == kPlaying) canvas.rect(63, row_top() - 1, 1, 8 * row_high(), 6);   // (the 2nd bar)
@@ -644,6 +830,7 @@
                 : !is_voice(track_) ? row_name(selected_[track_]) : groove_.voice_length(voice_slot(track_)) == 0 ? "=REC: TA VOIX" : "*REC:NOTES =VOIX";
             if (press_sign(name[0])) say_pressed(canvas, 2, 95, name, 15, 11); else say(canvas, 2, 95, name, 13);
             if (track_ == kDrums && now_ >= show_until_) canvas.rect(68, 94, 60, 9, 0), say_pressed(canvas, 69, 95, "=TON SON", 15, 11);
+            if (track_ != kDrums && track_ != kVoice3) draw_simple_octave(canvas);
             if (track_ == kDrums) for (int k = 0; k < kRows; k++) if (own_drum(k)) canvas.rect(0, row_top() + k * row_high(), 1, row_high() - 1, 15);   // (a pad with a sound of the child's own)
         }
         for (int k = 0; k < 4; k++) {
@@ -651,16 +838,16 @@
             int lo, hi, v;
             simple_range(k, &lo, &hi);
             simple_picture(canvas, k, &v);
-            const bool moved = target_changed(t);
+            const bool sweep = simple_filter(k), moved = sweep ? filter_at(track_) != 0 : target_changed(t);
             const char letter[2] = {char('A' + k), 0};
             canvas.text(x + 2, 109, letter, 9);
             const Picture p = simple_look(k);
             if (length_target(t)) simple_length(canvas, x + 13, 108, 16, 3, 2, v, moved ? 15 : 10);
-            else if (song_owner() && p == kPicFilter) simple_two_way(canvas, x + 13, 107, v, moved ? 15 : 10);
+            else if ((song_owner() || sweep) && p == kPicFilter) simple_two_way(canvas, x + 13, 107, v, moved ? 15 : 10);
             else if (simple_arp(k)) for (int i = 0; i < 4; i++) canvas.rect(x + 13 + 3 * i, 113 - 2 * i, 2, 2, moved ? 15 : 10);
             else if (p != kNoPicture) picture_icon(canvas, p, x + 13, 107, moved ? 15 : 10);
             canvas.rect(x + 1, 119, 30, 8, 5), canvas.rect(x + 2, 120, 28, 6, 0);
-            const int at = v * 28 / 127, mid = lo < 0 ? 14 : 0;
+            const int at = v * 28 / 127, mid = lo < 0 || sweep ? 14 : 0;
             canvas.rect(x + 2 + (at < mid ? at : mid), 120, at < mid ? mid - at : at - mid, 6, 13);
             if (mid) canvas.rect(x + 16, 119, 1, 8, 15);
         }
@@ -706,9 +893,9 @@
     }
     void draw_simple_songs(enaga::Canvas &canvas) {        // as the STEP keys lie: 2 rows of 8
         canvas.clear();
-        say_mid(canvas, 64, 6, "MES MORCEAUX", 15);
+        say_mid(canvas, 64, 3, "MES MORCEAUX", 15);
         for (int i = 0; i < kSimpleSlots; i++) {
-            const int x = (i & 7) * 16, y = 22 + (i >> 3) * 34;
+            const int x = (i & 7) * 16, y = 14 + (i >> 3) * 31;
             const bool here = i == slot() - kSlots, kept = simple_song_[i];
             canvas.rect(x + 1, y, 14, 28, here ? 15 : kept ? 9 : 4);
             if (!here && !kept) canvas.rect(x + 2, y + 1, 12, 26, 0);
@@ -716,11 +903,20 @@
             if (i < 9) n[0] = char('1' + i); else n[0] = '1', n[1] = char('0' + (i + 1) % 10);
             canvas.text(x + (i < 9 ? 6 : 3), y + 4, n, here || kept ? 0 : 7);
             if (const int own = simple_icon_[i]) icon(canvas, x + 4, y + 16, small_icon(kKidIcons[own]), 7, here || kept ? 0 : 11);
-            else if (here || kept) icon(canvas, x + 4, y + 16, small_icon("NOTE"), 7, 0);
+            else if (kept || (here && !simple_none_)) icon(canvas, x + 4, y + 16, small_icon("NOTE"), 7, 0);
         }
-        say_mid(canvas, 64, 94, "TOUCHE UN STEP", 15);
-        say_mid(canvas, 64, 106, "VALUE: TON DESSIN", 9);
+        if (now_ < show_until_) {                          // (copied, pasted, a place taken)
+            canvas.rect(0, 77, 128, 13, 15), say_mid(canvas, 64, 80, shown_, 0);
+        } else if (asking_ == kAskNone) {                  // (the question is over them)
+            say_mid(canvas, 64, 75, "TOUCHE UN STEP", 15);
+            say_mid(canvas, 64, 84, "VALUE: TON DESSIN", 9);
+        }
+        say_mid(canvas, 64, 93, "FUNC+HAUT: COPIER", 9);
+        say_mid(canvas, 64, 102, "FUNC+BAS: COLLER", 9);
+        say_mid(canvas, 64, 111, "CLR: EFFACER", 9);
         draw_simple_tabs(canvas);
     }
+    bool simple_stay_ = false;                             // (the place opens a moment later: then back to the list)
+    bool simple_none_ = false;                             // (the one open: nothing in it yet)
     bool simple_song_[kSimpleSlots] = {};
     uint8_t simple_icon_[kSimpleSlots] = {};               // (kept in JEU.BIN)

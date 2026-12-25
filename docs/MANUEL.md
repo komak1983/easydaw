@@ -669,7 +669,7 @@ Sur la ligne `GLOBAL`, `VALUE` règle l'ampleur de **toutes les automations**, c
 
 ### Entrer dans un morceau
 
-`OK` ouvre le morceau de la place sur `GLOBAL`, avec ses blocs ; `F7` descend aux pistes et aux mesures, pour l'éditer comme d'habitude ; `F4` remonte à la song. Pendant la lecture, il tourne en boucle tant qu'on y est, puis la song reprend à la fin de son tour. `OK` sur une place vide commence un nouveau morceau de la song, au tempo du précédent. Un morceau présent à plusieurs places change partout ; pour une variante, le doubler d'abord dans la liste des 16 (`FUNC + ▶`).
+`OK` ouvre le morceau de la place sur `GLOBAL`, avec ses blocs ; `F7` descend aux pistes et aux mesures, pour l'éditer comme d'habitude ; `F4` remonte à la song. Pendant la lecture, il tourne en boucle tant qu'on y est, puis la song reprend à la fin de son tour. En haut, `S3` dit qu'on est dans la 3e place : plein quand la song avance, en contour quand le morceau tourne en boucle ou que la musique est arrêtée. `OK` sur une place vide commence un nouveau morceau de la song, au tempo du précédent. Un morceau présent à plusieurs places change partout ; pour une variante, le doubler d'abord dans la liste des 16 (`FUNC + ▶`).
 
 ### Jouer les réglages en direct
 
@@ -773,13 +773,14 @@ Pour Ableton ou un autre logiciel : `REC` sur un morceau, puis `OK`. L'appli ran
 - **Les 16 `STEP`** posent ou enlèvent les notes, sur la ligne du dernier pad touché. Ils font 2 mesures de 8 pas, toujours toutes visibles.
 - **`REC` court**, puis `PLAY` : ce qu'il joue sur les pads s'enregistre. Les boutons tournés, eux, ne s'enregistrent pas.
 - **`F8`** : un autre kit ou un autre instrument, avec `▲ / ▼`, puis `OK`.
+- **`OCTAVE`** monte ou descend les pads d'une octave (pas la batterie ni le `LOOPER`). Toutes les notes restent sur le même écran : une note coupée en bas est plus haute, coupée en haut plus basse, un peu plus à chaque octave. Un `STEP` déjà rempli enlève sa note, quelle que soit l'octave.
 - **`F7`** : tout le morceau. Un `TRK` y coupe ou remet sa piste. Sur tous les écrans, `TRK` tenu + `STOP` la coupe aussi, `TRK` + `PLAY` la remet.
 - **La vitesse** : `FUNC` + `VALUE` tourné, de 80 à 180 (sauf sur la page `SONG`).
 - **`FUNC`** touché seul annule. **`CLR`**, un appui court, efface la ligne choisie ; tenu trop longtemps, il n'efface rien et l'écran dit `APPUI PLUS COURT`.
 
 ### Les 4 boutons
 
-Tourner un bouton montre son nom et son dessin en grand. Le tenir remet le réglage comme au départ. `VALUE` règle le volume de la piste. Les réglages extrêmes, qui rendraient la piste muette ou trop forte, sont hors d'atteinte.
+Tourner un bouton montre son nom et son dessin en grand. Le tenir remet le réglage comme au départ. `VALUE` règle le volume de la piste. Les réglages extrêmes, qui rendraient la piste muette ou trop forte, sont hors d'atteinte. `FILTRE` et `TRITURE` partent du milieu et vont dans les deux sens. `FILTRE` à gauche coupe les aigus, à droite les graves.
 
 | Piste | A | B | C | D |
 |---|---|---|---|---|
@@ -799,13 +800,16 @@ Un autre instrument ou un autre kit peut changer un de ces réglages.
 Le micro intégré ne marche qu'avec un casque branché ; sinon l'écran le demande (`BRANCHE UN CASQUE`).
 
 - **`SPLIT` et `KEY`** : `REC` long, puis il parle ou chante. `REC` encore finit. `SPLIT` coupe sa voix en 8 bouts, un par pad.
+- **`KEY`, puis `F8`** : le son enregistré. `A` = `ENVERS`, `B` = `DEBUT`, `C` = `FIN`, `D` = `HAUTEUR`, demi-ton par demi-ton, pour l'accorder. Un bouton tenu revient comme au départ ; `OK` sort.
 - **`LOOPER`** : tenir un pad enregistre par-dessus, comme une cassette. Le lâcher fait jouer.
 - **Batterie, un petit jeu** : choisir un pad, `REC` long, puis faire un son juste après 1, 2, 3, 4. Trop tôt ou trop tard, l'ancien son reste et il recommence. `REC` long puis `CLR` : le son du kit revient.
 
 ### Ses morceaux et sa song
 
 - **`F4`** : ses 16 morceaux, en cartes. Un `STEP` en ouvre un ; `VALUE` tourné choisit son dessin parmi 16.
-- **La song** : `F4`, puis la touche sous `SONG`. Une touche `STEP` choisit une place, `A` y met un morceau, `B` dit combien de fois il joue (1 à 4). `PLAY` joue la song à partir de la place choisie. `CLR` enlève la place, `OK` ouvre son morceau.
+- **Copier, pour faire une variation** : `FUNC` + `▲` copie le morceau ouvert, un `STEP` choisit une place vide, `FUNC` + `▼` colle. `FUNC` + `▶` fait tout d'un coup, sur la prochaine place vide. Une copie ne va jamais sur un autre morceau.
+- **Effacer** : musique arrêtée, `CLR`, puis `OK` à la question. Le morceau ouvert disparaît, avec ses places dans la song. `FUNC` ne le rend pas.
+- **La song** : `F4`, puis la touche sous `SONG`. Une touche `STEP` choisit une place, `A` y met un morceau, `B` dit combien de fois il joue (1 à 4). `PLAY` joue la song à partir de la place choisie. `CLR` enlève la place, `OK` ouvre son morceau : en haut, `S3` rappelle qu'on est dans la 3e place de la song.
 
 ---
 

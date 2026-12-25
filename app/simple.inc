@@ -256,6 +256,7 @@
         const uint32_t had = own_drum(row) ? kDrumGone : 0;
         groove_.set_sample_length(row, 0);
         shapes_.reset(row);
+        drum_whole(row);
         const uint32_t kept = trim(x + from, n - from < kGameLong ? n - from : kGameLong, groove_.sample_frames(row), kRecordMaxFrames);
         groove_.set_sample_length(row, kept);
         game_ = kGameWon;
@@ -279,6 +280,7 @@
     void put_drum(int row, uint32_t n) {
         groove_.set_sample_length(row, 0);
         shapes_.reset(row);
+        drum_whole(row);
         groove_.set_sample_length(row, n);
         keeper_.mark(sound_file_name(row), n ? groove_.sample_frames(row) : nullptr, n);
         groove_.hit(kDrums, row, 80);

@@ -8570,7 +8570,7 @@ private:
             }
             all_heard();
             mutes_undo_ = kMutesGone, mutes_at_ = history_at_;
-            if (on_track() || mode_ == kOverview) said("TOUT SE JOUE", nullptr, true); else show_text("TOUT SE JOUE");
+            if (!simple() && (on_track() || mode_ == kOverview)) said("TOUT SE JOUE", nullptr, true); else show_text("TOUT SE JOUE");
         } else groove_.resume_all();
     }
     bool undo_mutes(int by) {                          // true: it was their turn

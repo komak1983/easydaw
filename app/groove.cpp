@@ -4965,7 +4965,7 @@ bool Groove::work_ahead(bool brief, uint32_t room) {
             holding_ = false;
             cols_ = col_;
             // (of two in a row the second costs less: one alone, more than half; the dearest is forgotten in a few bars)
-            const uint32_t took = cycles() - from, one = jobs == 2 ? took / 8 * 5 : took, kept = job_cost_[t] - job_cost_[t] / 512;
+            const uint32_t took = cycles() - from, one = jobs == 2 ? took / 8 * 5 : took, kept = job_cost_[t] - job_cost_[t] / 4096;
             job_cost_[t] = one > kept ? one : kept;
             return true;
         }

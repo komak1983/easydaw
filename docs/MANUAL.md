@@ -650,7 +650,8 @@ On the `GLOBAL` line, `VALUE` sets how far **all the automations** move, the son
 - **16 sets**: `VALUE`, music stopped, shows their list; a `STEP` chooses one, `VALUE` pressed gives it a name. Each set has 64 places (16 a page).
 - **Each place plays a copy** of the song chosen, made by itself. You can change it without touching the original, nor the other places. The same song in 4 places: 4 copies, to vary one by one. The same one repeated unchanged: `B` **X**.
 - When the copies of one song differ, a letter tells them apart: `4A`, `4B`. `N1`: a song started in the set.
-- **Taking the original again**: turn `A` and choose its number once more; the copy is made anew.
+- **Taking the original again**: turn `A` and choose its number once more; the copy is made anew. Turned there and back in one go, `A` changes nothing: `COPY KEPT`. The surest way: `FUNC + ▲` on the song in `SONGS`, then `FUNC + ▼` on the place.
+- **No need for STOP before copying**: a song made or changed while it plays is copied as it is. `STOP FIRST` only shows when memory runs out; nothing is copied then.
 - Recorded sounds are not copied as long as they do not change: the copies read the same file.
 - On the card, each set has its folder: `ENAGA/DATA/EASYDAW/SONGS/SONG01/`, with one folder per copy (`M01`, `M02`...), the sounds in `SONS`, and `LISTE.TXT`, the order of the places, to read on a computer.
 
@@ -708,7 +709,7 @@ Pressing `B`, `C` or `D` opens its window: on the left the song's end, on the ri
 
 | In the window | What it does |
 |---|---|
-| `A` **END** | `TAIL`: the echoes and the reverb go on over the next one; `CLEAN`: everything stops at once, echoes too; `FILTER`: the sound closes little by little, down to silence; `DUB`: the end goes off in echoes; `FADE`: the volume goes down to zero |
+| `A` **END** | `TAIL`: the echoes and the reverb go on over the next one; `CLEAN`: everything stops at once, echoes too; `FILTER`: the sound closes little by little, down to silence; `DUB`: the end goes off in echoes, on the quarter note (4 steps), dying away over 5 beats of the next one; `FADE`: the volume goes down to zero |
 | `B` | how long that lasts: half a bar, 1, 2, 4, 8 bars, or `ALL` (the whole place, X included) |
 | `C` **START**, `D` | how the next one begins, and how long that lasts |
 | `◀ / ▶` then `TRK` | choose the end or the start, and cut a track there during the passage |

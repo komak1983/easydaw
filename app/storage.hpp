@@ -103,6 +103,7 @@ void load_clock_ms(int *ms, int most);
 // the app was opened before are kept, as DEBUG1.TXT and DEBUG2.TXT.
 bool save_debug(const void *data, uint32_t bytes);
 bool save_bytes(const char *name, const void *data, uint32_t bytes);
+void copy_resting(void *to, const void *from, uint32_t bytes);   // memcpy, the sound's jobs going on between its pieces (main context)
 bool load_bytes(const char *name, void *data, uint32_t bytes);
 
 // The shelf (mode song): songs whose files are in RAM as they are on the card, so that the next one can be opened while

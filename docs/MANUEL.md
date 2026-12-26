@@ -650,7 +650,8 @@ Sur la ligne `GLOBAL`, `VALUE` règle l'ampleur de **toutes les automations**, c
 - **16 songs** : `VALUE`, musique arrêtée, montre leur liste ; un `STEP` en choisit une, `VALUE` enfoncé lui donne un nom. Chaque song a 64 places (16 par page).
 - **Chaque place joue une copie** du morceau choisi, faite toute seule. On peut la changer sans toucher à l'original, ni aux autres places. Le même morceau à 4 places : 4 copies, à varier une par une. Le même, répété sans changement : `B` **FOIS**.
 - Quand les copies d'un même morceau sont différentes, une lettre les distingue : `4A`, `4B`. `N1` : un morceau commencé dans la song.
-- **Reprendre l'original** : tourner `A` et choisir de nouveau son numéro ; la copie est refaite.
+- **Reprendre l'original** : tourner `A` et choisir de nouveau son numéro ; la copie est refaite. Tourné d'un coup, aller et retour, `A` ne change rien : `COPIE GARDEE`. Le plus sûr : `FUNC + ▲` sur le morceau dans `MORCEAUX`, puis `FUNC + ▼` sur la place.
+- **Pas besoin de STOP avant de copier** : un morceau fait ou retouché en jouant est copié tel qu'il est. `STOP D'ABORD` s'affiche seulement si la mémoire manque ; rien n'est copié alors.
 - Les sons enregistrés ne sont pas recopiés tant qu'ils ne changent pas : les copies lisent le même fichier.
 - Sur la carte, chaque song a son dossier : `ENAGA/DATA/EASYDAW/SONGS/SONG01/`, avec un dossier par copie (`M01`, `M02`...), les sons dans `SONS`, et `LISTE.TXT`, l'ordre des places à lire sur un ordinateur.
 
@@ -708,7 +709,7 @@ Pousser `B`, `C` ou `D` ouvre sa fenêtre : à gauche la fin du morceau, à droi
 
 | Dans la fenêtre | Ce que ça fait |
 |---|---|
-| `A` **SORTIE** | `QUEUE` : les échos et la reverb continuent sur le suivant ; `NET` : tout s'arrête d'un coup, échos compris ; `FILTRE` : le son se ferme peu à peu, jusqu'au silence ; `DUB` : la fin part en échos ; `FONDU` : le volume descend jusqu'à zéro |
+| `A` **SORTIE** | `QUEUE` : les échos et la reverb continuent sur le suivant ; `NET` : tout s'arrête d'un coup, échos compris ; `FILTRE` : le son se ferme peu à peu, jusqu'au silence ; `DUB` : la fin part en échos, calés sur la noire (4 pas), qui s'éteignent sur 5 temps du suivant ; `FONDU` : le volume descend jusqu'à zéro |
 | `B` | la durée de la sortie : une demi-mesure, 1, 2, 4, 8 mesures, ou `TOUT` (toute la place, FOIS compris) |
 | `C` **ENTREE**, `D` | comment le suivant commence, et sa durée |
 | `◀ / ▶` puis `TRK` | choisir la fin ou le début, et y couper une piste pendant le passage |

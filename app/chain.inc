@@ -112,7 +112,7 @@
         if (splitting_ || filling_ || !own(slot())) return;
         const uint8_t n = own_number(slot());
         if (chain_.plays(n) < 2) return;
-        int at = in_place_ >= 0 ? in_place_ : chain_on_ ? chain_place_ : chain_at_;
+        int at = in_place_ >= 0 ? in_place_ : chain_on_ ? chain_place_ : left_place_ >= 0 ? left_place_ : chain_at_;
         for (int k = 0; k < chain::kPlaces && chain_.places[at].slot != n; k++) at = k;
         const int from = slot(), to = own_free();
         if (to < 0) return;
@@ -181,8 +181,12 @@
         if (chain_.places[at].slot == n) in_place_ = at, place_layers();
     }
     // Back up from a place: what was changed there is written while it is known which one it was (split_open).
+    // (Music on and not in RAM yet: at STOP, so the place is kept, wherever the cursor goes.)
+    int left_place_ = -1;
     void settle_place() {
+        left_place_ = -1;
         if (!own(slot()) || (in_place_ < 0 && !chain_on_)) return;
+        left_place_ = in_place_;
         settle_open(own_number(slot()));
     }
     int pass_back_ = -1;
@@ -275,7 +279,9 @@
     void pick_settle() {
         const int from = pick_from_;
         pick_from_ = -1;
-        if (from >= 0 && from != origin(pick_at_)) bring(from, pick_at_);   // (gone and come back: nothing)
+        if (from < 0) return;
+        if (from != origin(pick_at_)) bring(from, pick_at_);
+        else show_text("COPIE GARDEE");                // (gone and come back: what was changed in that copy stays)
     }
     void watch_pick() { if (pick_from_ >= 0 && (now_ - pick_when_ >= kPickMs || !on_chain() || pick_at_ != chain_at_)) pick_settle(); }
     void chain_edit() { chain_was_ = chain_, notes_was_.copy(song_notes_), chain_can_undo_ = true, chain_can_redo_ = false, cuts_undo_ = kCutsNone; chain_edited(); }   // (before a change that FUNC + CLR takes back)
@@ -642,7 +648,7 @@
             shelf_failed_ = false;
             if (tidying_) tidy_stop(), tidying_ = false, tidy_due_ = true;
         }
-        watch_pick(), watch_bring();
+        watch_pick(), watch_bring(), watch_share();
         if (ready_on_) { ready_step(); return; }
         if (chain_on_) chain_follow();
     }
@@ -969,29 +975,12 @@
                 show_value("PLACE COPIEE", at + 1, false); return true;
             case ENAGA_KEY_DOWN:
                 if (clip_morceau_ && clip_song_ >= 0) { chain_bring_clip(); return true; }
-                if (chain_clip_ < 0 || chain_clip_song_ != chain_song_ || !chain_.places[chain_clip_].slot) { show_text("RIEN A COLLER"); return true; }
-                if (chain_on_ && at == chain_place_ && chain_.places[at].slot != chain_.places[chain_clip_].slot) { show_text("ELLE JOUE"); return true; }
-                settle_open(chain_.places[chain_clip_].slot);
-                chain_edit();
-                chain_.copy(chain_clip_, at);
-                chain_next_ = -1;
-                show_value("PLACE COLLEE", at + 1, false);
+                place_paste(at);
                 return true;
             case ENAGA_KEY_LEFT: case ENAGA_KEY_SELECT_LEFT:
-            case ENAGA_KEY_RIGHT: case ENAGA_KEY_SELECT_RIGHT: {   // doubled beside it: the others make room
-                if (!place().slot) { show_text("RIEN A COLLER"); return true; }
-                const bool after = key == ENAGA_KEY_RIGHT || key == ENAGA_KEY_SELECT_RIGHT;
-                const int to = after ? at + 1 : at, from = after ? at : at + 1;
-                if (to >= chain::kPlaces || chain_.places[chain::kPlaces - 1].slot) { show_text("SONG PLEINE"); return true; }
-                settle_open(place().slot);
-                chain_edit();
-                chain_.put_in(to);
-                chain_.copy(from, to);
-                places_moved(to, 1);
-                chain_at_ = to;
-                show_value("PLACE DOUBLEE", to + 1, false);
+            case ENAGA_KEY_RIGHT: case ENAGA_KEY_SELECT_RIGHT:
+                place_double(at, key == ENAGA_KEY_RIGHT || key == ENAGA_KEY_SELECT_RIGHT);
                 return true;
-            }
             case ENAGA_KEY_CLR: chain_undo(-1); return true;
             case ENAGA_KEY_OK: chain_undo(1); return true;
             default: return false;
@@ -1024,9 +1013,55 @@
         if (chain_on_ && chain_at_ == chain_place_) { show_text("ELLE JOUE"); return; }
         if (bring(clip_song_, chain_at_)) show_value(morceau_word(), slot_number(bring_from_), false);
     }
-    void settle_open(uint8_t copy) {                   // that copy is about to be shared: what was changed in it, open, is in it first
-        if (slot() != chain_first() + copy - 1) return;
-        if (shelved(slot())) stow(); else if (!song_clock_.running()) keep_song();
+    void place_paste(int at) {
+        if (chain_clip_ < 0 || chain_clip_song_ != chain_song_ || !chain_.places[chain_clip_].slot) { show_text("RIEN A COLLER"); return; }
+        if (chain_on_ && at == chain_place_ && chain_.places[at].slot != chain_.places[chain_clip_].slot) { show_text("ELLE JOUE"); return; }
+        if (!settle_open(chain_.places[chain_clip_].slot)) { share_later(kSharePaste, at); return; }
+        chain_edit();
+        chain_.copy(chain_clip_, at);
+        chain_next_ = -1;
+        show_value("PLACE COLLEE", at + 1, false);
+    }
+    void place_double(int at, bool after) {            // beside it: the others make room
+        if (!chain_.places[at].slot) { show_text("RIEN A COLLER"); return; }
+        const int to = after ? at + 1 : at, from = after ? at : at + 1;
+        if (to >= chain::kPlaces || chain_.places[chain::kPlaces - 1].slot) { show_text("SONG PLEINE"); return; }
+        if (!settle_open(chain_.places[at].slot)) { share_later(after ? kShareAfter : kShareBefore, at); return; }
+        chain_edit();
+        chain_.put_in(to);
+        chain_.copy(from, to);
+        places_moved(to, 1);
+        chain_at_ = to;
+        show_value("PLACE DOUBLEE", to + 1, false);
+    }
+    // That copy is about to be shared: what was changed in it, open, is in it first. false: not yet, the music plays and it is not in RAM.
+    bool settle_open(uint8_t copy) {
+        if (slot() != chain_first() + copy - 1) return true;
+        if (shelved(slot())) stow();
+        else if (song_clock_.running()) return false;
+        else keep_song();
+        return true;
+    }
+    // Pasted or doubled while it plays (simon, 26 Dec: a new morceau lost its notes to its copy): its files into RAM first, one a pass, then the
+    // copy; the card has it all at STOP. No room for it: no copy, and it is said.
+    enum Share : int { kShareNone, kSharePaste, kShareBefore, kShareAfter };
+    int share_ = kShareNone, share_at_ = 0, share_slot_ = -1, share_song_ = -1, share_file_ = 0;
+    void share_later(int what, int at) {
+        if (share_ != kShareNone) { show_text("COPIE..."); return; }
+        share_ = what, share_at_ = at, share_slot_ = slot(), share_song_ = chain_song_, share_file_ = 0;
+        show_text("COPIE...");
+    }
+    void watch_share() {
+        if (share_ == kShareNone || bring_from_ >= 0 || copy_state_ != kNoCopy) return;
+        const int what = share_;
+        if (slot() != share_slot_ || chain_song_ != share_song_) { share_ = kShareNone; return; }   // (left meanwhile: nothing is copied)
+        if (song_clock_.running()) {                   // (stopped meanwhile: straight to the card)
+            const int got = shelve_step(share_slot_, share_file_);
+            if (got == 0) return;
+            if (got < 0) { share_ = kShareNone; show_text("STOP D'ABORD"); return; }
+        } else if (share_file_ > 0 && !shelved(share_slot_)) unshelve(share_slot_);   // (half read)
+        share_ = kShareNone;
+        if (what == kSharePaste) place_paste(share_at_); else place_double(share_at_, what == kShareAfter);
     }
     void delete_files(int which) {
         forget_slot(which, kSongFiles, int(sizeof kSongFiles / sizeof kSongFiles[0]));
@@ -1038,7 +1073,7 @@
         chain_at_ = chain_place_;
     }
     void places_moved(int from, int by) {              // the numbers kept follow their places
-        for (int *k : {&chain_place_, &chain_jump_, &in_place_, &chain_clip_, &chain_first_}) if (*k >= from) *k += by;
+        for (int *k : {&chain_place_, &chain_jump_, &in_place_, &left_place_, &share_at_, &chain_clip_, &chain_first_}) if (*k >= from) *k += by;
         chain_next_ = -1;
     }
     void chain_undo(int by) {                          // FUNC + CLR, FUNC + OK: one change back, or that one again

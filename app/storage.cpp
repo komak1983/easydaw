@@ -1126,11 +1126,20 @@ bool save_debug(const void *data, uint32_t bytes) {
 
 bool save_bytes(const char *name, const void *data, uint32_t bytes) { about_to_write(); return save_slot_bytes(g_slot, name, data, bytes); }
 
+// (slow memory to slow memory: a song's blocks in one go would hold the sound)
+void copy_resting(void *to, const void *from, uint32_t bytes) {
+    constexpr uint32_t kPieceBytes = 32768;
+    for (uint32_t at = 0; at < bytes; at += kPieceBytes) {
+        if (at) breathe_now();
+        __builtin_memcpy(static_cast<uint8_t *>(to) + at, static_cast<const uint8_t *>(from) + at, bytes - at < kPieceBytes ? bytes - at : kPieceBytes);
+    }
+}
+
 bool load_bytes(const char *name, void *data, uint32_t bytes) {
     if (shelved(g_slot)) {
         const Shelved *const kept = on_shelf(g_slot, name);
         if (!kept || kept->block->bytes != bytes) return false;
-        __builtin_memcpy(data, kept->block->data(), bytes);
+        copy_resting(data, kept->block->data(), bytes);
         return true;
     }
     char path[ENAGA_FILE_PATH_MAX + 1];

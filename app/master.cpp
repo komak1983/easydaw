@@ -483,10 +483,10 @@ void play_tape(enaga_tape &t, const float *in_l, const float *in_r, float *out_l
 }
 
 void Dub::process(float *left, float *right, uint32_t frames, int choice, float beat) {
-    choice = choice < 0 ? 0 : choice > kMost ? kMost : choice;
+    choice = heard(choice);
     if (choice != choice_) {                             // turned (or a recorded turn): awake, from now
         if (choice_ >= 0 && choice > 0) up_ = asleep() ? 0 : up_, since_ = 0, awake_ = true;
-        if (choice > 0) steps_ = steps_of(choice);
+        if (choice > 0) steps_ = steps_of(knob_of(choice));
         choice_ = choice;
     }
     using namespace enaga::dsp;

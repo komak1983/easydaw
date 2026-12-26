@@ -217,6 +217,11 @@ public:
         const float f = float(v - kMarkAt[i - 1]) / float(kMarkAt[i] - kMarkAt[i - 1]);
         return kMarkSteps[i - 1] + (kMarkSteps[i] - kMarkSteps[i - 1]) * f;
     }
+    // The song's way out (chain.hpp): a quarter, right on the beat (simon, 26 Dec); every other throw is kAgain over, the same time
+    // turned to again.
+    static constexpr int kQuarter = 88, kAgain = 256;
+    static constexpr int knob_of(int c) { return c >= kAgain ? c - kAgain : c; }
+    static constexpr int heard(int c) { return c < 0 ? 0 : knob_of(c) > kMost ? kMost : c; }
     // A song keeps a byte: past 127, under 0 (128 is -1; -128 is no movement).
     static constexpr int byte_of(int v) { return v > 127 ? 127 - v : v; }
     static constexpr int from_byte(int b) { return b < 0 && b != -128 ? 127 - b : b; }

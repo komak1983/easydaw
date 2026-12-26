@@ -423,7 +423,7 @@
     }
 
     // ---- making ready: the songs it needs in RAM, the first one open, the next in the other groove; a little a pass ----
-    enum ChainThen : int { kThenNothing, kThenSong, kThenPassage };
+    enum ChainThen : int { kThenNothing, kThenSong, kThenPassage, kThenExport };
     bool ready_on_ = false;
     int ready_then_ = kThenNothing, ready_a_ = -1, ready_b_ = -1, ready_part_ = 0, ready_file_ = 0, ready_place_ = 0;
     void make_ready(int a, int b, int then) { ready_on_ = true, ready_a_ = a, ready_b_ = b, ready_then_ = then, ready_part_ = 0, ready_file_ = ready_place_ = 0; }
@@ -461,9 +461,10 @@
             ready_part_ = 3;
             break;
         case 3: {                                      // a file a pass
-            const int all = ready_then_ == kThenSong ? chain::kPlaces : 2;
+            const bool song = ready_then_ == kThenSong || ready_then_ == kThenExport;
+            const int all = song ? chain::kPlaces : 2;
             while (ready_place_ < all) {
-                const int at = ready_then_ == kThenSong ? ready_place_ : ready_place_ == 0 ? ready_a_ : ready_b_;
+                const int at = song ? ready_place_ : ready_place_ == 0 ? ready_a_ : ready_b_;
                 const int which = at < 0 ? -1 : slot_of(chain_.places[at]);
                 if (which < 0 || (shelved(which) && pitch_some(which, 0))) { ready_place_++; continue; }
                 if (shelved(which)) pitch_some(which, 250); else shelve_some(which);   // (40 ms of it a pass)
@@ -500,9 +501,11 @@
                 break;
             }
             if (chanson_ready_ && !chanson_player_.ready()) break;
+            if (ready_then_ == kThenExport && song_export_waits()) break;
             ready_on_ = false;
             if (ready_then_ == kThenSong) chain_go(ready_a_, false);
             else if (ready_then_ == kThenPassage) chain_go(ready_a_, true);
+            else if (ready_then_ == kThenExport) song_export_go(ready_a_);
             break;
         }
         default: ready_on_ = false; break;
@@ -581,7 +584,7 @@
         chain_offset_ = chain::tempo_at(p, from);
         enaga::clock::set_tempo(clock_tempo());
         if (live_armed_ && !heard && export_state_ == 0) begin_live(true);
-        song_clock_.start();
+        if (export_song_) song_clock_.drive(true); else song_clock_.start();
     }
     // STOP, or the song's end.
     void chain_ended() {
@@ -667,7 +670,7 @@
             p.from = int32_t(end) - int32_t(all);
             p.hold = false;
         }
-        int next = chain_heard_ ? (chain_place_ == chain_first_ ? chain_.next(chain_first_, true) : chain_first_) : chain_jump_ >= 0 ? chain_jump_ : chain_.next(chain_place_, chain_.loop);
+        int next = chain_heard_ ? (chain_place_ == chain_first_ ? chain_.next(chain_first_, true) : chain_first_) : chain_jump_ >= 0 ? chain_jump_ : chain_.next(chain_place_, goes_round());
         if (next >= 0 && !chain_.places[next].slot) next = -1;
         uint32_t end = uint32_t(p.from + int32_t(all));
         if (chain_heard_ && chain_place_ != chain_first_) {   // (the start of the next one: as long as the passage, a bar more)
@@ -746,7 +749,7 @@
     void fill_after(int next) {
         if (decks_.leaving() || chain_heard_) return;
         for (int k = 0, q = next; k < chain::kPlaces; k++) {
-            q = chain_.next(q, chain_.loop);
+            q = chain_.next(q, goes_round());
             if (q < 0) return;
             const int which = slot_of(chain_.places[q]);
             if (which == slot()) continue;
@@ -938,7 +941,7 @@
         if (!down) return false;
         if (key == ENAGA_KEY_F5 && !func_) { chain_play(); return true; }
         if (key == ENAGA_KEY_F6 && !song_clock_.running()) {
-            if (ready_on_) { ready_on_ = false; show_text("PLAY ANNULE"); return true; }
+            if (ready_on_) { ready_on_ = false; show_text(ready_then_ == kThenExport ? "PAS EXPORTE" : "PLAY ANNULE"); return true; }
             chain_at_ = chain_.next(-1, false) < 0 ? 0 : chain_.next(-1, false);   // (STOP again: back to the first)
             return false;
         }

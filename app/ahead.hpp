@@ -77,6 +77,11 @@ public:
         filed_ = filed_ + 1;
     }
 
+    // The main context, audio() leaving the sound to it (the song's export): does the next block filed begin a job; and the ring as if
+    // all that is in it had been played, but the last blocks (silent ones).
+    bool even() const { return filed_ % kJobBlocks == 0; }
+    void play_from_here() { played_ = filed_ - kAheadBlocks; silent_ = true, tail_l_ = tail_r_ = 0.0f; }
+
     // The one computing: the next job to compute, while there is one.
     bool pending() const { return rendered_ != queued(); }
     uint32_t queued() const { return filed_ / kJobBlocks; }    // (the jobs filed whole)

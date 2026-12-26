@@ -76,6 +76,24 @@ public:
     void set_early(int out_ms, int in_ms) { early_out_ = out_ms; early_in_ = in_ms; }
     static bool outside() { return enaga::clock::source() != ENAGA_CLOCK_INTERNAL; }   // following another machine
 
+    // The song's export, computed off line: audio() leaves this clock alone, and each block asked for is the next one, at the song's tempo.
+    void drive(bool on) {
+        if (on) { begin(0); what_ = kPlay; }
+        on_ = on, met_ = false;
+        due_ = 0;
+        seen_ = asked_;
+        out_ = enaga::clock::state();
+        out_.running = on, out_.position = 0, out_.fraction = 0.0f;
+    }
+    uint32_t driven(Tick *out, uint32_t max, State &now) {
+        if (asked_ != seen_) { seen_ = asked_; on_ = false; }   // (stop)
+        now = enaga::clock::state();
+        const uint32_t n = on_ ? go(out, max, now.tempo * float(ENAGA_CLOCK_PPQN) / (60.0f * float(ENAGA_SAMPLE_RATE))) : 0;
+        now.running = on_, now.position = whole_, now.fraction = frac_;
+        out_ = now;
+        return n;
+    }
+
     // ---- audio() ----
     // One of Enaga's blocks: its ticks, as enaga::clock::ticks gives them; `now`: this clock at its end.
     // (Out of line, at the end of tools/hot_text.txt's [hot]: inside audio() it moved all the code placed after it.)
@@ -126,16 +144,7 @@ public:
                 due_ = 1;                          // (started from the main context, Enaga's clock ticks from the next block)
             }
             if (wait_) speed = 0.0f;
-            const float step = per_frame * speed, end = frac_ + step * float(kHalfFrames);   // (speed 0: no tick)
-            // The ticks from next_ on that fall in it. (next_ is whole_, just begun, or whole_ + 1.)
-            for (float at = float(int32_t(next_ - whole_)); at < end && n < max; at += 1.0f) {
-                const float frame = at > frac_ ? (at - frac_) / step : 0.0f;
-                out[n].tick = next_++;
-                out[n++].frame = frame < float(kHalfFrames - 1) ? uint32_t(frame) : kHalfFrames - 1;
-            }
-            const uint32_t passed = uint32_t(end);
-            whole_ += passed;
-            frac_ = end - float(passed);
+            n = go(out, max, per_frame * speed);       // (speed 0: no tick)
         }
         now = real;
         now.running = on_;
@@ -154,6 +163,20 @@ private:
         what_ = what;
         fence();
         asked_ = asked_ + 1;
+    }
+    // A block on, `step` ticks a frame: the ticks from next_ on that fall in it. (next_ is whole_, just begun, or whole_ + 1.)
+    __attribute__((always_inline)) uint32_t go(Tick *out, uint32_t max, float step) {
+        const float end = frac_ + step * float(kHalfFrames);
+        uint32_t n = 0;
+        for (float at = float(int32_t(next_ - whole_)); at < end && n < max; at += 1.0f) {
+            const float frame = at > frac_ ? (at - frac_) / step : 0.0f;
+            out[n].tick = next_++;
+            out[n++].frame = frame < float(kHalfFrames - 1) ? uint32_t(frame) : kHalfFrames - 1;
+        }
+        const uint32_t passed = uint32_t(end);
+        whole_ += passed;
+        frac_ = end - float(passed);
+        return n;
     }
     void begin(uint32_t tick) { whole_ = next_ = last_ = tick, frac_ = 0.0f, blocks_ = 0; }
     // How fast to run, `behind` ticks of its place: 8 % a tick, gently, for what shakes; from a tick on (the lead to make

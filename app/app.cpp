@@ -926,6 +926,7 @@ public:
     struct Band { const char *one, *two; };                 // the help band's two lines (band())
 #include "opening.inc"
 #include "chain.inc"
+#include "song_export.inc"
     // The next one has taken over: the screen and the hands follow it.
     void watch_decks() {
         decks_.rinse_some();
@@ -4438,7 +4439,7 @@ public:
         groove_.hush();
         groove_.reset_playhead();
         if (chanson_on_) { chanson_on_ = false; chanson_rewind_ = true; }
-        exporting_ = kExportWaits;
+        exporting_ = kExportWaits, export_was_song_ = false;
         export_at_ = now_;
         enaga::system::set_busy(true);
     }
@@ -4480,6 +4481,7 @@ public:
     }
     // update() while it works: nothing else goes on.
     void run_export() {
+        if (export_song_) { run_song_export(); return; }
         bounce_.step(&enaga::ms);
         stems_.step(enaga::ms());
         watch_chanson();
@@ -4491,13 +4493,14 @@ public:
         if (exporting_ == kNoExport || !down) return false;
         if (key >= 0 && key < ENAGA_KEY_COUNT) key_long_[key] = true;   // (its letting go: nothing)
         if (exporting_ == kExportDone || exporting_ == kExportFailed) {
-            const bool back = exporting_ == kExportDone && key == ENAGA_KEY_OK;
+            const bool back = exporting_ == kExportDone && key == ENAGA_KEY_OK && !export_was_song_;
             exporting_ = kNoExport;
             if (back) import_folder(exported());
             return true;
         }
         if (key != ENAGA_KEY_F6) return true;
-        if (exporting_ == kExporting) bounce_.cancel(), end_export(false);
+        if (export_song_) song_export_end(false);
+        else if (exporting_ == kExporting) bounce_.cancel(), end_export(false);
         else enaga::system::set_busy(false);
         exporting_ = kNoExport;
         show_text("PAS EXPORTE");
@@ -4514,6 +4517,7 @@ public:
             say(canvas, 4, 112, "UNE TOUCHE: RETOUR", 9);
             return;
         }
+        if (export_song_ || export_was_song_) { draw_song_export(canvas); return; }
         if (exporting_ == kExportDone) {
             label(t, "", export_files_ - 1, false);
             int n = 0;
@@ -5070,11 +5074,11 @@ public:
     }
     // The song has come to its end: recorded until its last tail has died away (half a second of silence), 20 s at most. STOP ends it at once.
     static constexpr uint32_t kLiveTailMost = 20000, kLiveTailQuiet = 48000u * 4u / 2u;
-    void end_live() { if (live_song_ && export_state_ == 1) live_tail_ = now_ ? now_ : 1; }
+    void end_live() { if (live_song_ && export_state_ == 1) live_tail_ = export_bytes_ ? export_bytes_ : 1; }
     void watch_live() {
         if (live_tail_ == 0) return;
         if (export_state_ != 1) { live_tail_ = 0; return; }
-        const uint32_t since = now_ - live_tail_;
+        const uint32_t since = (export_bytes_ - live_tail_) / 192u;   // (ms of sound: computed off line, they go by faster)
         if (since < 500 || (since < kLiveTailMost && (export_bytes_ - live_loud_ < kLiveTailQuiet || groove_.dub_sounds()))) return;
         live_tail_ = 0;
         stop_export();
@@ -5780,6 +5784,7 @@ public:
     }
     // REC held takes a sound for the track on screen: on a screen that shows none, held is as pressed (simon).
     bool mic_here() const { return !tape_here() && mode_ != kSongs && mode_ != kOverview && mode_ != kSounds && mode_ != kHelp; }
+    bool song_file_here() const { return on_chain() && !simple() && !song_clock_.running(); }   // REC held on the song's page: its WAV
     void long_presses() {
         for (int i = 0; i < kTrackCount; i++)           // a TRK held: SOLO on every screen, as in GLOBAL; what is open stays (simon)
             if (trk_held_[i] && !trk_fx_[i] && !trk_used_[i] && !trk_long_[i] && now_ - trk_since_[i] >= kLongMs) {
@@ -5787,7 +5792,7 @@ public:
                 if (step_held_ < 0) mute_track(i, true);
             }
         for (int k : {int(ENAGA_KEY_F2), int(ENAGA_KEY_F3), int(ENAGA_KEY_F4), int(ENAGA_KEY_F7), int(ENAGA_KEY_F8)})
-            if (key_held_[k] && !key_long_[k] && now_ - key_since_[k] >= kLongMs && !(k == int(ENAGA_KEY_F2) && !mic_here()) && two_ways(k)) {
+            if (key_held_[k] && !key_long_[k] && now_ - key_since_[k] >= kLongMs && !(k == int(ENAGA_KEY_F2) && !mic_here() && !song_file_here()) && two_ways(k)) {
                 key_long_[k] = true;
                 long_press(k);
             }
@@ -5878,7 +5883,8 @@ public:
             if (mode_ == kSampling || mode_ == kChoosePad) leave_sampling();
             help_back_ = mode_, help_bank_ = bank_, help_func_ = false, help_scroll_ = 0, mode_ = kHelp;
             break;
-        case ENAGA_KEY_F2:                     // REC held: a sound, from the microphone
+        case ENAGA_KEY_F2:                     // REC held: a sound, from the microphone; the song's page: its file
+            if (on_chain()) { ask_song_export(); break; }
             if (track_ == kDrums) enter_sampling();
             else if (is_voice(track_)) record_voice();
             else show_text("MICRO: BATT/VOIX");
@@ -6008,8 +6014,8 @@ public:
             return;
         }
         if (two_ways(key) && !func_ && !(key == ENAGA_KEY_F2 && (mode_ == kSampling || mode_ == kChoosePad))) {
-            if (down && ((key == ENAGA_KEY_F2 && mic_here()) || key == ENAGA_KEY_F8 || key == ENAGA_KEY_F7 || key == ENAGA_KEY_F4)) {   // what holding it does, while it is held
-                show_text(key == ENAGA_KEY_F2 ? "TIENS: MICRO" : key == ENAGA_KEY_F4 ? "TIENS: MODE SIMPLE" : key == ENAGA_KEY_F7 ? (autos_shown() || (on_chain() && song_lines_) ? "RETOUR" : "TIENS: AUTOMATIONS") : "TIENS: SONS");
+            if (down && ((key == ENAGA_KEY_F2 && (mic_here() || song_file_here())) || key == ENAGA_KEY_F8 || key == ENAGA_KEY_F7 || key == ENAGA_KEY_F4)) {   // what holding it does, while it is held
+                show_text(key == ENAGA_KEY_F2 ? (on_chain() ? "TIENS: EXPORTER" : "TIENS: MICRO") : key == ENAGA_KEY_F4 ? "TIENS: MODE SIMPLE" : key == ENAGA_KEY_F7 ? (autos_shown() || (on_chain() && song_lines_) ? "RETOUR" : "TIENS: AUTOMATIONS") : "TIENS: SONS");
                 show_until_ = now_ + kLongMs;
             }
             if (!down && !key_long_[key]) short_press(key);
@@ -8764,7 +8770,7 @@ private:
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+{}: DOUBLER", "CLR: EFFACER",
             "VALUE: SON ICONE", "VALUE*NOM", "  STEP, PADS: LETTRES", "  OCTAVE+: CHIFFRES", "  }: ESPACE", "  CLR: EFFACE", "  OK: GARDER", "REC: EXPORTER", "  UN WAV PAR PISTE", "  + LE MIX", "SOUS ECRAN &:PRISES", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  TRK+STOP: MUET", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE*NOM", "  DOSSIER + TRK7:", "  DANS LE LOOPER", nullptr};
         static const char *const kChainH[] = {"SONG (F4)", "DES MORCEAUX DE SUITE", "STEP: UNE PLACE", "A: QUEL MORCEAU ICI", "  (SA COPIE A ELLE)", "A LA FIN, A GAUCHE:", "  LOOP, SANS FIN", "B: COMBIEN DE FOIS", "C: SON ENTREE", "D: SA SORTIE", "OK: ENTRER DEDANS", "  F4: REMONTER",
-            "OK SUR VIDE: NOUVEAU", "VALUE: SONG 1 A 16", "  VALUE*SON NOM", "QUAND LA SONG JOUE:", "  TRK: COUPE, REMET", "  PLAY: TOUT SE JOUE", "  A-D: GLOBAL", "  TRK TENU: SES A-D", "  ET VALUE SON VOLUME", "  ET SES NOTES (PADS)", "  REC: TOUT EST GARDE", "STEP TENU: TRK, PADS", "  COUPE PISTES, BLOCS", "  C, D: LONGUEURS",
+            "OK SUR VIDE: NOUVEAU", "VALUE: SONG 1 A 16", "  VALUE*SON NOM", "QUAND LA SONG JOUE:", "  TRK: COUPE, REMET", "  PLAY: TOUT SE JOUE", "  A-D: GLOBAL", "  TRK TENU: SES A-D", "  ET VALUE SON VOLUME", "  ET SES NOTES (PADS)", "  REC: TOUT EST GARDE", "A L'ARRET, REC=EXPORT", "  UN WAV STEREO", "  DANS PRISES", "STEP TENU: TRK, PADS", "  COUPE PISTES, BLOCS", "  C, D: LONGUEURS",
             "B-D POUSSE: PASSAGE", "  PLAY: L'ECOUTER", "  {}: FIN OU DEBUT", "  HAUT/BAS: UN AUTRE", "F7: AUTOMATIONS", "  TRK: SA PISTE", "F7=CELLES D'UNE PLACE", "  OK: OUVRE UNE LIGNE", "  REC+PLAY, VALUE:", "  REDESSINE SON $", "CLR*OTE LA PLACE", "CLR=VIDE LA SONG", "  $  : LES 5 ICI", "CLR TENU + STEP:", "  PLACE PAR DEFAUT", "  + BOUTON: SON $", nullptr};
         static const char *const kChainF[] = {"FUNC (SONG)", "HAUT: COPIE LA PLACE", "BAS: LA COLLE", "  (OU LE MORCEAU PRIS", "  DANS UNE LISTE)", "{} &: DOUBLE A COTE", "VALUE: TEMPO", "CLR: ANNULER", "OK: REFAIRE", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: SES REGLAGES",
@@ -9307,7 +9313,7 @@ private:
         ask(mode_ == kSounds ? kAskSound : songs_page_ == 1 ? kAskLive : kAskSlot);
     }
     // Asked first: what would clear a lot at once. The question stays on screen; OK does it, any other key not.
-    enum Ask : int { kAskNone, kAskTrack, kAskSlot, kAskSound, kAskLive, kAskLoop, kAskRescue, kAskFour, kAskPad, kAskExport, kAskScope, kAskStrip, kAskOwn, kAskKit, kAskPassage, kAskPlaceAutos, kAskChain, kAskAutos };
+    enum Ask : int { kAskNone, kAskTrack, kAskSlot, kAskSound, kAskLive, kAskLoop, kAskRescue, kAskFour, kAskPad, kAskExport, kAskSong, kAskScope, kAskStrip, kAskOwn, kAskKit, kAskPassage, kAskPlaceAutos, kAskChain, kAskAutos };
     void ask(int what) {
         asking_ = what, ask_bank_ = clr_bank_, ask_track_ = track_, ask_mode_ = mode_;
         note_until_ = 0;
@@ -9315,7 +9321,7 @@ private:
     void answer(bool yes) {
         const int what = asking_;
         asking_ = kAskNone;
-        if (!yes || track_ != ask_track_ || mode_ != ask_mode_) { show_text(what == kAskExport ? "PAS EXPORTE" : what == kAskKit ? "RIEN IMPORTE" : "RIEN EFFACE"); return; }   // (a TRK touched since: no)
+        if (!yes || track_ != ask_track_ || mode_ != ask_mode_) { show_text(what == kAskExport || what == kAskSong ? "PAS EXPORTE" : what == kAskKit ? "RIEN IMPORTE" : "RIEN EFFACE"); return; }   // (a TRK touched since: no)
         clr_bank_ = ask_bank_;
         if (what == kAskTrack) clr_bar_now();
         else if (what == kAskFour) clear_bank(true);
@@ -9331,6 +9337,7 @@ private:
         else if (what == kAskSlot && mode_ == kSongs) { if (simple()) simple_delete(); else delete_slot(song_cursor_); }
         else if (what >= kAskPassage) chain_answer(what);
         else if (what == kAskExport && mode_ == kSongs) begin_export();
+        else if (what == kAskSong && on_chain()) begin_song_export();
     }
     // What F8's CLR held takes away, said in the question: the menus with a setting changed, then how many automations (as that track's line says, F7 held).
     void look_strip() {                              // (once, as it is asked)
@@ -9393,6 +9400,7 @@ private:
         case kAskRescue: q = "ARRET BRUTAL"; break;
         case kAskFour: q = "REGLAGES DEFAUT ?", more = "(CES 4 REGLAGES)"; break;
         case kAskExport: q = "EXPORTER CE MORCEAU?", export_line(gives), more = gives; break;
+        case kAskSong: q = "EXPORTER LA SONG ?", more = song_line(gives); break;
         case kAskScope: q = "REGLAGES A ZERO ?", more = ask_row_ < 0 ? "(TOUTE LA MESURE)" : "(TOUTE LA LIGNE)"; break;
         case kAskOwn: q = ask_row_ < 0 ? "OTER TES SONS ?" : "OTER TON SON ?"; break;
         case kAskKit: q = kit_all_ ? "REMPLACER TES SONS ?" : "REMPLACER TON SON ?"; break;

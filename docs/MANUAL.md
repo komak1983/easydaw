@@ -809,9 +809,13 @@ Turning the unit off doesn't leave it: the app opens again in simple mode.
 - **Short `REC`**, then `PLAY`: what they play on the pads is recorded. So are the knobs they turn: [see below](#knobs-that-move-by-themselves).
 - **`F8`**: another kit or another instrument, with `▲ / ▼`, then `OK`.
 - **`OCTAVE`** moves the pads up or down an octave (not the drums nor the `LOOPER`). All the notes stay on the same screen: a note cut at the bottom is higher, cut at the top it is lower, a little more with each octave. A `STEP` already filled removes its note, whatever its octave.
-- **`F7`**: the whole song. There, `A` to `D` set the whole song; `▼ / ▲` choose a track, and then they set that one. A `TRK` mutes its track or brings it back. On every screen, `TRK` held + `STOP` mutes it too, `TRK` + `PLAY` brings it back; `TRK` held alone plays it without the others (SOLO), and holding it again brings them back. While it plays, `PLAY` alone brings back every muted track; `FUNC` mutes them again.
+- **`F7`**: the whole song. There, `A` to `D` set the whole song; `▼ / ▲` choose a track, and then they set that one. A `TRK` mutes its track or brings it back. On every screen, `TRK` held + `STOP` mutes it too, `TRK` + `PLAY` brings it back; `TRK` held alone plays it without the others (SOLO), and holding it again brings them back. While it plays, `PLAY` alone brings back every muted track; `FUNC` + `CLR` mutes them again.
 - **The speed**: `FUNC` + `VALUE` turned, or `FUNC` + `PLAY` tapped in time, from 80 to 180 (except on the `SET` page).
-- **`FUNC`** tapped alone undoes, `FUNC` + `OK` redoes. **`CLR`**, a short press, clears the chosen line; held too long, it clears nothing and the screen says `PRESS SHORTER`.
+- **Undo**: `FUNC` + `CLR`; `FUNC` + `OK` redoes. `FUNC` tapped alone changes nothing.
+- **Clearing**: `CLR`, a short press, clears the chosen line. `CLR` held clears all the notes on the screen, after a question (`OK`: yes, any other key: no). `CLR` held + a pad clears its notes only, after the same question. `CLR` held + a `STEP` puts that step's note back as it started, without removing it.
+- **Setting one note**: hold its `STEP`. `VALUE` sets its velocity, `▲ / ▼` its pitch by semitones, `◀ / ▶` its length (16 steps at most), `OCTAVE` its octave (not the drums). A `STEP` puts its note, or takes it off, when it is let go; if it was used to set something, the note stays.
+- **`F3`**: the help of the screen you are on; `▲ / ▼` scroll it, `VALUE` changes the language, `F3` again closes it.
+- A key that is only for the normal mode does nothing here: with `FUNC`, the screen says `NOT IN SIMPLE MODE`.
 
 ### The 4 knobs
 
@@ -838,7 +842,7 @@ Another instrument or another kit can change one of these settings.
 - **Seeing it**: a small curve sign beside the knob's letter, and its value moving on its own. The volume has no sign: its bar, at the top, moves.
 - **Doing a part again**: `REC`, and turn. Once the knob is let go, the old movement goes on.
 - **Clearing**: hold `CLR` and turn the knob. Turning it without `REC` clears it too (`CLEARED`): the hand takes the setting back.
-- **`FUNC`** undoes: all that was turned during a recording goes at once, or what was cleared comes back.
+- **`FUNC` + `CLR`** undoes: all that was turned during a recording goes at once, or what was cleared comes back.
 
 A copy of the song keeps its movements, and the set plays them.
 
@@ -855,7 +859,7 @@ The built-in microphone only works with headphones plugged in; without them the 
 
 - **`F4`**: their 32 songs, as cards, on 2 pages (`◀ / ▶`). A `STEP` opens one; `VALUE` turned chooses its drawing among 16.
 - **Copying, to make a variation**: `FUNC` + `▲` copies the open song, a `STEP` chooses an empty place, `FUNC` + `▼` pastes. `FUNC` + `▶` does it all at once, onto the next empty place. A copy never goes over another song.
-- **Deleting**: with the music stopped, `CLR`, then `OK` to the question. The open song goes; the copies a set plays stay. `FUNC` doesn't bring it back.
+- **Deleting**: with the music stopped, `CLR`, then `OK` to the question. The open song goes; the copies a set plays stay. `FUNC` + `CLR` doesn't bring it back.
 - **Their 4 sets**: `F4`, then the key under `SET`. `VALUE` shows the 4, `STEP 1` to `4` opens one. A `STEP` key chooses a place, `A` puts a song in it, `B` says how many times it plays (1 to 4). `PLAY` plays the set from the chosen place. `CLR` takes the place out.
 - **While it plays**: `TRK` cuts a track and brings it back, `A` to `D` change the whole sound, `TRK` held + `A` to `D` or `VALUE` change that track, `TRK` held + a pad plays it (then the pads alone). Nothing is recorded: everything is back at the next song, and at `STOP`.
 - **The set plays copies**: their songs do not change. `OK` opens a place's copy: at the top, `S3` reminds them that this is the 3rd place of the set.

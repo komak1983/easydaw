@@ -18,7 +18,7 @@ développeurs). Servez-vous : tout est libre, copiez ce qui vous aide.*
   [order the hot code](#order-the-hot-code-spread-it-over-the-caches-sets),
   [compute the sound a little ahead](#absorbing-the-peaks-left-compute-the-sound-a-little-ahead-appaheadhpp),
   [when the load stays high](#the-ring-lends-time-it-does-not-make-any-high-for-long),
-  [longer jobs, in parts](#longer-jobs-two-of-enagas-blocks-at-a-time-in-parts),
+  [longer jobs, in parts](#longer-jobs-several-of-enagas-blocks-at-a-time-in-parts),
   [two chains, live and ahead](#two-chains-the-track-played-by-hand-live-the-others-well-ahead),
   [Enaga's 1 s limit](#enaga-drops-an-app-whose-main-loop-stops-for-a-second),
   [half the rate where the ear allows (24 kHz)](#half-the-rate-where-the-ear-allows-24-khz)
@@ -36,6 +36,7 @@ développeurs). Servez-vous : tout est libre, copiez ce qui vous aide.*
   [several files at once](#several-files-written-at-once-long-pieces-one-file-at-a-time),
   [the song after a crash](#after-a-crash-the-song-is-still-in-the-slow-memory)
 - The hand: [encoders, what Enaga sends and an acceleration that feels right](#encoders-one-detent-an-event-accelerate-by-the-time-between-detents)
+- The two spare processors: [effects on the PRUs](#the-two-chips-effects-on-the-prus)
 - Finding problems: [a journal on the card](#a-journal-on-the-card-instead-of-photos),
   [the emulator reproduces the unit](#measuring-the-emulator-reproduces-the-unit)
 
@@ -110,7 +111,9 @@ lands wherever the linker puts it, and nobody notices: EasyDAW 1.7.1 had quietly
 outside, and the load crept back up. So after any change to audio code (a new function, a changed signature), build,
 then run `tools/hot_check.py`: it disassembles the built app, follows every call from the audio entry points
 (`render_job`, `audio`), and lists the functions that lie outside the block, the largest first, with the name to add.
-Add them and build again until it says ~0 KB. The script is short and app-agnostic apart from the two entry names: copy it.
+Add them and build again until it says ~0 KB. The script is short and app-agnostic apart from the entry names: copy it. It follows direct calls only: when a
+function of the sound is called through a register (`Groove::render_part` here), add it to the script's entry points, or all
+it calls is missed.
 
 ## Order the hot code: spread it over the cache's sets
 
@@ -143,10 +146,10 @@ by the same amount (the steps keep their timing; Enaga's MIDI and SYNC clock out
 Emulator check: the same samples as before, 2 blocks later; with 1.3 blocks of work added to every 16th
 (about 1.7 blocks in all), 48 clicks in 2 s without the ring, none with it.
 
-### Longer jobs: two of Enaga's blocks at a time, in parts
+### Longer jobs: several of Enaga's blocks at a time, in parts
 
 Every block refetches the code and data it touches, whatever its length, so half as many blocks halves that wait. A job
-is now 128 frames (`kJobFrames`, `app/block.hpp`) and the ring 4 of Enaga's blocks (5.3 ms): from a pad's request to
+was first made 128 frames (`kJobFrames`, `app/block.hpp`; 256 since: "Longer again") and the ring 4 of Enaga's blocks (5.3 ms): from a pad's request to
 the output, 8.0 ms on average and 9.0 at most in the emulator (6.0 and 6.4 before). With the loops lightened along the
 way, two loaded songs went from 70 to 47 % and from 109 to 69 %, everything on at once from 134 to 88 %.
 - `audio()` cannot compute a whole 128-frame job in its own 1.33 ms. So a job is cut in parts (`Groove::render_part`:
@@ -154,28 +157,26 @@ way, two loaded songs went from 70 to 47 % and from 109 to 69 %, everything on a
   Without this, a slow screen lost far more blocks than short jobs did.
 - Anything counted in blocks (glides, `x += (to - x) * 0.3f`) must be told the length: `eased(k, frames)`. The host
   test `groove_long` runs the engine tests with other cuts.
-- An automation is read once a job (2.7 ms), and MIDI out leaves on a grid of one of Enaga's blocks.
+- An automation is read once a job, and MIDI out leaves on a grid of one of Enaga's blocks (`Groove::wire`, below).
 - Clicks in 2 s with the load held by a busy wait: none at 80 and 85 %, about 30 at 88 %. The table below is the short
   jobs'.
-- 256 frames would give another 20 points (68 % with everything on, a rough try: the sound not checked), but too
-  much delay for a pad.
 - Tried, no gain: `-Os` on the effects' settings code (its cycles ate the room it left), `--opt_for_speed=3` for
   `loops.ti.c` (half the size, 15 points more cycles).
 
 ### Two chains: the track played by hand live, the others well ahead
 
 Half as many computations halves the wait for memory again, but 256 frames is too long for a pad. Only the track open
-can be played or turned by hand, so only that one has to wait for the last moment. The steps are sequenced three jobs
-(8 ms) before they are heard (`Groove::next_job`), into notes filed with their time (`filed_`) and a ring of buses four
-jobs long. Then:
+can be played or turned by hand, so only that one has to wait for the last moment. The steps are sequenced five jobs
+(13 ms; three at first) before they are heard (`Groove::next_job`), into notes filed with their time (`filed_`) and a ring of
+buses six jobs long. Then:
 - the track open, and any played in the last 4 s: computed with its job, 128 frames, a pad heard as soon as before (8.0 ms on
   average);
 - the others: 256 frames at once, in the main context's free time (`work_ahead`), or by `audio()` when a frame holds the main
   context. Changing track loses nothing: what is computed plays, then the track goes live. A pad on a track not open is up to
-  three jobs late, once.
-- a track that ducks (POMPE) waits for the drums' own chain; POMPE now listens to the drums at the track's output.
-- MIDI OUT notes wait in a queue and leave as their job is heard. Enaga's own clock out would be 13.3 ms ahead of the sound
-  (16.0 at the output): the steps follow a clock of the app's own instead (below). Automations are read as of the job heard,
+  six jobs (16 ms) late, once.
+- a track that ducks (POMPE) needs the drums (see "Four jobs in a row" for the drums open); POMPE now listens to the drums at the track's output.
+- MIDI OUT notes wait in a queue and leave as their job is heard. Enaga's own clock out would be 18.7 ms ahead of the sound
+  (21.3 at the output): the steps follow a clock of the app's own instead (below). Automations are read as of the job heard,
   not the one sequenced.
 
 With everything on at once, in the emulator: 88 to 82 %. Not the 68 % of everything at 256: the open track, sends and master
@@ -184,17 +185,60 @@ What did not work: half the background tracks at each job (85 %: each job read n
 all of them within one job (82 % but peaks of 166 % and as many clicks as before). Computed in free time, one after the
 other, the cache is kept and the peak is not.
 
+### Four jobs in a row, and the drums open with POMPE (24 Dec 2026)
+
+A song lost 474 blocks in 80 s on the unit, on the drums' screen only. A track with POMPE on needs the drums' level, and with the
+drums open that level is known at the last moment: all such tracks fell back to one job at a time, as if they were open.
+- Such a track is now computed ahead up to its EQ and held (`held_`, `holding_`); its end (EQ, LOFI, COMPRESSE, POMPE, HACHE, the mix)
+  is done when due (`finish`, `mix_tail`). The effects' order and the sound don't change (host test `chains`: 45 dB at least
+  between the ways of computing it, drums open or not).
+- A background track computes two pairs of jobs in a row: the second pair finds its code and data in the cache. This takes a lead
+  of five jobs. The price: PLAY, MUTE and STOP 5 ms later; following an outside clock, the first step 22 ms late instead of 17.
+  The open track's pads: 8.0 ms, unchanged.
+- What runs at every job whatever plays (microphone in, sound out) went to `loops.ti.c`; the hot code's order computed again, from
+  the real songs too.
+
+Estimated load in the emulator, before and after: three real songs 73.9 -> 56.7, 69.1 -> 56.2, 40.5 -> 34.8 %; everything on 89.2 -> 83.9 %.
+Clicks in 2 s with everything on: 0 at 83.6 % (its own load), 2 at 86 % (6 before). Not measured on the unit yet.
+
+Two traps. A ring whose length isn't a power of 2 (six jobs) breaks when an unsigned position goes under 0: `halves_` starts at a
+whole number of rings. And compare loads on the same demo song: a mask bit the older copy doesn't know turns fewer effects on there.
+
+### Longer again: jobs of 256 frames, 7 blocks ahead (25 Dec 2026)
+
+Simon settled what counts: does it click, and can the open track be played. The rest is a backing track, its delays aren't heard.
+So a job is 256 frames for every track, the open one and the master too, and the ring 7 of Enaga's blocks (9.3 ms). A background track
+computes two pairs of 512 in a row, still five jobs ahead (now 26.7 ms).
+- In the emulator, everything on: 85.1 -> 72.7 % (SAXO), 88.2 -> 76.1 % (FLUTE), 86.9 -> 75.4 % (CORDES); three real songs 55.5 -> 48.7, 55.7 -> 50.8,
+  34.0 -> 28.0 %. A busy wait added: no block lost up to 87 % (2 s, everything on).
+- The price: a pad of the open track 9.8 ms on average instead of 8.0 (8 to 13); MUTE, PLAY and knobs of the tracks behind
+  about 40 ms instead of 20; following an outside clock, the first step 40 ms late instead of 22.
+- Each half counts. 512-frame packets behind and 128 in front: no gain, the open track's jobs still read the effects' code twice as
+  often. One ring for everything, no lead: about the same load but more lost blocks and later pads.
+- A background voice whose FLOU isn't back from the chip is skipped, another track goes first (`ChipBlur::ready`): the busy wait
+  took back most of the gain.
+- The ring must be a job longer than it looks: a job is filed whole, and only then computed. With 6 blocks it had 3 to be ready, less than
+  its own 4: 3 to 7 blocks lost in 2 s at 77 % with everything on, VARIATION included. With 7, none up to 87 %.
+- When a slow frame holds the main context, `audio()` computes alone, a part a time, and no part may outlast its block. A whole job of the
+  drums does (1.03 to 1.08 block): 23 blocks lost in 2 s with 16 ms more a frame. They are cut in two then (`Groove::set_brief`), and only then,
+  whole they read the cache once; a track ahead is one job there, not two: 2 lost.
+- MIDI OUT notes were sent as their job was computed, all of it at once: 3 ms of jitter from note to note. Each now waits for its own 64 frames and
+  `audio()` sends it (`send_wires`): 4.4 to 4.5 ms before the sound, a pad's note at once.
+- What is counted in jobs (a fade, a time out, "every fourth job") has to be written in frames. And the tests that counted in jobs of
+  128 failed without a fault in the app: they now follow any length. Give the engine the clock as the job's first block found it
+  (`set_clock_view`), as the app does, or a loop joined seems early by the job's length.
+
 ### In time with other machines (`app/lead.hpp`)
 
 Enaga sends MIDI clock and SYNC pulses at the block where its clock reaches the tick, before the sound of that tick is even
-computed. Measured in the emulator, from the byte or the pulse to the sample at the output: 16.0 ms with the lead above; and
+computed. Measured in the emulator, from the byte or the pulse to the sample at the output: 16.0 ms with a lead of three jobs of 128 frames (38.7 with five of 256); and
 following MIDI or SYNC, the sound 17 to 19 ms behind the master. Any app that computes ahead has this, and even one that doesn't has
 one block (1.33 ms). Nothing in Enaga delays its clock, but nothing says the app must follow its ticks:
-- the steps follow `Lead`, a clock 12 blocks ahead of Enaga's. With CLOCK SRC on INT, PLAY starts `Lead`, and `clock::start()` is called
-  12 blocks later (main context, as Enaga asks): START, the first F8 and the first pulse leave with the first step's sound;
+- the steps follow `Lead`, a clock 29 blocks ahead of Enaga's. With CLOCK SRC on INT, PLAY starts `Lead`, and `clock::start()` is called
+  29 blocks later (main context, as Enaga asks): START, the first F8 and the first pulse leave with the first step's sound;
 - after that `Lead` is only sped up or slowed down (8 % for a tick of error) to stay where it should be against
   `clock::state()`: no tick lost or doubled, and the jitter of an outside clock is smoothed;
-- followed, the first step can't be known in advance: 17 ms late, made up within the first 16th;
+- followed, the first step can't be known in advance: 40 ms late, made up within the first 16th or so (up to 45 % faster while it is far);
 - the app reads `song_clock_.state()` and `.running()`, never `enaga::clock`'s: its positions match what it sequences.
 
 Result: 0.0 ms (SYNC) and -0.3 (the end of the MIDI byte) sending, within 2 ms following, 1 ms of random jitter on the master
@@ -309,12 +353,18 @@ sound back, bit for bit. Not tried on the unit.
 Drums, recorded voices and basses are computed at 24 kHz and brought to 48 kHz once per track (`up2` in
 `groove.cpp`, its loop in `loops.ti.c`): half the samples for everything inside (oscillators, envelopes, the track's
 own effects). Drums and voices together went from 54 to 49 % mean in the emulator, and the basses followed. What is
-lost is above 12 kHz, which a kick, a bass or a voice barely has, and the dirty effects after it (distortion,
-bit crushing) put highs back anyway. Pianos and pads stay at 48 kHz: their top end is heard. Keep each time and
+lost is above 12 kHz, which a bass barely has, and the dirty effects after it (distortion,
+bit crushing) put highs back anyway. The other pianos and pads stay at 48 kHz (`RHODES`, `CYMBALUM` and most winds don't): their top end is heard. Keep each time and
 pitch constant in terms of the rate the voice runs at (`kRate` in `drums.cpp`, `voice.cpp`, `BassVoice::rate()`), so
 a voice can move between rates without retuning.
 The drums' own effects up to FILTRE and the choir run at 24 kHz too; DISTO and what follows stay at 48 kHz: the highs a
 distortion makes are its light.
+
+**Give the highs back on the way up.** `up2` is short, and already takes 2.5 dB off at 8 kHz: fine for a bass, dull on a hi-hat. Two
+other ways up, each once a track, both chosen by ear against the same sound at 48 kHz:
+- `airy` (drums, voices): a filter that corrects that loss and lets some of the highs through mirrored above 12 kHz.
+- `Groove::raise` (`CLARINET`, `HAUTBOIS`, `SAXO`, `SHAKU`, `VIOLONCEL`, `ORGUE`, `CHOEUR`): a longer half-band filter, flat to 9 kHz, then new highs made
+  from the highest octave kept (rectified, so an octave up, less its lows), added in proportion. 0.4 point of load in the emulator.
 
 ## Loops: give the hot ones to TI's compiler
 
@@ -381,6 +431,56 @@ caller's caller with the stack and the saved registers not restored; the app fal
 there. A division or a `%` in one branch of an `if` is such a call. In EasyDAW it was the arpeggio's BAS, in one build
 out of several, and never in the host tests. `tools/build.py` stops on it too (`lost_returns`). The cure: write the
 condition or the call another way.
+
+## The two chips: effects on the PRUs
+
+The C6748 has two small processors beside the DSP (PRUs: 186 MHz, 4 KB of code and 512 bytes of data each, whole numbers, no
+multiply). Enaga doesn't use them while an app runs. EasyDAW runs three effects there (`app/chips.*`, `tools/pru/*.S`): the song's
+reverb on the first, DUB and the voices' FLOU on the second. **Measured in the emulator**, on the copies of one build script:
+everything on 84.8 to 78.2 %, a real song 58.5 to 55.1 %, another 59.3 to 55.7 %. The emulator doesn't imitate the PRUs and the
+DSP getting in each other's way in the main RAM. On one unit (25 Dec 2026): both answered to the end, at each opening so far, and a song that reads
+28.8 % in the emulator read 29 % there; 3 blocks were lost at a change of song.
+
+- **Only effects added to the sound.** What goes there comes back later (here 5.3 ms, FLOU 10.7): fine for a reverb, repeats, a
+  blur beside the dry voice; not for a filter. Always the same lateness, never "when it is ready". A delay can read its line earlier by as much,
+  so its repeats stay on time (DUB).
+- **A long delay costs memory, not time.** DUB goes up to a bar (5.3 s): a ring of 131072 frames a song (1 MB, main RAM), its place on 17 bits, the
+  delay sent as 16.16 less a base of 0, 1 or 2 times 32768 frames. Same load as a half note in the emulator (everything on). The megabyte is
+  emptied a quarter at a time (mode song, `ChipDub::rinse`), and a repeat longer than the silence known to be in it is reached as the time goes by
+  (`Dub::reach_of`), so nothing old comes back. Past 127 the byte kept in a song is negative (`Dub::byte_of`): an older version reads it as off.
+- **Ask for work well before it is needed.** FLOU first had 5.3 ms like the others, but four jobs of a voice are computed in a row: the DSP
+  waited for the chip, and the song cost more than before (56.5 to 64.1 %). Count the waits (`Report`), not only the load.
+- **The caches.** The PRU sees the RAM, not the DSP's L2: write a block back before asking for it (L2WIBAR), drop the block to read
+  (L2IBAR, whole 128-byte lines of its own). These registers are Enaga's too, from its interrupt: interrupts off, wait for the
+  last operation's count to reach 0 first. The count has 16 bits: 65535 words at most.
+- **A write has landed when a read after it comes back**: the program reads its last sample again before it says it is done.
+- **Multiplying**: 12 steps of shift and add, a value biased by 1 << 28 while it is shifted (there is no signed shift). A
+  coefficient that is a sum of a few powers of two costs a third of it.
+- **The on-chip shared RAM** (128 KB at 0x80000000) is much quicker for them than the main one: the reverb's lines are there. Neither Enaga 1.0
+  nor its audio uses it while an app runs (only its switch to the original firmware does), and it is on from the reset (PSC1 31). Checked at the start; if
+  it doesn't answer, no chip is used. smpltrek-re's emulator only has it if the script maps it: `cpu.map(0x80000000, 0x20000, 7)`.
+- **The same sums in C**, bit for bit: the tests and the web page run them, and at the start the app compares a click through each
+  program with them. 1,500 jobs compared in the emulator: the same. Put the program's whole state back to 0 after such a try.
+- **Woken once the app is open, never in `init()`.** Started there, the first version froze a unit on Enaga's opening screen (24 Dec; the
+  cause isn't known: no such freeze in the emulator, and the same chips woken later work on the same unit). `wake_chips` (app.cpp) does it
+  2.5 s after the first screen, the song stopped and nothing left in the reverb, DUB or a FLOU. `PUCES.BIN` on the card is 1 meanwhile,
+  0 once it is over, whether they answered or not. Found at 1, the unit froze: they are left asleep, said once on the screen (the file
+  becomes 2). Delete the file to try again.
+- **The sound must not use them while they are tried** (`awake()`): `audio()` interrupts `start()`, its jobs mixed with the trial's and the
+  answers were wrong. Playing as they woke was enough to lose both chips (the trial version, reproduced in the emulator).
+- **Take nothing for granted at the start**: another app may have left them on, running, their memories full. Both are held before the
+  shared RAM is tried. TAILLE and TON are sent again once they are awake.
+- **Two songs at once** (mode song: the one that left rings on, `Groove::ring_out`): every effect is there twice, a set for each groove
+  (`ChipQueue::set`), so nothing is handed over at the bar; `rinse()` clears a set the chip has finished with. The second groove is made
+  after the chips wake: `ChipQueue::init` tells them its memory itself (left out, the chip read from a wild address). Two reverbs take about
+  86 % of the first chip and all the shared RAM; two DUBs and six FLOUs about 56 % of the second (982 of its 1024 words, worked out from one set
+  measured in the emulator): no room left for a delay.
+- **A chip that doesn't answer** within 3 ms is stopped and given up until the next start: the groove goes back to its own effects.
+  Cut in the middle of a loaded song in the emulator: no block lost. The journal's `U` line says it (`EVEIL`: 1 woken, 2 no answer, 3 left asleep; `ECHEC`: where `start()` stopped, chips.hpp; `MUET`: 1 the reverb, 2 DUB, 3-5 a voice's FLOU;
+  `ATTENTES`, `MAX_US`: the times the DSP waited, the longest). Stop both when the app leaves: they go on by themselves.
+- r30 and r31 are the PRU's pins: never use them as registers.
+
+Assembling needs GNU binutils built with `--target=pru` and Enaga's `tools/pru_asm.py`; the words are committed (`app/chips_code.inc`).
 
 ## Clicks and bursts: what moves a setting while it sounds
 
@@ -480,7 +580,9 @@ costs nothing while playing.
 What Enaga sends (measured on the unit with EasyDAW's journal, December 2026): `on_encoder(encoder, delta)` comes
 with `delta` = +1 or -1, **one event per detent**, even on a fast spin; a careful turn leaves 60-200 ms between
 detents, a flick 4-12 ms. So the speed of the hand is the time between events (`enaga::event_ms()`), not the size of
-`delta`. EasyDAW's method (`app/knob.hpp`, called by `on_encoder`; `app/tests/knob.cpp` plays real gestures again):
+`delta`. EasyDAW's method is in `app/knob.hpp`, plain C++ without a clock or Enaga's headers, to take as it is: `Contacts` (the pins
+to detents), `Detents` (from `audio()` to `update()`), `Knob` (the filter and the acceleration); `app/tests/knob.cpp` plays real
+gestures again. All the measures below come from **one unit**, and one hand: record yours before trusting the numbers.
 
 **Below about 7 ms a detent, readings are lost.** Enaga polls the pins once a main-loop pass (about 750 times a second)
 and a detent goes through 4 phases: in the emulator, 20 detents at 10 ms read 20, at 5 ms 15-20, at 4 ms 0-20, at
@@ -489,10 +591,24 @@ and a detent goes through 4 phases: in the emulator, 20 detents at 10 ms read 20
 **Under load it is much worse, so EasyDAW reads the pins itself.** A pass of the main loop that computes sound lasts
 several blocks: with everything on, 16 detents at 7 ms read 7 to 9 (emulator), and the gaps between those left look
 like a slow hand, so the acceleration fails. `audio()` runs every 1.33 ms whatever the load: it reads the two GPIO
-input registers (`read_contacts`, the pins of `hal/encoders.c`), follows each knob's four positions (`Contacts`: one may
-go by unseen, the way last taken tells which) and files the detents with their time (`Detents`) for `update()`. Same
-test: 16 of 16 down to 5 ms. `on_encoder` then only serves a knob whose pins haven't moved (Enaga's remote control).
-Detents filed while `update()` wasn't called (Enaga's menu open) are dropped.
+input registers (`read_contacts`, the pins of `hal/encoders.c`), follows each knob's four positions (`Contacts`) and
+files the detents with their time (`Detents`) for `update()`. Same test: 16 of 16 down to 5 ms. `on_encoder` then only
+serves a knob whose pins haven't moved (Enaga's remote control). Detents filed while `update()` wasn't called (Enaga's
+menu open) are dropped.
+
+**The contacts bounce, some knobs' far more than others'.** Recorded on the unit by a small app reading the pins
+every 0.4 us (December 2026): in 7 s of turning, A's contacts changed 400 to 700 times, B's, C's and D's 6,000 to 13,000. Adding
+up quarters of a detent, one bounce puts out the detents after it: about 70 of 1,200 came in backwards on those three. `Contacts`
+starts each detent afresh at rest and reads its way on the two sides of the middle (both contacts low): about 7 of 1,200 on the same
+signals, 6 % more detents found, still one reading every 1.33 ms. Reading more often without a filter is worse (up to 163 for 231).
+With it on the unit, in the app's journal: none of 1,007 detents went through backwards, 557 of them less than 30 ms after the one before.
+
+**To record your own unit: ENCOTEST** (`tools/encotest`), a small app that reads the pins about 2.7 million times a second.
+`python3 $SDK/tools/build_app.py tools/encotest`, the `APP.ENA` in `ENAGA/APPS/ENCOTEST/`, press OK and turn the knob named on the screen
+(A to D, 7 s to the right, 7 s to the left). `ENAGA/DATA/ENCOTEST/SIGNALS.BIN` then holds every change with its time;
+`python3 -B tools/encotest/read.py SIGNALS.BIN` says how much each knob bounces. To try a reader, take the contacts from the file every
+1.33 ms and feed it: since each step has one known way, any detent the other way is a mistake (or the hand going back
+to turn again: A shows 4). Try every offset within the 1.33 ms: the count changes a lot from one to the next.
 
 - **The first detent of a turn always moves by 1.** A careful touch never jumps.
 - **The step follows the pace**, the time between detents smoothed over the last few (`pace = (2 * pace + gap) / 3`):
@@ -500,11 +616,10 @@ Detents filed while `update()` wasn't called (Enaga's menu open) are dropped.
   Slow stays 1 by 1; medium 2-8; a flick of the fingers crosses 0-127 in about half a turn.
 - **Small ranges accelerate less**: the step is capped at a range's eighth (16 for anything over 64), so a setting
   with 8 choices never skips one.
-- **A reversed reading in the middle of a fast spin is held**, not applied (about 1 in 100 readings on a quick spin
-  comes in backwards). The next reading decides: the spin's way again = the knob skipped, dropped; the same reversed
-  way = the hand really turned back, both applied. Nothing within 45 ms: applied.
-- **In a fast spin (12 ms a detent or less), a reversed reading within 60 ms is dropped**, even two in a row: no hand
-  turns back that soon (109 ms at least in the journal).
+- **A reversed reading is judged by the pace.** Slow (over 60 ms a detent): applied at once. Turning, within 60 ms of the last
+  detent onward: held back until those 60 ms are over. The spin's way again = the reader's mistake, dropped; nothing, or more
+  of the same = the hand really turned back, all of them applied. No hand turned back sooner than 62 ms out of a spin in the
+  journals, so a real turn waits for nothing; nearly all the mistakes are under 30 ms a detent, a lone detent is never one. On the recorded signals: about 1 detent the wrong way of 1,200 (6 without it).
 - **Spun flat out, a knob goes to the end**: from the 4th detent at 8 ms or less (where the curve is at its x16), each
   detent is worth a third of the setting, until the pace falls past 15 ms. Six readings cross 0-127, so left-right in
   time works on any setting. Logged as `x99`.
@@ -544,3 +659,16 @@ ones (they work, from farther away). To refresh: build, run the busy song in the
 address the audio interrupt touched, map it to its section with `app/build/app.map`; sections seen in most blocks
 go to `[hot]`, the others to `[step]` between `easydaw_step_first` and `easydaw_step_last`, plus every note-start
 function of instruments the song does not play.
+
+## Two songs in a row without a gap (mode song)
+
+- Two whole engines (`Decks`, `app/decks.hpp`). One plays; the other is filled in the background from RAM (the "shelf" in `storage.*`: a
+  song's files as they are on the card, read once before PLAY). At the bar, the ticks simply go to the other one, counted from its own start:
+  nothing is copied or converted at that moment. Filling one takes many updates; nothing of it is in the audio path.
+- Both computed at once is more than the unit can do (106 to 117 % with two full songs). So the leaving one's tracks fade over the last 5 ms before
+  the bar, and after it only its delay, DUB and reverb go on (`Groove::ring_out`), until silent.
+- Steps are sequenced 5 jobs ahead, so the new engine is silent for its first 5 jobs: the old one's last notes are computed in exactly that time.
+- Each engine reads its own clock (`set_clock_view`): Enaga's has one position and one tempo. The tempo itself is set by the main context just after.
+- A stopped song's tail is let go in 27 ms, never dropped: a buffer thrown away is a click.
+- What the song does to the sound (volume, filter, DUB, cuts) is worked out once a job from its places and automations (`chain::over_at`,
+  `app/chain.hpp`), no Enaga in it, so the host test `chain` covers it.

@@ -20,25 +20,33 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 - **7 pistes** : une batterie, trois instruments (basse, piano, nappe... au choix), et trois pistes pour les sons enregistrés, dont un looper de 8 pistes.
 - **Un séquenceur** de 16 pas, jusqu'à 4 blocs par morceau (un bloc est un groupe de 1 à 4 mesures).
 - **Des effets** sur chaque piste, du **MIDI** en entrée et en sortie, **64 morceaux** sur la carte.
+- **Des songs** : les morceaux se suivent sans trou, avec leurs entrées, leurs sorties et leurs propres automations. On joue par-dessus, on garde ces notes, et la song s'exporte en un seul WAV.
+- **Un mode simple** pour un enfant, avec ses 32 morceaux à lui.
 - **Pensée pour la scène** : pendant la lecture, rien ne s'écrit sur la carte, sauf si on enregistre directement dessus ; tout est gardé au `STOP` ou quand on change de morceau.
 
 ## Les sons
 
-**La batterie** (TRK 1) est modélisée, à la façon des boîtes à rythmes analogiques : un corps, du bruit, un clic d'attaque et des résonances. Il y a 6 kits de 8 sons, et chaque pad peut aussi prendre un son enregistré. `VARIATION` rend les coups un peu différents les uns des autres, et `ANNEAU` donne une note à n'importe lequel, de la cloche au robot.
+**La batterie** (TRK 1) est modélisée, à la façon des boîtes à rythmes analogiques : un corps, du bruit, un clic d'attaque et des résonances. Il y a 7 kits de 8 sons, et chaque pad peut aussi prendre un son enregistré au micro ou importé de la carte, seul ou par kit. `VARIATION` rend les coups un peu différents les uns des autres, et `ANNEAU` donne une note à n'importe lequel, de la cloche au robot.
 
-**Les instruments** (TRK 2 à 4) sont au nombre de 24, au choix sur chaque piste. Ils sont calculés en direct, avec plusieurs méthodes :
+**Les instruments** (TRK 2 à 4) sont au nombre de 26, au choix sur chaque piste. Ils sont calculés en direct, avec plusieurs méthodes :
 
 | Méthode | Instruments |
 |---|---|
 | Corde modélisée | `GUITARE` (doigt, médiator ou archet), `CYMBALUM` (deux cordes frappées par note), `CONTREBAS` (pizzicato ou archet) |
-| Tube modélisé | `FLUTE`, `CLARINET`, `SAXO` |
+| Tube modélisé | `FLUTE`, `CLARINET`, `HAUTBOIS`, `SAXO` |
 | Résonances d'un objet frappé | `PIANO`, `MARIMBA`, `KALIMBA`, `METAL` (de la lame de xylophone à la cloche et à la plaque) |
 | Voix, par filtres de voyelles | `CHOEUR` (A, E, I, O, U) |
 | FM | `RHODES` |
-| Synthèse classique | `BASSE`, `ACIDE`, `DOUCE`, `PINCEE`, `TUBA`, `NAPPE`, `CORDES`, `ORGUE`, `HAUTBOIS` |
+| Synthèse classique | `BASSE`, `ACIDE`, `DOUCE`, `PINCEE`, `TUBA`, `NAPPE`, `CORDES`, `VIOLONCEL`, `ORGUE`, `SHAKU` |
 | 8 bits | `8B BASSE`, `8B PIANO`, `8B NAPPE` |
 
 **Les effets** sont les mêmes sur les 7 pistes : filtre, espace, dynamique et plusieurs sortes de distorsion qui gardent les graves propres. Quand on tourne un réglage, un dessin montre ce qu'il fait.
+
+**Trois processeurs au travail** : à côté du processeur principal, la SmplTrek a deux petits processeurs (les PRU). EasyDAW leur confie la réverb du morceau, le `DUB` et le `FLOU` des voix, ce qui laisse le processeur principal aux instruments. [Comment ça marche](docs/DEVELOPERS.md#the-two-chips-effects-on-the-prus) (en anglais).
+
+**Tout s'automatise** : un bouton tourné pendant l'enregistrement est rejoué tel quel, sur une boucle propre à chaque piste. L'écran `AUTOMATIONS` (`F7` tenu) montre tout ce qui bouge dans le morceau, avec les courbes, et permet d'enlever ce qu'on veut.
+
+![AUTOMATIONS : une ligne par piste avec sa courbe, puis les réglages d'une piste un par un](docs/img/ecran-automations.png)
 
 **Le séquenceur peut varier tout seul** : notes fantômes, trous, un son voisin de temps en temps, un jeu plus humain, et un écho MIDI qui rejoue les notes. À 0, tout joue exactement comme écrit.
 
@@ -56,7 +64,7 @@ Un son enregistré peut être étiré ou transposé, l'un sans changer l'autre. 
 |---|---|---|
 | ![Un rythme de batterie sur 16 pas : grosse caisse, caisse claire, charley](docs/img/ecran-rythme.png) | ![Des notes de piano, courtes et longues](docs/img/ecran-piano.png) | ![GLOBAL : les 7 pistes, et les 4 blocs en bas](docs/img/ecran-home.png) |
 | **Choisir un son (`F8`)** | **Régler l'instrument** | **Les effets de la piste** |
-| ![La liste des instruments, sur GUITARE](docs/img/ecran-instruments.png) | ![SYNTHESE de la GUITARE : MARTEAU, CORPS, TENUE, INHARMONIE](docs/img/ecran-synthese.png) | ![PISTE, ESPACE : le délai qu'on tourne, avec son dessin](docs/img/ecran-piste.png) |
+| ![La liste des instruments, sur GUITARE](docs/img/ecran-instruments.png) | ![SYNTHESE de la GUITARE : MARTEAU, CORPS, TENUE, DETUNE](docs/img/ecran-synthese.png) | ![PISTE, ESPACE : le délai qu'on tourne, avec son dessin](docs/img/ecran-piste.png) |
 
 ![Qui fait quoi : la rangée du haut choisit la piste, celle du bas joue, les STEP posent les notes, et les touches principales](docs/img/commandes.svg)
 
@@ -64,13 +72,19 @@ Un son enregistré peut être étiré ou transposé, l'un sans changer l'autre. 
 
 ## Installer
 
+**Sans Enaga sur la SmplTrek** : sur la page [Releases](https://github.com/komak1983/easydaw/releases), télécharger **easydaw-enaga-carte-sd.zip**. Il contient [Enaga](https://github.com/seawaffle/enaga) (de seawaffle, licence MIT), EasyDAW et `LISEZ-MOI.txt`, qui explique comment les installer et comment revenir au logiciel de Sonicware. Pour la SmplTrek seulement.
+
+**Avec Enaga déjà installé** :
+
 1. Sur la page [Releases](https://github.com/komak1983/easydaw/releases), télécharger **easydaw-carte-sd.zip** (dans « Assets »), puis le dézipper.
-2. Copier le dossier `ENAGA` à la racine de la carte SD de la SmplTrek (s'il existe déjà, accepter de fusionner).
+2. Copier le dossier `ENAGA` à la racine de la carte SD de la SmplTrek (s'il existe déjà, accepter de fusionner). **À la mise à jour** : copier d'abord le dossier `ENAGA/DATA/EASYDAW` de la carte sur l'ordinateur. Un morceau enregistré avec la 2.1 ne s'ouvre plus dans une version plus ancienne.
 3. Sur la machine (avec Enaga 1.0 ou plus récent), choisir **EASYDAW** dans le menu.
 4. Au tout premier démarrage, choisir la langue : `◀` **FRANCAIS** ou `▶` **ENGLISH**. C'est gardé sur la carte ; pour changer plus tard, tourner `VALUE` dans le manuel (`F3` tenu).
    L'anglais est traduit par **Robert Taylor** ([son fork](https://github.com/robthecunninglinguist-web/easydaw-en)). Merci à lui !
 
 (Le fichier `EASYDAW.ENA` seul sert à la page Apps d'Enaga ; à la main, il doit s'appeler `APP.ENA` dans `ENAGA/APPS/EASYDAW/`.)
+
+**Une Lofi-12 XT ou une CyDrums ?** EasyDAW devrait y marcher, mais personne ne l'a encore essayé sur une vraie. Volontaires bienvenus : [les touches, et ce qu'il faut savoir avant](docs/MANUEL.md#lofi-12-xt-et-cydrums--volontaires-bienvenus).
 
 ---
 
@@ -83,30 +97,40 @@ Un son enregistré peut être étiré ou transposé, l'un sans changer l'autre. 
 5. **Changer de son** : `F8` (le crayon).
 6. **Enregistrer ce qu'on joue** : `REC` puis `PLAY`. Les pads joués et les boutons tournés sont gardés.
 
-C'est tout ce qu'il faut pour faire tourner un premier rythme.
+C'est tout ce qu'il faut pour faire tourner un premier rythme. Pour aller jusqu'à deux morceaux qui s'enchaînent, touche par touche : **[Tes 10 premières minutes](docs/MANUEL.md#tes-10-premières-minutes)**.
+
+---
+
+## Pour un enfant : le mode simple
+
+| Une piste | Ses morceaux | Sa song |
+|---|---|---|
+| ![Une piste du mode simple : la grille, et les 4 boutons en dessins](docs/img/enfant-piste.png) | ![Ses morceaux, en cartes](docs/img/enfant-morceaux.png) | ![Sa song : un morceau par place](docs/img/enfant-song.png) |
+
+Musique arrêtée, **tenir `F4`** : l'appli devient toute simple. Un bouton n'a qu'une fonction, il n'y a pas de menus de réglages, et l'enfant a 32 morceaux à lui, à part des autres. Il peut poser des notes, enregistrer sa voix, faire ses propres sons de batterie et enchaîner ses morceaux. Pour en sortir, tenir `FUNC` et `F4` ensemble 3 secondes. [Tout le mode simple](docs/MANUEL.md#le-mode-simple-pour-un-enfant).
 
 ---
 
 ## Les gestes à connaître
 
-- **Les menus de la piste** : toucher encore le `TRK` de la piste ouvre ses menus, dans l'ordre **MIDI > SYNTHESE > PISTE** ; le toucher encore passe au suivant, et ils se rouvrent là où on les a laissés. **Tenir** un `TRK` revient aux notes ; sans menu ouvert, **tenir** un `TRK` met sa piste en solo (les autres deviennent muettes), et encore remet tout comme avant.
-- **Les boutons A, B, C, D** : la plupart du temps, **appuyer** sur un bouton ouvre un sous-menu de 4 réglages, qu'on tourne sur les 4 boutons ; rappuyer le referme. **Tenir** un bouton remet son réglage par défaut. Hors des groupes, les 4 boutons ont déjà chacun un réglage utile ; pour en changer un, tourner un réglage dans un menu, puis `FUNC + A` (ou B, C, D).
-- **`VALUE`** : tourné, le volume de la piste ; appuyé, son mix. Dans `GLOBAL`, tourné, il règle la durée des automations du morceau (de 1/2 à 16 mesures). Pendant l'enregistrement, son anneau bat la mesure : **blanc** sur le 1 du bloc, **jaune** sur le 1 des autres mesures (bleu sur les pistes 2 et 3), la couleur de la piste sur les autres temps.
+- **Les menus de la piste** : toucher encore le `TRK` de la piste ouvre ses menus, dans l'ordre **MIDI > SYNTHESE > PISTE** ; le toucher encore passe au suivant, et après le dernier revient au premier. **`OK`** en sort. Ils se rouvrent là où on les a laissés. **Tenir** un `TRK`, sur tous les écrans, puis le lâcher met sa piste en solo (les autres deviennent muettes), et encore remet tout comme avant. Un pad joué pendant ce temps : pas de solo.
+- **Les boutons A, B, C, D** : la plupart du temps, **appuyer** sur un bouton ouvre un sous-menu de 4 réglages, qu'on tourne sur les 4 boutons ; `OK` en sort. **Tenir** un bouton remet son réglage par défaut. Hors des groupes, les 4 boutons ont déjà chacun un réglage utile ; pour en changer un, tourner un réglage dans un menu, puis `FUNC + A` (ou B, C, D).
+- **`VALUE`** : tourné, le volume de la piste ; appuyé, son mix. Dans `GLOBAL`, `▲ / ▼` choisit une piste ou le morceau, `◀ / ▶` la longueur de la boucle de ses automations (de 1/2 à 16 mesures) ; sur la ligne `GLOBAL`, `VALUE` règle l'amplitude de toutes les automations. Pendant l'enregistrement, son anneau bat la mesure : **blanc** sur le 1 du bloc, **jaune** sur le 1 des autres mesures (bleu sur les pistes 2 et 3), la couleur de la piste sur les autres temps.
 - **Le tempo** : `FUNC` tenu, taper `PLAY` en rythme.
-- **Garder un son enregistré au micro** : pendant la lecture, il attend en mémoire (`GARDE AU STOP`). Appuyer sur `STOP` et attendre 2 ou 3 secondes avant d'éteindre.
+- **Garder un son enregistré au micro** : pendant la lecture, il attend en mémoire (`GARDE AU STOP`). Appuyer sur `STOP` et attendre `STOP: MORCEAU SAUVE` avant d'éteindre (quelques secondes, jusqu'à 12 après un `DUB`).
 - **`STEP` tenu** : on règle cette note seule (force, durée, hauteur...). En tournant `A-D` sans appuyer, le réglage mis sur ce bouton monte ou descend pour cette note seulement.
-- **`CLR`** : une fois = ce qui est choisi (note, ligne, dernier bouton tourné), deux fois = les mouvements enregistrés, tenu = tout l'écran (ces deux-là après une question). **`FUNC + CLR`** annule, **`FUNC + OK`** refait.
+- **`CLR`** n'efface que ce que l'écran montre : une fois = ce qui est choisi, tenu = tout l'écran (après une question), avec un bouton, un `STEP` ou un pad = lui seul. **`FUNC + CLR`** annule, **`FUNC + OK`** refait.
 - **`FUNC`** sert aux raccourcis : `FUNC + ▲` copie, `FUNC + ▼` colle, partout.
-- **`F7`** montre tout le morceau (`GLOBAL`), **`F4`** les morceaux de la carte.
+- **`F7`** montre tout le morceau (`GLOBAL`), **`F7` tenu** toutes ses automations, **`F4`** les morceaux de la carte.
 - **Perdu ? `F3`** affiche en haut de l'écran ce que font les touches, et suit ce qu'on tient (`F3` encore pour l'éteindre). **`F3` tenu** ouvre le manuel de l'écran où l'on est (`▲ / ▼` pour le faire défiler, `F3` encore pour le fermer). `FUNC` touché seul montre directement les raccourcis `FUNC`.
 
 ---
 
 ## Pour aller plus loin : le manuel
 
-Tout le reste (chaque menu, chaque réglage, le micro, les blocs, le MIDI, et tous les raccourcis triés par geste) est dans **[le manuel](docs/MANUEL.md)**, rangé par étages, du bas vers le haut :
+Tout le reste (chaque menu, chaque réglage, le micro, les blocs, le MIDI, et tous les raccourcis triés par geste) est dans **[le manuel](docs/MANUEL.md)**, rangé par couches, de bas en haut, comme les touches de la machine :
 
-**MIDI** (les notes) → **SYNTHESE** (l'instrument) → **PISTE** (les effets de la piste) → **GLOBAL** (tout le morceau) → **MORCEAUX** (la carte SD)
+**NOTE** (jouer) → **SON** (l'instrument) → **SEQUENCE** (répéter) → **PISTE** (les effets) → **GLOBAL** (tout le morceau) → **SONG** (les morceaux à la suite)
 
 ---
 
@@ -125,8 +149,9 @@ Tout ce qu'on a appris en écrivant EasyDAW est réuni sur **une seule page : [d
 - **Le cache, pas le calcul** : sur cette machine, c'est le cache du processeur (256 Ko pour le code et les données) qui limite. [Ce qui a marché](docs/DEVELOPERS.md#the-one-thing-to-know-the-cache-is-the-bottleneck-not-the-arithmetic), et [garder le code du son dans le bloc rapide](docs/DEVELOPERS.md#keep-the-sounds-code-in-the-fast-block-check-it-after-every-change) (`tools/hot_check.py`, `tools/hot_text.txt`).
 - **Le compilateur gratuit de TI (cl6x)** pour les boucles audio : la moitié du processeur, et GitHub le télécharge tout seul. [Comment faire](docs/DEVELOPERS.md#loops-give-the-hot-ones-to-tis-compiler).
 - **Deux chaînes** : la piste ouverte est calculée au dernier moment (pads réactifs), les autres en avance, dans le temps libre : [comment](docs/DEVELOPERS.md#two-chains-the-track-played-by-hand-live-the-others-well-ahead).
-- **Calculer le son 4 blocs en avance** (5,3 ms) pour absorber les pics : [le tampon](docs/DEVELOPERS.md#absorbing-the-peaks-left-compute-the-sound-a-little-ahead-appaheadhpp).
-- **Batterie, voix et basses à 24 kHz** : [moitié moins de calcul](docs/DEVELOPERS.md#half-the-rate-where-the-ear-allows-24-khz).
+- **Calculer le son 7 blocs en avance** (9,3 ms) pour absorber les pics : [le tampon](docs/DEVELOPERS.md#absorbing-the-peaks-left-compute-the-sound-a-little-ahead-appaheadhpp).
+- **Batterie, voix, basses et plusieurs vents à 24 kHz**, les aigus refaits ensuite : [moitié moins de calcul](docs/DEVELOPERS.md#half-the-rate-where-the-ear-allows-24-khz).
+- **Les deux petits processeurs (PRU)** : y faire tourner des effets, et ce qu'il faut savoir avant : [les deux puces](docs/DEVELOPERS.md#the-two-chips-effects-on-the-prus).
 - **Une erreur du compilateur GCC** qui décale une écriture, et le garde-fou dans la construction : [l'adresse avancée deux fois](docs/DEVELOPERS.md#a-compiler-fault-to-look-for-an-address-bumped-twice).
 - **Les encodeurs** : ce qu'Enaga envoie vraiment, et une accélération agréable : [la méthode](docs/DEVELOPERS.md#encoders-one-detent-an-event-accelerate-by-the-time-between-detents).
 - **Un journal sur la carte SD** au lieu de photos d'écran : [comment](docs/DEVELOPERS.md#a-journal-on-the-card-instead-of-photos).

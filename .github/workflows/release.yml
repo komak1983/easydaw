@@ -25,10 +25,12 @@ jobs:
         run: |
           enaga=$(python3 -c 'import json; print(json.load(open("enaga-app.json"))["enaga"])')
           gh release download "v$enaga" --repo seawaffle/enaga --dir "$RUNNER_TEMP/enaga" \
-            --pattern "enaga-sdk-v$enaga.zip" --pattern "enaga-toolchain-v$enaga-linux-x86_64.tar.xz"
+            --pattern "enaga-sdk-v$enaga.zip" --pattern "enaga-toolchain-v$enaga-linux-x86_64.tar.xz" \
+            --pattern "enaga-v$enaga-smpltrek.zip"
           unzip -q "$RUNNER_TEMP/enaga/enaga-sdk-v$enaga.zip" -d "$RUNNER_TEMP/enaga"
           tar -xf "$RUNNER_TEMP/enaga/enaga-toolchain-v$enaga-linux-x86_64.tar.xz" -C "$RUNNER_TEMP/enaga/enaga-sdk-v$enaga/tools"
           echo "SDK=$RUNNER_TEMP/enaga/enaga-sdk-v$enaga" >> "$GITHUB_ENV"
+          echo "ENAGA_UPDATE=$RUNNER_TEMP/enaga/enaga-v$enaga-smpltrek.zip" >> "$GITHUB_ENV"
 
       # TI's C6000 compiler (free, https://www.ti.com/tool/C6000-CGT) builds the app's *.ti.c files and Enaga's DSP
       # library with software pipelining; without it they build with GCC (slower loops, same sound).
@@ -60,6 +62,10 @@ jobs:
           cp dist/EASYDAW.ENA sd/ENAGA/APPS/EASYDAW/APP.ENA
           (cd sd && zip -qr ../dist/easydaw-carte-sd.zip ENAGA)
 
+      # The same with Enaga itself, its licence and how to install it (card/), for a SmplTrek that doesn't have it yet.
+      - name: SD card zip with Enaga
+        run: python3 -B tools/card_zip.py dist/EASYDAW.ENA "$ENAGA_UPDATE" -o dist/easydaw-enaga-carte-sd.zip
+
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -68,5 +74,5 @@ jobs:
             gh release upload "$GITHUB_REF_NAME" dist/* --clobber
           else
             gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes \
-              --notes "Installing: download easydaw-carte-sd.zip, unzip it, copy the ENAGA folder to the root of the SD card (merge if it is already there), then choose EASYDAW in Enaga's menu. / Installer : télécharger easydaw-carte-sd.zip, le dézipper, copier le dossier ENAGA à la racine de la carte SD (fusionner s'il existe déjà). Puis choisir EASYDAW dans le menu Enaga."
+              --notes "Installing: without Enaga on the unit, download easydaw-enaga-carte-sd.zip (SmplTrek only) and follow READ-ME.txt. With Enaga already there, download easydaw-carte-sd.zip, unzip it, copy the ENAGA folder to the root of the SD card (merge if it is already there), then choose EASYDAW in Enaga's menu. / Installer : sans Enaga sur la machine, télécharger easydaw-enaga-carte-sd.zip (SmplTrek seulement) et suivre LISEZ-MOI.txt. Avec Enaga déjà installé, télécharger easydaw-carte-sd.zip, le dézipper, copier le dossier ENAGA à la racine de la carte SD (fusionner s'il existe déjà). Puis choisir EASYDAW dans le menu Enaga."
           fi

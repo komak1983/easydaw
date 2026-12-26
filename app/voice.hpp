@@ -84,7 +84,7 @@ public:
     void come_from(float semitones, float seconds) { away_ = semitones, home_ = 1.0f / (seconds * 24000.0f); }
     // LOOPER: its settings changed while it goes round (heard at once, the filter and pitch glide a little).
     void retune(float from, float to, float ratio, float filter, float robot, bool reverse, float soft, float seam);
-    void loop_to(float to) {           // SPLIT's RALENTI: only where it goes round moved
+    void loop_to(float to) {           // SPLIT's ACCELERE: only where it goes round moved
         if (!looping_ || to == end_) return;
         if (was_to_ < 0.0f) was_from_ = start_, was_to_ = end_;
         end_ = to;
@@ -105,12 +105,23 @@ public:
         age_ += uint32_t(0.5f * frames);
         if (gate_ > 0) gate_ = gate_ > int32_t(0.5f * frames) ? gate_ - int32_t(0.5f * frames) : 1;
     }
+    // The LOOPER as a free tape: round and round until let go, from that place (its frames); read at another speed from now on.
+    void hold() { if (!released_) gate_ = -1; }
+    void go_to(float place) { position_ = reverse_ ? end_ - place : start_ + place; }
+    void set_ratio(float ratio) { ratio_ = ratio * 2.0f; }
+    float place() const { return position_; }
+    float span() const { return end_ - start_; }          // what it goes round (BEGAIE: a piece of the sound)
+    float a_frame() const { return reverse_ ? -0.5f * ratio_ : 0.5f * ratio_; }   // (48 kHz)
     void lift(float k) { velocity_ *= k, lift_.start(k); }   // the same note, firmer (a pad's second press merged into it): glides
     void release() { if (gate_ != 0 && !once_) gate_ = 0, released_ = true; }   // a held note let go: RELACHE (not a one-shot)
     void choke() {   // gone in 10 ms (played again), one played once too (as its RELACHE: render_tail)
         gate_ = 0, released_ = true, fall_ = 1.0f / (0.01f * 24000.0f), speed_left_ = -1.0f;
         if (!looping_ && grain_ <= 0.0f) once_ = true;
     }
+    // ROBOT (SPLIT), GRAIN and NUAGE (KEY) turned while it sounds (Groove::follow_voices, each job until it is over): heard at once.
+    void robot_to(float robot, uint32_t frames);
+    void grains_to(float grain, float cloud);
+    void silence() { active_ = false; }        // (Groove::rinse)
     bool active() const { return active_; }
     bool going() const { return active_ && !released_; }   // sounding and not let go
     uint32_t age() const { return age_ * 2; }   // (in 48 kHz frames: the voice runs at 24)
@@ -128,6 +139,7 @@ private:
     bool active_ = false, reverse_ = false;
     uint32_t age_ = 0;
     float start_ = 0.0f;                       // reversed: where it ends
+    float robot_heard_ = 0.0f;                 // ROBOT as last heard, while it is turned
     float robot_ = 0.0f, ring_phase_ = 0.0f, ring_step_ = 0.0f, robot_hz_ = 1.0f;
     static constexpr uint32_t kComb = 1024;    // ROBOT's comb: down to about 47 Hz
     float comb_[kComb] = {}, comb_fb_ = 0.0f, comb_d_ = 400.0f, comb_target_ = 400.0f;
@@ -139,11 +151,13 @@ private:
     void set_robot(float robot);
     void robot_pitch();
     void robot_block(float *buf, uint32_t n);
+    void robot_glide(float *buf, uint32_t n, float dd);
     // Grains: four, a quarter of a grain apart, so they blend softly.
     static constexpr int kGrains = 4;
     float grain_ = 0.0f, cloud_ = 0.0f, cursor_ = 0.0f, speed_ = 1.0f, grain_frames_ = 4800.0f;
     float grain_at_[kGrains] = {}, grain_from_[kGrains] = {}, grain_rate_[kGrains] = {};
-    float scatter_ = 1.0f, grain_dir_ = 1.0f;
+    float scatter_ = 1.0f, grain_dir_ = 1.0f, grain_size_ = 1.0f;
+    static float grain_length(float grain, float size);
     float fade_in_ = 1.0f, fade_step_ = 1.0f;   // the attack
     float soft_g_ = 0.0f, soft_ = 0.0f;         // DOUCEUR's low-pass
     float out_fade_ = 1.0f;

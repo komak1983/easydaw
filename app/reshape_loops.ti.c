@@ -158,3 +158,17 @@ void easydaw_to_pcm(const float *restrict x, int16_t *restrict out, uint32_t n) 
         out[i] = (int16_t)(int32_t)v;
     }
 }
+
+void easydaw_from_pcm(const int16_t *restrict x, float *restrict out, uint32_t n) {
+    for (uint32_t i = 0; i < n; i++) out[i] = (float)x[i] * (1.0f / 32768.0f);
+}
+
+uint32_t easydaw_summed(const float *restrict x, uint32_t n, uint32_t was, float scale) {
+    for (uint32_t i = 0; i < n; i++) {
+        float v = x[i] * scale;
+        v = v > 32767.0f ? 32767.0f : v;
+        v = v < -32768.0f ? -32768.0f : v;
+        was = was * 31u + (uint32_t)(int32_t)v;
+    }
+    return was;
+}

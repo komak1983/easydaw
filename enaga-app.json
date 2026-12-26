@@ -8,8 +8,8 @@
       "path": "app",
       "documentation": "https://github.com/komak1983/easydaw/blob/main/docs/MANUAL.md",
       "thumbnail": "docs/img/apps-page.png",
-      "summary": "A groovebox that is simple to start and deep to explore: modelled drums, 24 instruments, sampling and an 8-track looper.",
-      "description": "Seven tracks: drums (6 kits, modelled in the manner of analog drum machines), three instruments (24 to choose from: strings, tubes, struck metal, a sung choir, FM, classic and 8-bit synthesis) and three tracks for recorded sounds (SPLIT cuts a voice into 8 slices, KEY plays it like a keyboard, LOOPER stacks loops in time). The upper row of pads chooses the track, the lower 8 play it, STEP 1-16 place the notes. The knobs open groups of four settings, the same on every track, and nearly all of them can be recorded step by step. Up to 4 blocks of 4 bars a song, 64 songs on the card, MIDI notes and clock in and out, and an export of one WAV per track. Nothing is written to the card during playback unless you record to it. F3 shows what the keys do, on every screen. In English and French; the manual is on GitHub.",
+      "summary": "A groovebox, simple to start and deep to explore: drums, 26 instruments, sampling, a looper, songs in a row, child mode.",
+      "description": "Seven tracks: drums (7 modelled kits, or your own sounds), three instruments (26 to choose from: strings, tubes, struck metal, a sung choir, FM, classic and 8-bit synthesis) and three tracks for recorded sounds (SPLIT cuts a voice into 8 slices, KEY plays it like a keyboard, LOOPER stacks loops in time). STEP 1-16 place the notes. The knobs open groups of four settings, the same on every track; nearly all can be recorded, and F7 held shows every automation with its curve. 64 songs on the card, and sets that play them one after the other without a gap. F4 held, music stopped, opens a simple mode for a child: one use per knob, no settings menus, 32 songs of their own. MIDI notes and clock in and out, and an export of one WAV per track, or of a whole set. Nothing is written to the card during playback unless you record to it. F3 shows what the keys do, on every screen. In English and French; the manual is on GitHub.",
       "build": {
         "gcc": {
           "*": [
@@ -23,6 +23,10 @@
             "-fno-unroll-loops"
           ],
           "stems.cpp": [
+            "-O2",
+            "-fno-unroll-loops"
+          ],
+          "chips.cpp": [
             "-O2",
             "-fno-unroll-loops"
           ],

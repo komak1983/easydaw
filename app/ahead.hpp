@@ -1,17 +1,17 @@
-// EasyDAW: the sound computed a little ahead (simon, 21 Dec: "absorb the peaks with a light buffer"), and two of
-// Enaga's blocks at a time (simon, 22 Dec: "double the buffer, whatever happens").
+// EasyDAW: the sound computed a little ahead (simon, 21 Dec: "absorb the peaks with a light buffer"), and four of
+// Enaga's blocks at a time (simon, 22 Dec: "double the buffer, whatever happens"; doubled again on 24 Dec).
 //
 // Enaga plays two buffers of 64 frames (1.33 ms) in turn, and audio() has one block to fill the next. A heavy block
 // (a step's notes, the cache refilled) that takes longer is a click, even when the blocks around it are light.
 // So audio() doesn't compute the sound: it files its input (the clock's ticks, the microphone) into a job and plays what
-// was filed kAheadBlocks blocks earlier. A job is two of Enaga's blocks (kJobFrames, app/block.hpp: why). The main context
+// was filed kAheadBlocks blocks earlier. A job is four of Enaga's blocks (kJobFrames, app/block.hpp: why). The main context
 // computes the jobs as soon as they are filed whole (EasyDaw::render_pending, at the start of update() and draw()): from
-// then a job has three blocks to be ready, for the two blocks of sound it holds. The price: the sound comes out
-// kAheadBlocks x 1.33 ms later (5.3 ms), everything by the same amount, so the steps keep their timing.
+// then a job has four blocks to be ready, as long as it lasts, and most tracks are done before that (Groove::work_ahead). The price: the sound comes out
+// kAheadBlocks x 1.33 ms later (9.3 ms), everything by the same amount, so the steps keep their timing.
 //
 // If the main context is busy elsewhere as a job falls due (a frame drawn, the card, a song loaded), audio() computes
-// it itself, in parts (kJobParts: the notes, each track, the effects): a job lasts two blocks and can cost more than one,
-// so audio() begins it a call or two before it plays and goes on at the next call, never past its own block. The main
+// it itself, in parts (kJobParts: the notes, each track, the effects): a job lasts four blocks and can cost more than one,
+// so audio() begins it a few calls before it plays and goes on at the next call, never past its own block. The main
 // context may take the job up again where audio() left it. In one piece (tried first) every job of more than one
 // block, so any song above 50 %, played silent as soon as a frame took over two blocks. If it still isn't ready, or if
 // the main context is in the middle of a part, the block plays silent.
@@ -34,11 +34,11 @@
 
 namespace easydaw {
 
-constexpr uint32_t kAheadBlocks = 4;          // Enaga's blocks of delay (simon, 22 Dec: doubled, 5.3 ms)
-constexpr uint32_t kJobBlocks = kJobFrames / kHalfFrames;   // Enaga's blocks in a job: 2
-constexpr uint32_t kAheadSlots = 4;           // jobs, a power of two: more than kAheadBlocks / kJobBlocks + 1
+constexpr uint32_t kAheadBlocks = 7;          // Enaga's blocks of delay (6: a few blocks lost everything on, a job then has less than its own length to be ready)
+constexpr uint32_t kJobBlocks = kJobFrames / kHalfFrames;   // Enaga's blocks in a job: 4
+constexpr uint32_t kAheadSlots = 8;           // jobs, a power of two: more than kAheadBlocks / kJobBlocks + 1
 constexpr uint32_t kAheadTicks = 32;          // a job's ticks at most (a catch-up gives several)
-constexpr int kJobParts = 10;                 // the parts a job is computed in (Groove::kRenderParts)
+constexpr int kJobParts = 11;                 // the parts a job is computed in (Groove::kRenderParts)
 constexpr uint32_t kBlockCycles = 496000;     // one of Enaga's blocks, in the unit's cycles (372 MHz)
 constexpr uint32_t kJobCycles = kJobBlocks * kBlockCycles;     // the time of the sound a job holds
 
@@ -48,6 +48,7 @@ struct AheadJob {
     enaga::clock::Tick ticks[kAheadTicks];
     uint32_t tick_count;
     enaga::clock::State clock;                // the clock when its first block was filed
+    uint32_t block;                           // audio()'s count then (MIDI OUT, Groove::set_midi_base)
     bool skipped;                             // not computed (its time past): plays silent
 };
 
@@ -60,11 +61,11 @@ public:
         dropped_ = dropped_ + 1;
         return false;
     }
-    // audio(): this block's input, ticks and clock into the job being filled (its second block's ticks 64 frames on).
-    void file(const float *in, const enaga::clock::Tick *ticks, uint32_t count, const enaga::clock::State &clock) {
+    // audio(): this block's input, ticks and clock into the job being filled (each next block's ticks 64 frames on).
+    void file(const float *in, const enaga::clock::Tick *ticks, uint32_t count, const enaga::clock::State &clock, uint32_t block = 0) {
         const uint32_t part = filed_ % kJobBlocks;
         AheadJob &job = jobs_[(filed_ / kJobBlocks) & (kAheadSlots - 1)];
-        if (part == 0) job.skipped = false, job.tick_count = 0, job.clock = clock;
+        if (part == 0) job.skipped = false, job.tick_count = 0, job.clock = clock, job.block = block;
         uint32_t n = job.tick_count;
         for (uint32_t i = 0; i < count && n < kAheadTicks; i++) {
             job.ticks[n] = ticks[i];
@@ -75,6 +76,11 @@ public:
         fence();
         filed_ = filed_ + 1;
     }
+
+    // The main context, audio() leaving the sound to it (the song's export): does the next block filed begin a job; and the ring as if
+    // all that is in it had been played, but the last blocks (silent ones).
+    bool even() const { return filed_ % kJobBlocks == 0; }
+    void play_from_here() { played_ = filed_ - kAheadBlocks; silent_ = true, tail_l_ = tail_r_ = 0.0f; }
 
     // The one computing: the next job to compute, while there is one.
     bool pending() const { return rendered_ != queued(); }
@@ -111,6 +117,9 @@ public:
         return away && !rendering_ && !pending() && now - audio_at_ < kBlockCycles / 3;
     }
 
+    // What a job begun now may take, from audio(): the block's end less a fifth of it (the cache, its own end).
+    uint32_t spare_room(uint32_t now) const { return kBlockCycles / 5 * 4 - (now - audio_at_); }
+
     // The one computing, before each job: the jobs that have begun to play silent are left out, their ticks given to the
     // job after (the steps they start are heard a little late, never lost).
     void skip_past() {
@@ -134,6 +143,8 @@ public:
         rendering_ = 0;
         return false;
     }
+    // The next audio() plays another job than the next one: the main context has time for two parts of it at once.
+    bool time_for_two() const { return blocks_left() > 0; }
     // The main context, before each part: may it compute it now? Not one of the job the next audio() plays when that
     // audio() would come in the middle (a frame or the card kept the main context away): it would play silent (simon's
     // first try: 420 clicks). audio() computes the rest then, with its whole block. now: the cycle counter (0 on a PC).
@@ -152,14 +163,17 @@ public:
     void settle() { if (!rendering_) skip_past(); }
     // audio(), before each part: does it compute one, the main context away? began: when this audio() did.
     // The job this call plays: while it fits. The next one: when what is left of it is more than the calls before it
-    // plays can hold; always at the last of them (the main context has been away for two blocks).
+    // plays can hold; always at the last of them (the main context has been away since it was filed).
     bool must_render(uint32_t now) {
         if (rendering_ || !pending()) return false;
         const uint32_t spent = now - audio_at_;
         // Not begun, and it can't be ready in time: left out now (one silence), or each job after it would be late too.
         if (part_ == 0 && blocks_left() >= 0 && spent + hopeful() > uint32_t(blocks_left() + 1) * kInlineMost) fold();
         const int32_t left = blocks_left();
-        if (left > 1 && to_come() < uint32_t(left) * (kInlineMost / 4 * 3)) return false;   // (a part is never cut: a quarter lost)
+        if (left > 1 && to_come() < uint32_t(left) * (kInlineMost / 2)) return false;   // (a part is never cut: up to half of a block lost)
+        // Two blocks or more before it plays: half its cost more kept free. A track played by hand, or a song's first notes, may cost that
+        // much more than the job before (0.73 of a block, then 1.17), and past its block, three are silent. The main context is back by then.
+        if (left > 1 && spent + part_guess(part_) / 2 * 3 >= kInlineMost) return false;
         // (the one this call plays: closer to the block's end, a late part is a click for sure)
         return left == 0 ? spent + part_guess(part_) < kBlockCycles - kBlockCycles / 25 : spent + part_guess(part_) < kInlineMost;
     }
@@ -206,8 +220,8 @@ public:
         if (due()) played_ = played_ + 1;
     }
 
-    // The costs of computing a job, per mille of the time of the sound it holds (over 1000 is no click: a job has
-    // 1500 to be ready).
+    // The costs of computing a job, per mille of the time of the sound it holds (over 1000 is no click by itself: the tracks behind are
+    // computed ahead).
     uint32_t load_average() const { return per_mille(smooth_ >> 7); }
     uint32_t load_peak() const { return per_mille(peak_); }
     uint32_t load_max(bool reset) {           // the highest since the last reset

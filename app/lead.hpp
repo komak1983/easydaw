@@ -2,13 +2,13 @@
 // the clock and the sound, to play live with other machines).
 //
 // Enaga sends its MIDI clock and SYNC pulses as its own clock reaches each tick, and follows an outside clock the same way.
-// The sound of a tick leaves 16 ms after audio() is given it (the ring of app/ahead.hpp, the steps' lead, the block
-// being played): an EasyDAW that followed Enaga's ticks was 16 ms behind the machines it leads, and 17 behind the one it
+// The sound of a tick leaves 39 ms after audio() is given it (the ring of app/ahead.hpp, the steps' lead, the block
+// being played): an EasyDAW that followed Enaga's ticks was 39 ms behind the machines it leads, and 40 behind the one it
 // follows. So the steps follow this clock instead, that much ahead of Enaga's:
 //   CLOCK SRC INT   PLAY starts this clock at once, and Enaga's (START, the first clock and pulse) as the first step is
 //                   heard. The sound comes no later than before.
-//   MIDI, SYNC      the first step can't be known before it comes: heard 17 ms late, as before. Then this clock runs up to a
-//                   quarter faster until it has its lead, before the second 16th.
+//   MIDI, SYNC      the first step can't be known before it comes: heard 40 ms late. Then this clock runs up to a
+//                   half faster until it has its lead, before the second 16th.
 // HORLOGE OUT and HORLOGE IN (MIDI D) add to it: a machine that takes 10 ms to answer is sent its clock 10 ms early.
 // Turned while playing, this clock glides to its new place.
 // Once started it is held to Enaga's position by its speed alone: every tick is given once, in order, and what a
@@ -28,8 +28,8 @@
 
 namespace easydaw {
 
-constexpr uint32_t kLeadBlocks = 12;             // INT: Enaga's blocks from a tick given to its sound (measured: 16.0 ms; clocks and steps both leave at a block's start)
-constexpr int32_t kFollowFrames = 800;           // MIDI, SYNC: the same and half a block, the clock taken at the block after it came
+constexpr uint32_t kLeadBlocks = 29;             // INT: Enaga's blocks from a tick given to its sound (38.7 ms; clocks and steps both leave at a block's start)
+constexpr int32_t kFollowFrames = 1888;          // MIDI, SYNC: the same and half a block, the clock taken at the block after it came
 
 class Lead {
 public:
@@ -75,6 +75,24 @@ public:
     static constexpr int kMostMs = 50;
     void set_early(int out_ms, int in_ms) { early_out_ = out_ms; early_in_ = in_ms; }
     static bool outside() { return enaga::clock::source() != ENAGA_CLOCK_INTERNAL; }   // following another machine
+
+    // The song's export, computed off line: audio() leaves this clock alone, and each block asked for is the next one, at the song's tempo.
+    void drive(bool on) {
+        if (on) { begin(0); what_ = kPlay; }
+        on_ = on, met_ = false;
+        due_ = 0;
+        seen_ = asked_;
+        out_ = enaga::clock::state();
+        out_.running = on, out_.position = 0, out_.fraction = 0.0f;
+    }
+    uint32_t driven(Tick *out, uint32_t max, State &now) {
+        if (asked_ != seen_) { seen_ = asked_; on_ = false; }   // (stop)
+        now = enaga::clock::state();
+        const uint32_t n = on_ ? go(out, max, now.tempo * float(ENAGA_CLOCK_PPQN) / (60.0f * float(ENAGA_SAMPLE_RATE))) : 0;
+        now.running = on_, now.position = whole_, now.fraction = frac_;
+        out_ = now;
+        return n;
+    }
 
     // ---- audio() ----
     // One of Enaga's blocks: its ticks, as enaga::clock::ticks gives them; `now`: this clock at its end.
@@ -126,16 +144,7 @@ public:
                 due_ = 1;                          // (started from the main context, Enaga's clock ticks from the next block)
             }
             if (wait_) speed = 0.0f;
-            const float step = per_frame * speed, end = frac_ + step * float(kHalfFrames);   // (speed 0: no tick)
-            // The ticks from next_ on that fall in it. (next_ is whole_, just begun, or whole_ + 1.)
-            for (float at = float(int32_t(next_ - whole_)); at < end && n < max; at += 1.0f) {
-                const float frame = at > frac_ ? (at - frac_) / step : 0.0f;
-                out[n].tick = next_++;
-                out[n++].frame = frame < float(kHalfFrames - 1) ? uint32_t(frame) : kHalfFrames - 1;
-            }
-            const uint32_t passed = uint32_t(end);
-            whole_ += passed;
-            frac_ = end - float(passed);
+            n = go(out, max, per_frame * speed);       // (speed 0: no tick)
         }
         now = real;
         now.running = on_;
@@ -155,12 +164,26 @@ private:
         fence();
         asked_ = asked_ + 1;
     }
+    // A block on, `step` ticks a frame: the ticks from next_ on that fall in it. (next_ is whole_, just begun, or whole_ + 1.)
+    __attribute__((always_inline)) uint32_t go(Tick *out, uint32_t max, float step) {
+        const float end = frac_ + step * float(kHalfFrames);
+        uint32_t n = 0;
+        for (float at = float(int32_t(next_ - whole_)); at < end && n < max; at += 1.0f) {
+            const float frame = at > frac_ ? (at - frac_) / step : 0.0f;
+            out[n].tick = next_++;
+            out[n++].frame = frame < float(kHalfFrames - 1) ? uint32_t(frame) : kHalfFrames - 1;
+        }
+        const uint32_t passed = uint32_t(end);
+        whole_ += passed;
+        frac_ = end - float(passed);
+        return n;
+    }
     void begin(uint32_t tick) { whole_ = next_ = last_ = tick, frac_ = 0.0f, blocks_ = 0; }
     // How fast to run, `behind` ticks of its place: 8 % a tick, gently, for what shakes; from a tick on (the lead to make
-    // up as an outside clock starts) a quarter faster, more if far behind (its tempo jumped); well past its place (the
+    // up as an outside clock starts) a quarter faster, nearly half from three on, more if far behind (its tempo jumped); well past its place (the
     // outside clock waits, or is gone), waiting too.
     static float follow(float behind) {
-        const float speed = behind > 10.0f ? (behind < 30.0f ? 1.25f + (behind - 10.0f) * 0.25f : 6.25f) : behind > 1.0f ? 1.25f : behind < -1.0f ? 1.42f + behind * 0.5f : 1.0f + behind * 0.08f;
+        const float speed = behind > 10.0f ? (behind < 30.0f ? 1.45f + (behind - 10.0f) * 0.24f : 6.25f) : behind > 3.0f ? 1.45f : behind > 1.0f ? 1.25f : behind < -1.0f ? 1.42f + behind * 0.5f : 1.0f + behind * 0.08f;
         return speed > 0.0f ? speed : 0.0f;
     }
 

@@ -12,7 +12,7 @@ using namespace easydaw;
 
 namespace {
 constexpr size_t kJobs = 1500;                          // 4 s
-constexpr size_t kLate = 3 * kJobFrames;                // the steps, sequenced ahead
+constexpr size_t kLate = Groove::kStepsLate;                // the steps, sequenced ahead
 int spare = 99;                                         // the tracks there is time for after each job
 
 // The pattern: every track plays, some off the grid; effects with a memory on.
@@ -40,6 +40,8 @@ void song(Groove &g, uint32_t parts, bool effects) {
     }
 }
 
+bool brief = false;                                     // computed now and then as audio() does: the drums in two halves, one job ahead at a time
+
 // Rendered a job at a time, before(job) called ahead of each.
 template <class F> std::vector<float> play(Groove &g, size_t jobs, F before) {
     std::vector<float> out;
@@ -53,8 +55,9 @@ template <class F> std::vector<float> play(Groove &g, size_t jobs, F before) {
             count += more;
         }
         float l[kJobFrames] = {}, r[kJobFrames] = {};
+        g.set_brief(brief && j % 2 != 0);
         g.render(ticks, count, l, r, kJobFrames);
-        for (int k = 0; k < spare && g.work_ahead();) k++;
+        for (int k = 0; k < spare && g.work_ahead(brief && j % 3 != 0);) k++;
         for (uint32_t i = 0; i < kJobFrames; i++) out.push_back(l[i] + r[i]);
     }
     return out;
@@ -98,7 +101,17 @@ int main() {
             t.above("the track open changing all the time: the same sound", both, fx ? 35.0 : 45.0);
         }
     }
-    // A pad: heard in the job it is hit in on the track open, four later at most on another, then at once there too.
+    // Some jobs computed by audio(), in shorter parts: the same sound.
+    brief = true;
+    for (int fx = 0; fx < 2; fx++)
+        for (const int open : {int(kDrums), int(kVoice2)}) {
+            const double same = compare(0x7f, fx, [&](size_t) { return open; });
+            std::printf("  every track%s, track %d open, in shorter parts: %.1f dB\n", fx ? ", effects" : "", open, same);
+            t.above("in shorter parts: the same sound", same, fx ? 30.0 : 45.0);
+        }
+    brief = false;
+    for (int fx = 0; fx < 2; fx++) std::printf("  (in whole ones: %.1f dB)\n", compare(0x7f, fx, [&](size_t) { return int(kDrums); }));
+    // A pad: heard in the job it is hit in on the track open, six later at most on another, then at once there too.
     for (int track = 0; track < kTrackCount; track++) {
         Groove g;
         song(g, 0, false);
@@ -116,9 +129,46 @@ int main() {
         for (int phase = 0; phase < 2; phase++) {
             play(g, 2500, [](size_t) {});               // (its last touch forgotten, its sound over)
             const int late = heard(phase);
-            t.check("a pad on another track: four jobs later at most", late <= 4);
+            t.check("a pad on another track: six jobs later at most", late <= int(Groove::kLeadJobs) + 1);
         }
         t.check("then as quick", heard(1) == 0);
+        g.set_live_track(Groove::kAllAhead);            // (a passage of the song: later under the hand, and no more once it is over)
+        play(g, 40, [](size_t) {});
+        const int passage = heard(0), again = heard(1);
+        std::printf("  track %d, a pad during a passage: %d and %d jobs later (%.1f ms a job)\n", track, passage, again, double(kJobFrames) / 48.0);
+        t.check("a pad during a passage: six jobs later at most", passage <= int(Groove::kLeadJobs) + 1 && again <= int(Groove::kLeadJobs) + 1);
+        g.set_live_track(track);
+        play(g, 40, [](size_t) {});
+        t.check("the passage over: in its job again", heard(0) == 0);
+    }
+    // The tracks' automations on loops of their own that hold what the block has: the very same sound, live and ahead.
+    for (int on = 0; on < 2; on++) {
+        std::vector<float> out[2];
+        for (int own = 0; own < 2; own++) {
+            enaga::clock::stop();
+            static Groove *g;
+            g = new Groove();
+            song(*g, 0x7f, true);
+            for (int tr = 0; tr < kTrackCount; tr++)
+                for (int st = 0; st < 16; st++) {
+                    g->record_mix(tr, kMixVolume, st, 40 + 3 * st), g->record_mix(tr, kMixPan, st, 4 * st - 30);
+                    g->record_strip(tr, Groove::kFreq, st, 40 + 4 * st), g->record_strip(tr, Groove::kLofi, st, 8 * st);
+                    if (st > 3) g->record_strip(tr, Groove::kGhost, st, 60);
+                    if (st < 9) g->record_tone(tr, 1, st, 5 * st);
+                    if (melodic_slot(tr) >= 0) g->record_synth(tr, 0, 1, st, 7 * st);
+                    g->record_movement(tr, 0, kEcho, st, 3 * st), g->record_movement(tr, 0, kFx1, st, 4 * st);
+                }
+            for (int st = 0; st < 16; st++) g->record_synth(kDrums, 0, 0, st, 6 * st), g->record_strip(kDrums, Groove::kDrumRing, st, 5 * st), g->record_strip(kDrums, Groove::kDrumBody, st, 5 * st);
+            if (own) for (int tr = 0; tr < kTrackCount; tr++) g->set_track_halves(tr, 2 + 2 * (tr % 3));
+            g->set_chains(on == 1);
+            enaga::clock::start();
+            out[own] = play(*g, 1600, [&](size_t j) { g->set_live_track(int(j / 300) % kTrackCount); });
+        }
+        double most = 0;
+        size_t first = 0;
+        for (size_t i = 0; i < out[0].size(); i++) if (const double d = std::fabs(double(out[0][i]) - out[1][i]); d > most) { if (most == 0) first = i; most = d; }
+        std::printf("  own loops with the block's movements: %.6f apart at most (from job %d)\n", most, int(first / kJobFrames));
+        t.check(on ? "the tracks' own loops, two chains: the same sound as the block's" : "the tracks' own loops: the same sound as the block's", most == 0);
     }
     // FILTRE's automation: a sweep glides all along the steps, no stairs; a real jump stays one. The block's, then a loop's own.
     for (int on = 0; on < 4; on++) {
@@ -134,7 +184,7 @@ int main() {
         enaga::clock::set_tempo(120.0f);
         enaga::clock::start();
         std::vector<float> seen;
-        play(*g, 2200, [&](size_t j) { if (j > 20) seen.push_back(g->filter_played()); });
+        play(*g, 2200 * 128 / kJobFrames, [&](size_t j) { if (j > 20) seen.push_back(g->filter_played()); });
         float most = 0.0f, low = 99.0f, high = -99.0f;
         int jumps = 0;
         for (size_t i = 1; i < seen.size(); i++) {
@@ -143,7 +193,7 @@ int main() {
             low = seen[i] < low ? seen[i] : low, high = seen[i] > high ? seen[i] : high;
         }
         std::printf("  FILTRE's sweep: %.2f a job at most, %d jumps, %.0f to %.0f\n", double(most), jumps, double(low), double(high));
-        t.below("FILTRE's automation glides from step to step", double(most), 0.5);
+        t.below("FILTRE's automation glides from step to step", double(most), 0.5 * kJobFrames / 128);
         t.check("its real jumps stay jumps", jumps == 2 && low == -60.0f && high == 15.0f);
     }
     enaga::clock::stop();

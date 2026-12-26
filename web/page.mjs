@@ -21,10 +21,10 @@ const FKEYS = [
   [19, "ShiftLeft", 231, 397, "", "FUNC", ["Tenue avec une autre touche : son raccourci. Au clavier, garde Maj.", "Held with another key: its shortcut. On the keyboard, keep Shift down."]],
   [26, "Semicolon", 313, 397, "rec", "REC", ["Enregistre les pads et les boutons pendant la lecture.", "Records the pads and knobs while it plays."]],
   [20, "KeyO", 395, 397, "list", ["AIDE", "HELP"], ["F3. L'aide en haut de l'écran. Reste appuyé : le manuel.", "F3. Help at the top of the screen. Keep it pressed: the manual."]],
-  [27, "KeyP", 477, 397, "home", ["MORCEAUX", "SONGS"], ["F4. Les morceaux ; encore pour revenir.", "F4. The songs; again to go back."]],
+  [27, "KeyP", 477, 397, "home", ["MORCEAUX", "SONGS"], ["F4. Les morceaux ; encore pour revenir. Reste appuyé, musique arrêtée : le mode simple, pour un enfant (FUNC + cette touche, 3 secondes : en sortir).", "F4. The songs; again to go back. Keep it pressed, music stopped: the simple mode, for a child (FUNC + this key for 3 seconds: leave it)."]],
   [22, "Space", 231, 455, "play", "PLAY", ["Lancer la musique.", "Start the music."]],
   [29, "Space", 313, 455, "stop", "STOP", ["Arrêter la musique.", "Stop the music."]],
-  [21, "KeyK", 395, 455, "mixer", "GLOBAL", ["F7. Tout le morceau et ses effets ; encore pour revenir.", "F7. The whole song and its effects; again to go back."]],
+  [21, "KeyK", 395, 455, "mixer", "GLOBAL", ["F7. Tout le morceau et ses effets ; encore pour revenir (une piste choisie : d'abord GLOBAL). Reste appuyé : les automations de toutes les pistes.", "F7. The whole song and its effects; again to go back (a track chosen: GLOBAL first). Keep it pressed: every track's automations."]],
   [28, "KeyL", 477, 455, "pencil", ["SON", "SOUND"], ["F8. Choisir l'instrument de la piste ; encore pour revenir.", "F8. Choose the track's instrument; again to go back."]],
 ];
 const ICONS = {                                         // 16 by 16
@@ -34,14 +34,14 @@ const ICONS = {                                         // 16 by 16
   mixer: '<path d="M4 2v12M8 2v12M12 2v12M2.3 9.5h3.4M6.3 5h3.4M10.3 10.5h3.4" fill="none" stroke="currentColor" stroke-width="1.5"/>',
 };
 const KEYS = [                                          // number, key, class, x, y, w, h, face, what it does
-  [8, "Digit9", "bar", 313, 350, 60, 14, "", ["Mesure d'avant (GLOBAL : le bloc).", "Previous bar (GLOBAL: the block)."], ["Touche gauche sous l'écran", "Left key under the screen"]],
-  [9, "Digit0", "bar", 395, 350, 60, 14, "", ["Mesure d'après. Sur une mesure vide, OK l'ajoute.", "Next bar. On an empty one, OK adds it."], ["Touche droite sous l'écran", "Right key under the screen"]],
+  [8, "Digit9", "bar", 313, 350, 60, 14, "", ["Mesure d'avant (GLOBAL : le bloc). Avec FUNC : la doubler avant.", "Previous bar (GLOBAL: the block). With FUNC: double it before."], ["Touche gauche sous l'écran", "Left key under the screen"]],
+  [9, "Digit0", "bar", 395, 350, 60, 14, "", ["Mesure d'après. Sur une mesure vide, OK l'ajoute. Avec FUNC : la doubler après.", "Next bar. On an empty one, OK adds it. With FUNC: double it after."], ["Touche droite sous l'écran", "Right key under the screen"]],
   [17, "ArrowUp", "arrow up", 107, 378, 36, 40, "", ["La ligne du dessus. Avec FUNC : copier la mesure.", "The line above. With FUNC: copy the bar."], "▲"],
   [24, "ArrowLeft", "arrow left", 66, 419, 40, 36, "", ["La note d'avant. Avec FUNC : doubler la mesure avant.", "The note before. With FUNC: double the bar before."], "◀"],
   [18, "ArrowRight", "arrow right", 149, 419, 40, 36, "", ["La note d'après. Avec FUNC : doubler la mesure après.", "The next note. With FUNC: double the bar after."], "▶"],
   [25, "ArrowDown", "arrow down-arrow", 107, 460, 36, 40, "", ["La ligne du dessous. Avec FUNC : coller la mesure.", "The line below. With FUNC: paste the bar."], "▼"],
-  [30, "Backspace", "orange", 562, 436, 50, 50, "CLR", ["Une fois : efface ce qui est choisi. Deux fois : les automations. Reste appuyé : tout l'écran.", "Once: clears what is chosen. Twice: the automations. Keep it pressed: the whole screen."]],
-  [23, "Enter", "orange", 638, 401, 50, 50, "OK", ["Valider. Avec FUNC : refaire (et FUNC + CLR : annuler).", "Confirm. With FUNC: redo (and FUNC + CLR: undo)."]],
+  [30, "Backspace", "orange", 562, 436, 50, 50, "CLR", ["Une fois : efface ce qui est choisi. Reste appuyé : tout ce que montre l'écran. Tenu, avec un bouton, un STEP ou un pad : cette chose-là seulement.", "Once: clears what is chosen. Keep it pressed: all that the screen shows. Held with a knob, a STEP or a pad: only that."]],
+  [23, "Enter", "orange", 638, 401, 50, 50, "OK", ["Valider, ou sortir du menu ouvert. Avec FUNC : refaire (et FUNC + CLR : annuler).", "Confirm, or leave the open menu. With FUNC: redo (and FUNC + CLR: undo)."]],
   [16, "Period", "oct", 43, 672, 36, 42, "", ["Les pads une octave plus bas.", "The pads an octave lower."], ["OCTAVE −", "OCTAVE −"]],
   [31, "Slash", "oct right", 666, 672, 36, 42, "", ["Les pads une octave plus haut.", "The pads an octave higher."], ["OCTAVE +", "OCTAVE +"]],
 ];
@@ -197,7 +197,7 @@ STEPS.forEach((code, i) => make("step", 67 + 81.9 * (i % 8), i < 8 ? 522 : 598, 
   does: ["Pose ou enlève une note. " + HOLD[0] + "tourne A-D ou ▲ ▼ pour régler cette note seule.", "Places or removes a note. " + HOLD[1] + "turn A-D or press ▲ ▼ to set this note alone."] }, `<b>${i + 1}</b>`));
 UPPER.forEach((code, i) => {
   make("pad", 108 + 81.9 * i, 678, 60, 60, { pad: true, id: 2 * i + 1, code, name: "TRK " + (i + 1),
-    does: ["Choisit la piste. Encore : ses menus. Reste appuyé : solo.", "Chooses the track. Again: its menus. Keep it pressed: solo."] }, "<kbd></kbd>");
+    does: ["Choisit la piste. Encore : ses menus. Reste appuyé puis lâche : solo.", "Chooses the track. Again: its menus. Keep it pressed, then let go: solo."] }, "<kbd></kbd>");
   print(108 + 81.9 * i, 637, TRACKS[i]);
 });
 LOWER.forEach((code, i) => {
@@ -308,6 +308,7 @@ const BOTH = touch ? [
 ];
 const MOVES = [
   [["FUNC + CLR", "FUNC + CLR"], ["annuler (FUNC + OK : refaire)", "undo (FUNC + OK: redo)"]],
+  [["CLR + A-D", "CLR + A-D"], ["enlever l'automation de ce bouton", "take that knob's automation away"]],
   [["FUNC + VALUE", "FUNC + VALUE"], ["le tempo", "the tempo"]],
   [["FUNC + ▲, puis ▼", "FUNC + ▲, then ▼"], ["copier la mesure, la coller sur une autre", "copy the bar, paste it on another"]],
   [["Un rond 1-16 + ▶", "A round key 1-16 + ▶"], ["allonger cette note", "make that note longer"]],

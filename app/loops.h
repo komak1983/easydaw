@@ -25,6 +25,11 @@ int easydaw_clean(uint32_t *bits, uint32_t n);
 // 24 kHz frames to 48 kHz: each frame after the half way from the one before (groove.cpp's up2 for the rest).
 // out[0..2 pairs): from last and in[0..pairs); the new last.
 float easydaw_up2_pairs(const float *in, float *out, uint32_t pairs, float last);
+// The same with the highs kept: 2 made frames from made (x: 7 frames from before, then the new). Then highs above 12 kHz made
+// again from the octave under them, added to out (x: 4 frames of out from before, then the n of out).
+void easydaw_up2_clean(const float *x, float *y, uint32_t made);
+void easydaw_up2_noise(const float *x, float *y, uint32_t made);   // (for the kit and the voices)
+void easydaw_new_highs(const float *x, float *out, uint32_t n, float g);
 
 // The master's Limiter (master.cpp): the loudest of left/right; the sound kLook (a power of two, mask + 1) frames late
 // through the ring; the full limiter. state: hold gain; hold_left counts down.
@@ -56,6 +61,7 @@ void easydaw_decay2(float *x, uint32_t n, float *state, float keep, float tail_k
 void easydaw_envelope(float *x, uint32_t n, float *state, float mul, float add, float step);
 
 // COMPRESSE (groove.cpp shape): a follower (quick up, slower down), x *= makeup / (1 + squeeze env). The new env.
+void easydaw_expand(float *x, uint32_t n, float *state, float up, float fall, float keep, float s);
 float easydaw_compress(float *x, uint32_t n, float env, float up, float fall, float squeeze, float makeup);
 
 // NAPPE's tone (keys.cpp PadVoice): two sines a hair apart (phases pa, pb turning by da, db a frame, 1.4 each), the
@@ -81,7 +87,14 @@ void easydaw_chip_held(float *x, const float *amp, uint32_t n, float *st, uint32
 // A resonant body (y = in x + a1 y1 - a2 y2), x = dry x + box y. state: y1 y2.
 void easydaw_body(float *x, uint32_t n, float *state, float in, float a1, float a2, float dry, float box);
 // The piano's hammer: an LCG's noise low-passed (0.15), fading (0.995 a sample), added. state: lp level; seed.
-void easydaw_hammer(float *x, uint32_t n, float *state, uint32_t *seed);
+void easydaw_hammer(float *x, uint32_t n, float *state, uint32_t *seed, float keep);
+// The PIANO's board (keys.cpp's Board; its lines are 64 floats apart): the sound that reaches it (state: its three one-pole filters);
+// an all-pass (x in place, late: read, then what is kept); four lines made darker and softer; their two sums; all crossed, x added.
+void easydaw_board_in(float *out, const float *x, uint32_t n, float *state, float feed, float step);
+void easydaw_smear(float *x, float *late, uint32_t n, float a);
+void easydaw_board_dark(float *lines, uint32_t n, const float *once, const float *dark, float *state);
+void easydaw_board_sums(float *mid, float *side, const float *lines, uint32_t n);
+void easydaw_board_cross(float *lines, const float *x, uint32_t n);
 // The sum of x squared.
 float easydaw_energy(const float *x, uint32_t n);
 // The guitar's string (keys.cpp, kind 5): read len (+ frac) behind at through a low-pass c, the bow's saw added,
@@ -119,13 +132,10 @@ typedef struct {
 } easydaw_bass_env_set;
 int easydaw_bass_env(float *amp, float *x, uint32_t n, float *state, int32_t *stage, uint32_t *seed,
                      const easydaw_bass_env_set *set);
-// CONTREBAS (bass.cpp render_string): the string read whole (+ f) back, darkened (loop) and damped, push added,
-// written at at; its low body (body), two tone poles (c), RESONANCE (more_body), the finger's soft start. z: out.
-// state: prev body_low body_band tone1 tone2 touch.
-void easydaw_upright(float *z, const float *push, uint32_t n, float *ring, uint32_t mask, uint32_t *at, uint32_t whole,
-                     float f, float loop, float damp, float body, float c, float more_body, float touch_rate, float *state);
-// A bow's saw: push = k bw (2 bp - 1), bp turning by dt, bw gliding by step. state: bw bp.
-void easydaw_bow(float *push, uint32_t n, float *state, float dt, float step, float k);
+// CONTREBAS plucked (bass.cpp render_string): the string read whole (+ f) back, darkened (loop) and damped, written at at;
+// z: level times it, the finger's soft start (touch).
+void easydaw_upright(float *z, uint32_t n, float *ring, uint32_t mask, uint32_t *at, uint32_t whole, float f, float loop, float damp,
+                     float level, float touch_rate, float *prev, float *touch);
 // x += k sin(2 pi p), p turning by step. The new p.
 float easydaw_sine_add(float *x, uint32_t n, float p, float step, float k);
 // CONTREBAS' SYNC and LARGEUR ONDE: a saw restarted each turn and a pulse, times |z|, added. state: phase sync_phase.
@@ -138,13 +148,28 @@ typedef struct {
     float bf, sf, push, airy, refl, dc_in, dc_out;
 } easydaw_tube;
 void easydaw_flute(const float *amp, float *x, uint32_t n, easydaw_tube *t);
-void easydaw_clarinet(const float *amp, float *x, uint32_t n, easydaw_tube *t);
-void easydaw_reed(const float *amp, float *x, uint32_t n, easydaw_tube *t);   // oboe, sax
+
+// The clarinet, the oboe, the sax: a reed that beats at the note's own pace (an oscillator) inside the tube's loop. It lets the
+// breath in while it is open, less when the tube pushes back, so the sound always settles on the same swing, in tune.
+typedef struct {
+    float *bore;
+    uint32_t at, seed, bi, mask;    // (mask: the ring's length less one, a power of two)
+    float bf;                       // the tube: read bi samples back, between two
+    float p, dt;                    // the reed's turn
+    float inv, dinv, soft;          // 1 / half its opening (gliding), how much the tube's pressure opens it
+    float push, air, hiss;          // the breath, its noise (through the reed), the noise beside it
+    float keep, loss;               // the tube: what comes back (negative: closed at the reed, odd harmonics), its low-pass
+    float skew;                     // it shuts faster than it opens (0 to 1)
+    float edge;                     // the highs a tube throws out better
+    float refl, dci, dco, wind, last;   // state: the loss, the loop's DC trap, the noise's low-pass, the sample before
+} easydaw_beat;
+void easydaw_reed_beat(const float *amp, float *x, uint32_t n, easydaw_beat *t);
 
 // An envelope's stage written to o: a = min(a mul + add, 1). The new a.
 float easydaw_env_curve(float *o, uint32_t n, float a, float mul, float add);
-// The organ: a sine turned by rotation (r q: cos and sin of dt) and its 2nd, 3rd and 4th harmonics. state: s c.
-void easydaw_organ(float *x, uint32_t n, float *state, float r, float q);
+// The organ: two rows of pipes, each a sine turned by rotation and a polynomial of its cosine. state: s c of each, their
+// levels; k: cos and sin of each turn, the levels' steps, 5 and 7 coefficients (the second has no fifth: 0).
+void easydaw_organ(float *x, uint32_t n, float *state, const float *k);
 // The choir: two formants (f1, f2) on the saw in x, a little breath. state: l1 b1 l2 b2 breath; seed.
 void easydaw_choir(float *x, uint32_t n, float *state, uint32_t *seed, float f1, float f2);
 // find_pitch: how far lo is from itself 1, 2... count (a multiple of 4) samples later, over win samples: d[tau - 1].
@@ -152,14 +177,25 @@ void easydaw_pitch_diffs(const float *lo, uint32_t win, float *d, uint32_t count
 // The CHOEUR: the voices' saws in x softened into a throat's sound (one low-pass) with a little breath, sung through
 // three formants. state: g l1 b1 l2 b2 l3 b3; seed. k: glot, air, f1 f2 f3 (2 sin(pi f / rate)), d1 d2 d3 (damping),
 // a1 a2 a3 (each formant's level, its damping included: its peak at that level).
+// CHOEUR, the whole track at once (Mouth): its singers made more, two copies of them read later in the ring, each moving in time
+// (late and lates: how far back now, a frame's step); then the vowel, four formants, on it and a breath (air, gliding by airs).
+void easydaw_ensemble(float *x, uint32_t n, float *ring, uint32_t mask, uint32_t *at, const float *late, const float *lates, float dry, float wet);
+// k: four each 2 sin(pi f / rate), 1 - f (d + f), level, then how much of the lows under the first. state: low and band of each.
+void easydaw_mouth(float *x, uint32_t n, float *state, uint32_t *seed, float air, float airs, const float *k);
+// SHAKU: its waves (256 turns of four side by side, and the first again: soft, loud, hollow, the breath's opening), mixed by mix, each moving by
+// steps a frame; the breath over 500 Hz, and the wave shaken by it. state: its two low-passes. Gives the phase back.
+float easydaw_shaku(float *x, uint32_t n, const float *wave, float p, float dt, const float *mix, const float *steps, uint32_t *seed, float *state);
 void easydaw_sing(float *x, uint32_t n, float *state, uint32_t *seed, const float *k);
+// The cello's body: the same with six hills. state: g, then l b of each. k: f1-f6, c1-c6 (1 - f d - f f), a1-a6.
+// A bow's rub: noise through two low-passes (c), less a slower one (low), its level g gliding by step, added to x. state: 3.
+void easydaw_rub(float *x, uint32_t n, float *state, uint32_t *seed, float c, float low, float g, float step);
+void easydaw_cello_body(float *x, uint32_t n, float *state, uint32_t *seed, float glot, float air, const float *k);
 // SOUFFLE on the winds: breath less its lows, following the level (amp, at most 1). state: lp; seed.
 void easydaw_wind_breath(float *x, const float *amp, uint32_t n, float *lp, uint32_t *seed, float air, float low);
-// The sax: two low-passes opening with its level (open0 + open1 amp). state: l1 l2.
-void easydaw_open_lp(float *x, const float *amp, uint32_t n, float *state, float open0, float open1);
-// The winds' end: the lows trimmed (0.004), times min(swell amp, top) and a gliding level, added. state: hp lv.
-void easydaw_wind_out(float *out, const float *x, const float *amp, uint32_t n, float *state, float swell, float top,
-                      float dl, float dc);
+// The winds' end: x less its lows (low), times min(swell amp, top) and a level gliding by dl from lv, added.
+void easydaw_partials(float *x, const float *low, uint32_t n, float *dc, const float *w, const float *dw, float to_one, float level, float dlevel);
+void easydaw_wind_out(float *out, const float *x, const float *low, const float *amp, uint32_t n, float swell, float top, float lv,
+                      float dl);
 
 // The colour stage of TRK 2-4 (mods.cpp ToneMods::process), a loop per effect, amounts gliding by their steps.
 // Tilt: darker (a low-pass at cd, mixed in by wet) or brighter (above kb's low-pass: 0.18 at 48 kHz, br). state: ld lb.
@@ -215,8 +251,10 @@ void easydaw_crush(float *x, uint32_t n, float *state, int32_t *count, int32_t h
 float easydaw_fuzz_split(float *x, float *lows, uint32_t n, float *low, float al);
 float easydaw_fuzz(float *x, const float *lows, uint32_t n, float *state, const float *set);
 void easydaw_band(float *x, const float *tops, const float *lows, uint32_t n, float k);
-void easydaw_duck(float *x, const float *duck, uint32_t n, float a);
+void easydaw_duck(float *x, const float *duck, uint32_t n, float base, float slope, float dbase, float dslope);
+void easydaw_duck_far(float *x, const float *duck, const float *wave, uint32_t n, float slope, float deep, float dslope, float ddeep);
 void easydaw_kick_follow(float *duck, const float *lows, uint32_t n, float *state, float back);
+void easydaw_glide_line(float *out, uint32_t n, float *state, float to, float dto);
 void easydaw_chop(float *x, uint32_t n, float *state, int32_t *rise, int32_t off, float up, float down, float step, float hold);
 void easydaw_punch(float *tr, const float *l, const float *r, uint32_t n, float *state, float p, float dp);
 void easydaw_ring_mod(float *x, uint32_t n, float *low, float *phase, const float *set);
@@ -227,7 +265,7 @@ void easydaw_halve(float *half, const float *x, uint32_t h);
 void easydaw_wah(float *x, uint32_t n, float *state, float g, float g_to, float mix, float mix_to);
 void easydaw_round_off(float *x, uint32_t n, float over);
 float easydaw_sub(float *mono, const float *one, uint32_t n, float e, float *ph_io, float dt, float gain, float step, float up,
-                  float down);
+                  float down, float own);
 void easydaw_ramp(float *x, uint32_t n, float k, float step);
 void easydaw_square_off(float *x, uint32_t n, const float set[5], float *sums);
 void easydaw_stem(const short *x, float *l, float *r, uint32_t n, float k, float step, float gl, float gr);
@@ -247,6 +285,8 @@ void easydaw_ring(float *l, float *r, uint32_t n, float *state, float c, float s
 void easydaw_ramp2(float *l, float *r, uint32_t n, float k, float step);
 void easydaw_drive(float *x, uint32_t n, float d, float dd, float b, float db);
 void easydaw_bass_amp(float *x, uint32_t n, float *state, const float *set, float *sums);
+// CLAQUE, a bass's attack, folded and without its lows. state: its envelope, the lows.
+void easydaw_bass_bite(float *x, uint32_t n, float *state, float folds, float level, float room, float keep);
 void easydaw_overdrive(float *x, uint32_t n, float *state, const float *set, float *sums);
 void easydaw_saturate_tube(float *x, float *lows, uint32_t n, float *state, const float *set, float *sums);
 void easydaw_ring_put(const float *l, const float *r, uint32_t n, int16_t *ring, uint32_t at, uint32_t mask);
@@ -264,6 +304,14 @@ float easydaw_energy2(const float *a, const float *b, uint32_t n);
 // loop (2), k: feedback, side growth, side seed, tone, wet. Returns where it writes next.
 uint32_t easydaw_wide_echo(const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t n, float *m,
                            float *s, uint32_t mask, uint32_t at, float d, float dstep, float *st, const float *k);
+// To and from the two chips (chips.hpp), whole numbers at 24 kHz. Out, two sides: n pairs of frames summed, x g (g + step a frame on),
+// held within +-2.0 of the chips' 1 << 22. In: n samples a side x k, brought to 48 kHz as easydaw_up2_add, added.
+void easydaw_chip_give(int32_t *out, const float *l, const float *r, uint32_t n, float g, float step);
+void easydaw_chip_take(float *ol, float *orr, const int32_t *in, uint32_t n, float k, float *was);
+void easydaw_dub_colour(float *l, float *r, uint32_t n, float pole, float k, float *st);
+void easydaw_chip_floats(float *l, float *r, const int32_t *in, uint32_t n, float k);
+void easydaw_chip_give_mono(int32_t *out, const float *in, uint32_t n, float g);
+void easydaw_chip_take_mono(float *out, const int32_t *in, uint32_t n, float k);
 void easydaw_up2_add(float *ol, float *orr, const float *wl, const float *wr, uint32_t h, float *was);
 void easydaw_low_cut(float *y, const float *x, uint32_t n, float *state, float g);
 uint32_t easydaw_comb(float *x, uint32_t n, float *line, uint32_t mask, uint32_t at, uint32_t whole, float frac,
@@ -273,6 +321,16 @@ uint32_t easydaw_comb_move(float *x, uint32_t n, float *line, uint32_t mask, uin
 
 int easydaw_drum_sample(float *out, const float *d, uint32_t n, float *state, float step, float end, float inv_fade,
                         float fade, float velocity, float g);
+// SYNTHESE's settings on a drum pad's own sound.
+float easydaw_top(const float *x, uint32_t n);
+void easydaw_read_ramp(float *out, const float *d, uint32_t n, float pos, float step, float gain, float dg);
+float easydaw_knock_off(float *x, uint32_t n, float k, float click, float keep);
+uint32_t easydaw_knock(float *x, uint32_t n, float *state, float click, float level, float keep, uint32_t seed);
+void easydaw_choke(float *x, uint32_t n, float *lp, float low, float dlow, float high, float dhigh);
+void easydaw_unhiss(float *x, uint32_t n, float *lp, float down);
+uint32_t easydaw_hit_breath(float *x, uint32_t n, float *lp, float gain, float dg, uint32_t seed);
+void easydaw_brighten(float *x, uint32_t n, float *state, float amount, float level, float push, float *sums);
+void easydaw_alike_sums(const float *x, const float *y, uint32_t n, float *sums);
 // LOFI's tape (Groove::tape): the line read at a delay going from d by dd a frame, the input written through the curve,
 // the hiss (returns its seed). r: null on a mono track.
 void easydaw_tape_read(const float *line, uint32_t mask, uint32_t write, float *out, uint32_t n, float d, float dd);
@@ -281,6 +339,14 @@ uint32_t easydaw_tape_hiss(float *l, float *r, uint32_t n, uint32_t seed, float 
 // One-pole low-passes, y += a (x - y), four samples a turn (Enaga's own takes one at a time): x in place, or in to out.
 void easydaw_one_pole(float *x, uint32_t n, float *y, float a);
 void easydaw_one_pole_to(const float *in, float *out, uint32_t n, float *y, float a);
+
+// What runs at every job, whatever plays: the microphone's sides as one, its rumble cut (z: its memories), the furthest from 0; the
+// input's words into frames; left and right into frames, soft clipped.
+void easydaw_mono_in(const float *in, float *one, uint32_t n);
+void easydaw_rumble(float *x, uint32_t n, float *z);
+float easydaw_furthest(const float *x, uint32_t n);
+void easydaw_mic_words(const int32_t *x, float *out, uint32_t n, int32_t l, int32_t r, float scale);
+void easydaw_sound_out(const float *left, const float *right, float *out, uint32_t n);
 
 #ifdef __cplusplus
 }

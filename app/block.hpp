@@ -1,4 +1,4 @@
-// EasyDAW: the block the sound is computed by, two of Enaga's (128 frames, 2.67 ms).
+// EasyDAW: the block the sound is computed by, four of Enaga's (256 frames, 5.33 ms).
 //
 // Enaga plays 64 frames at a time. Computed 64 at a time, a full song (every track at its full polyphony, every
 // effect on) reads 319 KB of code and data a block, more than the unit's cache holds (L2, 256 KB): it was read again from
@@ -13,14 +13,15 @@
 namespace easydaw {
 
 constexpr uint32_t kHalfFrames = ENAGA_BLOCK_FRAMES;          // one of Enaga's blocks: the notes' grid
-constexpr uint32_t kJobFrames = 2 * kHalfFrames;              // a job of the sound (app/ahead.hpp)
+constexpr uint32_t kJobFrames = 4 * kHalfFrames;              // a job of the sound (app/ahead.hpp)
 constexpr uint32_t kRenderFrames = 2 * kJobFrames;            // the most a track computes at once: a track ahead, two jobs (Groove::mix_track)
 
 // A setting's glide, k of the way there every 64 frames: over a block of n frames (at 48 kHz), the same speed.
 inline float eased(float k, uint32_t n) {
     if (n <= kHalfFrames) return k;
-    const float k2 = k * (2.0f - k);
-    return n <= kJobFrames ? k2 : n <= kJobFrames + kHalfFrames ? k + k2 - k * k2 : k2 * (2.0f - k2);
+    float left = 1.0f;
+    for (uint32_t done = 0; done < n; done += kHalfFrames) left *= 1.0f - k;
+    return 1.0f - left;
 }
 
 }  // namespace easydaw

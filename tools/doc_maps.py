@@ -18,8 +18,8 @@ MAPS = [
     ('carte-encodeurs.html', {'fr': 'EasyDAW : chaque bouton', 'en': 'EasyDAW: every knob'},
      {'fr': 'Les boutons A, B, C, D, menu par menu, dans l\'ordre du son : MIDI, SYNTHESE, PISTE, GLOBAL. Chaque groupe tient sur les 4 boutons.',
       'en': 'Knobs A, B, C, D, menu by menu, along the sound\'s path: MIDI, SYNTH, TRACK, GLOBAL. Each group fits on the 4 knobs.'},
-     {'fr': ['### Les 4 boutons prêts à jouer', '### Le menu MIDI', '### `STEP` tenu : chaque note à part', '### Le menu SYNTHESE', '## 5. PISTE : les effets de la piste', '### Les réglages du morceau'],
-      'en': ['### The 4 knobs ready to play', '### The MIDI menu', '### `STEP` held: each note on its own', '### The SYNTH menu', '## 5. TRACK: the track\'s effects', '### The song\'s settings']}),
+     {'fr': ['### Les 4 boutons prêts à jouer', '### Le menu MIDI', '### `STEP` tenu : chaque note à part', '### Le menu SYNTHESE', '### Le menu PISTE', '### Les réglages du morceau'],
+      'en': ['### The 4 knobs ready to play', '### The MIDI menu', '### `STEP` held: each note on its own', '### The SYNTH menu', '### The TRACK menu', '### The song\'s settings']}),
 ]
 OTHER = {'fr': 'le manuel', 'en': 'the manual'}
 FILE = {'fr': 'MANUEL.md', 'en': 'MANUAL.md'}

@@ -1,0 +1,12 @@
+{
+  "enaga": "1.0.0",
+  "apps": [
+    {
+      "folder": "ENCOTEST",
+      "name": "ENCOTEST",
+      "kind": "tool",
+      "summary": "Records the encoders' contacts.",
+      "description": "Press OK, then turn the knob named on the screen. The signals are kept in ENAGA/DATA/ENCOTEST/SIGNALS.BIN."
+    }
+  ]
+}

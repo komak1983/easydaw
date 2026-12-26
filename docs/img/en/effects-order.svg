@@ -16,17 +16,17 @@
 <rect x="28" y="294" width="764" height="46" rx="8" fill="#ebebeb" stroke="#333"/>
 <text x="42" y="314" font-size="16" font-weight="bold" fill="#111">Saturation</text><text x="42" y="332" font-size="13.5" fill="#111">DIST, then LOFI&#x27;s small radio</text><text x="778" y="314" font-size="13" font-weight="bold" text-anchor="end" fill="#111">TRACK</text>
 <path d="M403 341h14l-7 9z" fill="#333"/>
-<rect x="28" y="352" width="764" height="46" rx="8" fill="#ebebeb" stroke="#333"/>
-<text x="42" y="372" font-size="16" font-weight="bold" fill="#111">Rhythm</text><text x="42" y="390" font-size="13.5" fill="#111">PUMP, CHOP</text><text x="778" y="372" font-size="13" font-weight="bold" text-anchor="end" fill="#111">TRACK</text>
+<rect x="28" y="352" width="764" height="46" rx="8" fill="#cbcbcb" stroke="#333"/>
+<text x="42" y="372" font-size="16" font-weight="bold" fill="#111">Equaliser</text><text x="42" y="390" font-size="13.5" fill="#111">LOW, HIGH (drums: on each sound)</text><text x="778" y="372" font-size="13" font-weight="bold" text-anchor="end" fill="#111">VALUE</text>
 <path d="M403 399h14l-7 9z" fill="#333"/>
-<rect x="28" y="410" width="764" height="46" rx="8" fill="#cbcbcb" stroke="#333"/>
-<text x="42" y="430" font-size="16" font-weight="bold" fill="#111">Equaliser</text><text x="42" y="448" font-size="13.5" fill="#111">LOW, HIGH (drums: on each sound)</text><text x="778" y="430" font-size="13" font-weight="bold" text-anchor="end" fill="#111">VALUE</text>
+<rect x="28" y="410" width="764" height="46" rx="8" fill="#ebebeb" stroke="#333"/>
+<text x="42" y="430" font-size="16" font-weight="bold" fill="#111">Fine grain</text><text x="42" y="448" font-size="13.5" fill="#111">LOFI&#x27;s cassette</text><text x="778" y="430" font-size="13" font-weight="bold" text-anchor="end" fill="#111">TRACK</text>
 <path d="M403 457h14l-7 9z" fill="#333"/>
 <rect x="28" y="468" width="764" height="46" rx="8" fill="#ebebeb" stroke="#333"/>
-<text x="42" y="488" font-size="16" font-weight="bold" fill="#111">Fine grain</text><text x="42" y="506" font-size="13.5" fill="#111">LOFI&#x27;s cassette</text><text x="778" y="488" font-size="13" font-weight="bold" text-anchor="end" fill="#111">TRACK</text>
+<text x="42" y="488" font-size="16" font-weight="bold" fill="#111">Compression</text><text x="42" y="506" font-size="13.5" fill="#111">COMPRESS</text><text x="778" y="488" font-size="13" font-weight="bold" text-anchor="end" fill="#111">TRACK</text>
 <path d="M403 515h14l-7 9z" fill="#333"/>
 <rect x="28" y="526" width="764" height="46" rx="8" fill="#ebebeb" stroke="#333"/>
-<text x="42" y="546" font-size="16" font-weight="bold" fill="#111">Compression</text><text x="42" y="564" font-size="13.5" fill="#111">COMPRESS (drums: then PUNCH)</text><text x="778" y="546" font-size="13" font-weight="bold" text-anchor="end" fill="#111">TRACK</text>
+<text x="42" y="546" font-size="16" font-weight="bold" fill="#111">Rhythm</text><text x="42" y="564" font-size="13.5" fill="#111">PUMP, CHOP (drums: then PUNCH)</text><text x="778" y="546" font-size="13" font-weight="bold" text-anchor="end" fill="#111">TRACK</text>
 <path d="M403 573h14l-7 9z" fill="#333"/>
 <rect x="28" y="584" width="764" height="46" rx="8" fill="#cbcbcb" stroke="#333"/>
 <text x="42" y="604" font-size="16" font-weight="bold" fill="#111">Mix</text><text x="42" y="622" font-size="13.5" fill="#111">VOLUME, PAN, AUTOPAN, WIDTH</text><text x="778" y="604" font-size="13" font-weight="bold" text-anchor="end" fill="#111">VALUE, TRACK</text>

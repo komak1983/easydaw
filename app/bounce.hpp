@@ -31,6 +31,7 @@ struct Stems {
     float left[kTrackCount][kJobFrames] = {}, right[kTrackCount][kJobFrames] = {};
     WideEcho echo[kTrackCount];
     HalfReverb verb[kTrackCount];
+    SlowReverb rich[kTrackCount];                      // (the chip's, when it does the song's)
     uint32_t echo_tail[kTrackCount] = {}, verb_tail[kTrackCount] = {};
     int verb_set = -1;
 };

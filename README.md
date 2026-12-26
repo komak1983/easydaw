@@ -20,25 +20,33 @@ A groovebox that is **simple to start and deep to explore**, for the **Sonicware
 - **7 tracks**: drums, three instruments (bass, piano, pad... your choice), and three tracks for recorded sounds, including an 8-track looper.
 - **A 16-step sequencer**, with up to 4 blocks per song (a block is a group of 1 to 4 bars).
 - **Effects** on every track, **MIDI** in and out, **64 songs** on the card.
+- **Sets**: songs follow each other without a gap, each coming in and going out its own way, with the set's own automations. You play over it, keep those notes, and export the set as one WAV.
+- **A simple mode** for a child, with 32 songs of their own.
 - **Made for the stage**: during playback nothing is written to the card, unless you are recording straight to it; everything is saved at `STOP` or when you change songs.
 
 ## The sounds
 
-**The drums** (TRK 1) are modelled, in the manner of analog drum machines: a body, noise, an attack click and resonances. There are 6 kits of 8 sounds, and any pad can also take a recorded sound. `VARIATION` makes each hit slightly different from the last, and `RING` gives any of them a note, from a bell to a robot.
+**The drums** (TRK 1) are modelled, in the manner of analog drum machines: a body, noise, an attack click and resonances. There are 7 kits of 8 sounds, and any pad can also take a recorded sound. `VARIATION` makes each hit slightly different from the last, and `RING` gives any of them a note, from a bell to a robot.
 
-**The instruments** (TRK 2 to 4): 24 of them, any one on any of the three tracks. They are computed live, using several methods:
+**The instruments** (TRK 2 to 4): 26 of them, any one on any of the three tracks. They are computed live, using several methods:
 
 | Method | Instruments |
 |---|---|
 | Modelled string | `GUITAR` (finger, pick or bow), `CIMBALOM` (two struck strings a note), `UPRIGHT` (pizzicato or bow) |
-| Modelled tube | `FLUTE`, `CLARINET`, `SAX` |
+| Modelled tube | `FLUTE`, `CLARINET`, `OBOE`, `SAX` |
 | Resonances of a struck object | `PIANO`, `MARIMBA`, `KALIMBA`, `METAL` (from a xylophone bar to a bell and a plate) |
 | Voice, through vowel filters | `CHOIR` (A, E, I, O, U) |
 | FM | `RHODES` |
-| Classic synthesis | `BASS`, `ACID`, `SOFT`, `PLUCK`, `TUBA`, `PAD`, `STRINGS`, `ORGAN`, `OBOE` |
+| Classic synthesis | `BASS`, `ACID`, `SOFT`, `PLUCK`, `TUBA`, `PAD`, `STRINGS`, `CELLO`, `ORGAN`, `SHAKU` |
 | 8-bit | `8B BASS`, `8B PIANO`, `8B PAD` |
 
 **The effects** are the same on all 7 tracks: filter, space, dynamics and several kinds of distortion that keep the lows clean. When you turn a setting, a drawing shows what it does.
+
+**Three processors at work**: beside the main processor, the SmplTrek has two small ones (the PRUs). EasyDAW gives them the song's reverb, `DUB` and the voices' `BLUR`, which leaves the main processor to the instruments. [How it works](docs/DEVELOPERS.md#the-two-chips-effects-on-the-prus).
+
+**Everything can be automated**: a knob turned while recording is played back as you moved it, on a loop of each track's own. The `AUTOMATIONS` screen (`F7` held) shows everything that moves in the song, with its curves, and lets you remove what you like.
+
+![AUTOMATIONS: a line per track with its curve, then one track's settings one by one](docs/img/en/automations.png)
 
 **The sequencer can vary by itself**: ghost notes, gaps, a neighbouring sound now and then, a more human touch, and a MIDI echo that plays the notes again. At 0, everything plays exactly as written.
 
@@ -56,7 +64,7 @@ A recorded sound can be stretched or transposed, each without changing the other
 |---|---|---|
 | ![A drum beat over 16 steps: kick, snare, hi-hat](docs/img/en/drums.png) | ![Piano notes, short and long](docs/img/en/piano.png) | ![GLOBAL: the 7 tracks, and the 4 blocks at the bottom](docs/img/en/global.png) |
 | **Choose a sound (`F8`)** | **Shape the instrument** | **The track's effects** |
-| ![The list of instruments, on GUITAR](docs/img/en/instruments.png) | ![GUITAR's SYNTH menu: HAMMER, BODY, SUSTAIN, INHARMONIC](docs/img/en/synth.png) | ![TRACK, SPACE: the delay being turned, with its drawing](docs/img/en/track.png) |
+| ![The list of instruments, on GUITAR](docs/img/en/instruments.png) | ![GUITAR's SYNTH menu: HAMMER, BODY, SUSTAIN, DETUNE](docs/img/en/synth.png) | ![TRACK, SPACE: the delay being turned, with its drawing](docs/img/en/track.png) |
 
 ![What does what: the upper row chooses the track, the lower row plays, the STEP keys place notes, and the main keys](docs/img/en/controls.svg)
 
@@ -64,13 +72,19 @@ A recorded sound can be stretched or transposed, each without changing the other
 
 ## Installing
 
+**Without Enaga on the SmplTrek yet**: on the [Releases](https://github.com/komak1983/easydaw/releases) page, download **easydaw-enaga-carte-sd.zip**. It holds [Enaga](https://github.com/seawaffle/enaga) (by seawaffle, MIT licence), EasyDAW and `READ-ME.txt`, which explains how to install them and how to go back to Sonicware's firmware. For the SmplTrek only.
+
+**With Enaga already installed**:
+
 1. On the [Releases](https://github.com/komak1983/easydaw/releases) page, download **easydaw-carte-sd.zip** (under "Assets") and unzip it.
-2. Copy the `ENAGA` folder to the root of the SmplTrek's SD card (if it is already there, agree to merge).
+2. Copy the `ENAGA` folder to the root of the SmplTrek's SD card (if it is already there, agree to merge). **When updating**: first copy the card's `ENAGA/DATA/EASYDAW` folder to the computer. A song saved with 2.1 no longer opens in an older version.
 3. On the unit (with Enaga 1.0 or later), choose **EASYDAW** in the menu.
 4. On the very first start, choose the language: `◀` **FRANCAIS** or `▶` **ENGLISH**. It is kept on the card; to change it later, turn `VALUE` in the manual (hold `F3`).
    The app was translated into English by **Robert Taylor** ([the fork](https://github.com/robthecunninglinguist-web/easydaw-en)). Thank you!
 
 (The `EASYDAW.ENA` file on its own is for Enaga's Apps page; to install it by hand, name it `APP.ENA` and put it in `ENAGA/APPS/EASYDAW/`.)
+
+**A Lofi-12 XT or a CyDrums?** EasyDAW should work on them, but nobody has tried it on a real one yet. Volunteers welcome: [the keys, and what to know first](docs/MANUAL.md#lofi-12-xt-and-cydrums-volunteers-welcome).
 
 ---
 
@@ -83,21 +97,31 @@ A recorded sound can be stretched or transposed, each without changing the other
 5. **Change the sound**: `F8` (the pencil).
 6. **Record what you play**: `REC` then `PLAY`. The pads you play and the knobs you turn are kept.
 
-That is all you need to get a first beat going.
+That is all you need to get a first beat going. To go as far as two songs in a row, key by key: **[Your first 10 minutes](docs/MANUAL.md#your-first-10-minutes)**.
+
+---
+
+## For a child: simple mode
+
+| A track | Their songs | Their set |
+|---|---|---|
+| ![A track in simple mode: the grid, and the 4 knobs as pictures](docs/img/en/child-track.png) | ![Its songs, as cards](docs/img/en/child-songs.png) | ![Its set: one song in each place](docs/img/en/child-set.png) |
+
+With the music stopped, **hold `F4`**: the app becomes very simple. Each button does one thing, there are no settings menus, and the child has 32 songs of their own, apart from the others. They can place notes, record their voice, make their own drum sounds and play their songs in a row. To leave it, hold `FUNC` and `F4` together for 3 seconds. [All about simple mode](docs/MANUAL.md#simple-mode-for-a-child).
 
 ---
 
 ## Gestures worth knowing
 
-- **The track's menus**: touch the track's `TRK` again to open its menus, in the order **MIDI > SYNTH > TRACK**; touch it again for the next one. They reopen where you left them. **Hold** a `TRK` to go back to the notes; with no menu open, **hold** a `TRK` to solo that track (the others are muted), and again to bring everything back as before.
-- **Knobs A, B, C, D**: most of the time, **pressing** a knob opens a group of 4 settings, turned with the 4 knobs; press again to close it. **Hold** a knob to put its setting back to its default. Outside the groups, the 4 knobs already have a useful setting each; to change one, turn a setting in a menu, then press `FUNC + A` (or B, C, D).
-- **`VALUE`**: turned, the track's volume; pressed, its mix. In `GLOBAL`, turned, it sets the length of the song's automations (from 1/2 to 16 bars). While recording, its ring beats time: **white** on the first beat of the block, **yellow** on the first beat of the other bars (blue on tracks 2 and 3), the track's colour on the other beats.
+- **The track's menus**: touch the track's `TRK` again to open its menus, in the order **MIDI > SYNTH > TRACK**; touch it again for the next one, and after the last one comes the first again. **`OK`** leaves them. They reopen where you left them. **Hold** a `TRK`, on any screen, then let it go to solo that track (the others are muted), and again to bring everything back as before. A pad played meanwhile: no solo.
+- **Knobs A, B, C, D**: most of the time, **pressing** a knob opens a group of 4 settings, turned with the 4 knobs; `OK` leaves it. **Hold** a knob to put its setting back to its default. Outside the groups, the 4 knobs already have a useful setting each; to change one, turn a setting in a menu, then press `FUNC + A` (or B, C, D).
+- **`VALUE`**: turned, the track's volume; pressed, its mix. In `GLOBAL`, `▲ / ▼` choose a track or the song, `◀ / ▶` the length of its automations' loop (from 1/2 to 16 bars); on the `GLOBAL` line, `VALUE` sets the depth of all the automations. While recording, its ring beats time: **white** on the first beat of the block, **yellow** on the first beat of the other bars (blue on tracks 2 and 3), the track's colour on the other beats.
 - **Tempo**: hold `FUNC` and tap `PLAY` in time.
-- **Keeping a sound recorded from the microphone**: during playback it waits in memory (`SAVED AT STOP`). Press `STOP` and wait 2 or 3 seconds before switching off.
+- **Keeping a sound recorded from the microphone**: during playback it waits in memory (`SAVED AT STOP`). Press `STOP` and wait for `STOP: SONG SAVED` before switching off (a few seconds, up to 12 after a `DUB`).
 - **`STEP` held**: edit that note alone (velocity, length, pitch...). Turning `A-D` without pressing raises or lowers the setting assigned to that knob, for that note only.
-- **`CLR`**: once = what is chosen (note, row, last knob turned), twice = the recorded movements, held = the whole screen (these last two after a question). **`FUNC + CLR`** undoes, **`FUNC + OK`** redoes.
+- **`CLR`** clears only what the screen shows: once = what is chosen, held = the whole screen (after a question), with a knob, a `STEP` or a pad = that alone. **`FUNC + CLR`** undoes, **`FUNC + OK`** redoes.
 - **`FUNC`** is for shortcuts: `FUNC + ▲` copies, `FUNC + ▼` pastes, everywhere.
-- **`F7`** shows the whole song (`GLOBAL`), **`F4`** the songs on the card.
+- **`F7`** shows the whole song (`GLOBAL`), **`F7` held** all its automations, **`F4`** the songs on the card.
 - **Lost? `F3`** shows what the keys do at the top of the screen, and follows what you hold (`F3` again turns it off). **Hold `F3`** to open the manual for the current screen (`▲ / ▼` scrolls, `F3` again closes it). Tap `FUNC` alone to see the `FUNC` shortcuts.
 
 ---
@@ -106,7 +130,7 @@ That is all you need to get a first beat going.
 
 Everything else (each menu, each setting, the microphone, blocks, MIDI, and all the shortcuts sorted by gesture) is in **[the manual](docs/MANUAL.md)**. On the unit, hold `F3` for the built-in one.
 
-It follows the path of the sound: **MIDI** (the notes) → **SYNTH** (the instrument) → **TRACK** (the track's effects) → **GLOBAL** (the whole song) → **SONGS** (the SD card).
+It is laid out in layers, from the bottom up, like the unit's keys: **NOTE** (playing) → **SOUND** (the instrument) → **SEQUENCE** (repeating) → **TRACK** (the effects) → **GLOBAL** (the whole song) → **SET** (songs in a row).
 
 ---
 
@@ -125,8 +149,9 @@ Everything we learned writing EasyDAW is on **one page: [docs/DEVELOPERS.md](doc
 - **The cache, not the arithmetic**: on this unit the limit is the processor's cache (256 KB for code and data). [What worked](docs/DEVELOPERS.md#the-one-thing-to-know-the-cache-is-the-bottleneck-not-the-arithmetic), and [keeping the sound's code in the fast block](docs/DEVELOPERS.md#keep-the-sounds-code-in-the-fast-block-check-it-after-every-change) (`tools/hot_check.py`, `tools/hot_text.txt`).
 - **TI's free compiler (cl6x)** for the audio loops: half the processor load, and GitHub downloads it on its own. [How to](docs/DEVELOPERS.md#loops-give-the-hot-ones-to-tis-compiler).
 - **Two chains**: the open track is computed at the last moment (responsive pads), the others ahead, in free time: [how](docs/DEVELOPERS.md#two-chains-the-track-played-by-hand-live-the-others-well-ahead).
-- **Computing the sound 4 blocks ahead** (5.3 ms) to absorb the peaks: [the buffer](docs/DEVELOPERS.md#absorbing-the-peaks-left-compute-the-sound-a-little-ahead-appaheadhpp).
-- **Drums, voices and basses at 24 kHz**: [half the work](docs/DEVELOPERS.md#half-the-rate-where-the-ear-allows-24-khz).
+- **Computing the sound 7 blocks ahead** (9.3 ms) to absorb the peaks: [the buffer](docs/DEVELOPERS.md#absorbing-the-peaks-left-compute-the-sound-a-little-ahead-appaheadhpp).
+- **Drums, voices, basses and several winds at 24 kHz**, their highs made again afterwards: [half the work](docs/DEVELOPERS.md#half-the-rate-where-the-ear-allows-24-khz).
+- **The two small processors (PRUs)**: running effects on them, and what to know first: [the two chips](docs/DEVELOPERS.md#the-two-chips-effects-on-the-prus).
 - **A GCC compiler fault** that shifts a write, and the safeguard in the build: [the address bumped twice](docs/DEVELOPERS.md#a-compiler-fault-to-look-for-an-address-bumped-twice).
 - **Encoders**: what Enaga really sends, and an acceleration that feels right: [the method](docs/DEVELOPERS.md#encoders-one-detent-an-event-accelerate-by-the-time-between-detents).
 - **A journal on the SD card** instead of photos of the screen: [how](docs/DEVELOPERS.md#a-journal-on-the-card-instead-of-photos).

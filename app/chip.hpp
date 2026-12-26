@@ -70,6 +70,7 @@ public:
     // n frames at 24 kHz added to out (the bass), or frames at 48 kHz (each sample twice). bend: times as high.
     void render24(float *out, uint32_t n, float bend = 1.0f);
     void render48(float *out, uint32_t frames, float bend = 1.0f);
+    void silence() { stage_ = kIdle, owed_ = false; }   // nothing left of it (Groove::rinse: nobody hears it)
     bool active() const { return stage_ != kIdle || owed_; }
     bool held() const { return stage_ == kAttack || stage_ == kDecay; }
     bool gate() const { return held(); }

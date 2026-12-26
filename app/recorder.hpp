@@ -40,6 +40,10 @@ private:
     int known_ = 0, heard_ = 0, node_ = 0;
 };
 
+// Called every 0.1 s of sound gone through by what follows a take (Recorder::hush, trim, sound_start...): the app computes its sound there.
+void set_breath(void (*with)(void *), void *of);
+void breathe_now();
+
 class Recorder {
 public:
     enum State : int { kIdle, kWaiting, kRecording, kDone, kRolling };
@@ -126,6 +130,20 @@ private:
 // 30 ms); it is then scaled to a peak of 0.9, with a 2 ms fade in and a 20 ms fade out. 0 if it was silent.
 // What comes before the sound (the hand, the time to begin: simon) is left out too when it is surely not of it; `head`: kept.
 uint32_t trim(const float *in, uint32_t frames, float *out, uint32_t max, bool head = false);
+// The same in four steps (step() until it is false), the app's main loop between them: a long take under a loaded song.
+class Trim {
+public:
+    Trim() = default;
+    Trim(const float *in, uint32_t frames, float *out, uint32_t max, bool head) : in_(in), out_(out), frames_(frames), max_(max), head_(head) {}
+    bool step();
+    uint32_t kept() const { return kept_; }
+private:
+    const float *in_ = nullptr;
+    float *out_ = nullptr;
+    uint32_t frames_ = 0, max_ = 0, from_ = 0, end_ = 0, kept_ = 0;
+    int step_ = 0;
+    bool head_ = false;
+};
 
 // Where the sound begins in a recording: past what was heard while getting ready (a noise as it starts, knocks), 5 ms before
 // its first wave. 0: at once, or not sure. easy: a soft first sound well before the rest is passed too (KEY: DEBUT is put

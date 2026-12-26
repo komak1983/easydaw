@@ -14,6 +14,7 @@ bool Stems::init(uint32_t tracks) {
     for (int t = 0; t < kTrackCount; t++) {
         if ((tracks >> t & 1u) && !echo[t].init()) return false;
         verb[t].init();
+        if (chips::reverb_ok() && (tracks >> t & 1u)) rich[t].init();    // (no memory for it: the plain one, verb)
     }
     return true;
 }
@@ -39,10 +40,23 @@ int Groove::bars_of(int block) const {
     return bars > kBars ? kBars : bars;
 }
 
+int Groove::Bars::bars() const {                       // (as bars_of)
+    static_assert(__builtin_offsetof(Pattern, length_) == kAt && __builtin_offsetof(Pattern, per_bar_) == kAt + sizeof length);
+    int all = 1;
+    for (int t = 0; t < kTrackCount; t++)
+        for (int r = 0; r < kRows; r++) {
+            if (r != settings_row(t, r)) continue;
+            const int per = per_bar[t][r] ? per_bar[t][r] : 1, b = (length[t][r] + per - 1) / per;
+            all = b > all ? b : all;
+        }
+    return all > kBars ? kBars : all;
+}
+
 // A job as render() makes it, but that each track's place in the ring is taken after it, given its own delay and reverb
 // (the settings of render_sends), and put back with the others for the mix.
 void Groove::render_stems(const enaga::clock::Tick *ticks, uint32_t tick_count, float *left, float *right, Stems &s) {
     constexpr uint32_t n = kJobFrames;
+    brief_ = false;
     render_part(0, ticks, tick_count, left, right, n);
     const uint32_t at = ring(playing_);
     float *const bus[6] = {bus_l_ + at, bus_r_ + at, send_l_ + at, send_r_ + at, verb_l_ + at, verb_r_ + at};
@@ -53,17 +67,19 @@ void Groove::render_stems(const enaga::clock::Tick *ticks, uint32_t tick_count, 
     const float decay = 2.2f * enaga::dsp::exp2(float(vs - 64) * 0.025f);
     if (s.verb_set != vs * 256 + vt) {
         s.verb_set = vs * 256 + vt;
-        for (HalfReverb &v : s.verb) v.set(decay, 0.9f - 0.85f * float(vt) / 127.0f);
+        const float damping = 0.9f - 0.85f * float(vt) / 127.0f;
+        for (HalfReverb &v : s.verb) v.set(decay, damping);
+        for (SlowReverb &v : s.rich) v.set(decay, damping);
     }
-    for (int part = 1; part <= kTrackCount; part++) {
-        const int t = mix_order_[part - 1];
+    for (int k = 0; k < kTrackCount; k++) {
+        const int t = mix_order_[k], part = k == 0 ? kDrumPart : k + 2;
         for (float *b : bus) enaga_clear(b, int(n));
         render_part(part, ticks, tick_count, left, right, n);
         float *const l = s.left[t], *const r = s.right[t];
         __builtin_memcpy(l, bus[0], sizeof(float) * n);
         __builtin_memcpy(r, bus[1], sizeof(float) * n);
         if (s.echo[t].ready() && easydaw_energy2(bus[2], bus[3], n) > 0.0f)
-            s.echo_tail[t] = uint32_t((1.0f + echo_s * (-9.2f / enaga::dsp::log(0.45f))) * float(ENAGA_SAMPLE_RATE));
+            s.echo_tail[t] = uint32_t((1.0f + echo_s * (-9.2f / enaga::dsp::log(WideEcho::kLasts))) * float(ENAGA_SAMPLE_RATE));
         if (s.echo_tail[t] > 0) {
             s.echo[t].set(echo_s);
             s.echo[t].process(bus[2], bus[3], l, r, n);
@@ -71,14 +87,15 @@ void Groove::render_stems(const enaga::clock::Tick *ticks, uint32_t tick_count, 
         }
         if (easydaw_energy2(bus[4], bus[5], n) > 0.0f) s.verb_tail[t] = uint32_t((1.5f + decay) * float(ENAGA_SAMPLE_RATE));
         if (s.verb_tail[t] > 0) {
-            s.verb[t].process(bus[4], bus[5], l, r, n, 0.6f);
+            if (s.rich[t].ready()) s.rich[t].process(bus[4], bus[5], l, r, n, 0.6f);
+            else s.verb[t].process(bus[4], bus[5], l, r, n, 0.6f);
             s.verb_tail[t] -= s.verb_tail[t] > n ? n : s.verb_tail[t];
         }
         for (int k = 0; k < 6; k++) enaga_add(sum[k], bus[k], int(n));
     }
     for (int k = 0; k < 6; k++) __builtin_memcpy(bus[k], sum[k], sizeof sum[k]);
-    render_part(kTrackCount + 1, ticks, tick_count, left, right, n);
-    render_part(kTrackCount + 2, ticks, tick_count, left, right, n);
+    render_part(kSendsPart, ticks, tick_count, left, right, n);
+    render_part(kMasterPart, ticks, tick_count, left, right, n);
 }
 
 // ---- the export ----
@@ -103,11 +120,16 @@ Bounce::Plan Bounce::plan(const Groove &g, float tempo) {
     const float bpm = enaga::dsp::clamp(tempo, 20.0f, 300.0f);
     const auto frames = [&](uint32_t bars) { return uint32_t(double(bars) * 240.0 / double(bpm) * double(ENAGA_SAMPLE_RATE) + 0.5); };
     p.frames = frames(p.bars);
-    // GLOBAL's automations on a loop of their own: round again until both end together, 16 bars at most (else: until its end).
-    if (const uint32_t once = p.bars, loop = g.has_autos() ? uint32_t(g.auto_halves()) : 0u; once && loop) {
+    // The automations on loops of their own, GLOBAL's and the tracks': round again until all end together, 16 bars at most (else:
+    // until the longest's end).
+    uint32_t loops[Groove::kAutoHalves], count = 0, longest = 0;
+    for (uint32_t heard = g.loops_heard(p.tracks), n = 0; n < Groove::kAutoHalves; n++) if (heard >> n & 1u) loops[count++] = n + 1;
+    for (uint32_t i = 0; i < count; i++) if (loops[i] > longest) longest = loops[i];
+    if (const uint32_t once = p.bars; once && longest) {
+        const auto together = [&](uint32_t bars) { for (uint32_t i = 0; i < count; i++) if (2u * bars % loops[i] != 0) return false; return true; };
         uint32_t both = once;
-        while (both <= 16u && 2u * both % loop != 0) both += once;
-        if (both > 16u) for (both = once; 2u * both < loop;) both += once;
+        while (both <= 16u && !together(both)) both += once;
+        if (both > 16u) for (both = once; 2u * both < longest;) both += once;
         while (p.bars < both && frames(p.bars + once) <= kMostFrames) p.bars += once, p.frames = frames(p.bars);
     }
     // A long sound on the LOOPER (stems.hpp) goes on past the blocks: round again until its end.
@@ -138,7 +160,7 @@ bool Bounce::begin(Groove &g, float tempo, const Plan &plan, const char *folder,
     busy_ = -1, files_ = 0;
     add_text(folder_, 0, sizeof folder_, folder);
     info_ = BounceInfo();
-    for (int p = 0; p < kMasterAll; p++) info_.masters[p] = int8_t(g.master(p));
+    for (int p = 0; p < kMasterAll; p++) info_.masters[p] = g.master_byte(p);
     info_.volume = uint8_t(g.volume()), info_.swing = uint8_t(g.swing());
     stems_ = new (std::nothrow) Stems;
     bool ok = stems_ && stems_->init(plan.tracks);

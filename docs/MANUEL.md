@@ -743,10 +743,13 @@ Les automations sont à la place : elles la suivent si on en ajoute ou en ôte u
 
 ### Baisser les automations des morceaux
 
-Un morceau garde ses propres automations sous la song : si son filtre bouge déjà, il se bat avec ta main. **Tenir `F7` et tourner `VALUE`** règle leur ampleur (`AMPLITUDE AUTO`), par pas de 10 % : 100 % comme enregistré, **0 % elles ne bougent plus** (chaque réglage reste sur son [milieu](#lamplitude-des-automations)), jusqu'à 150 %. Lâcher `F7` ramène à la page d'avant.
+Un morceau garde ses propres automations sous la song : si son filtre bouge déjà, il se bat avec ta main. **Tenir `F7` et tourner `VALUE`** règle leur ampleur (`AMPLITUDE AUTO`), par pas de 10 % : 100 % comme enregistré, **0 % elles ne bougent plus**, jusqu'à 150 %. Lâcher `F7` ramène à la page d'avant.
 
+- **Ce qui est réduit** : toutes les automations enregistrées dans les morceaux, celles de `GLOBAL` et des 7 pistes ensemble.
+- **À 0 %**, chaque réglage s'arrête sur la valeur moyenne de son automation, pas sur celle d'avant l'enregistrement ([le détail](#lamplitude-des-automations)).
+- **Ce qui ne change pas** : ce qui est écrit avec les notes (`FORCE`, `DUREE`, `HAUTEUR`), et les pistes muettes enregistrées dans un morceau.
 - **`F7` tenu + `VALUE` appuyé** : 0 % d'un coup ; encore : comme avant. Avec `F7` déjà ouvert (les 8 lignes d'une place), `VALUE` seul suffit.
-- **Seulement les automations des morceaux** : celles de la song, et ce que fait ta main, gardent toute leur ampleur.
+- Les automations de la song, et ce que fait ta main, gardent toute leur ampleur.
 - **Pendant la lecture**, sans `REC` : elle reste aux morceaux suivants, jusqu'à `STOP`, comme une piste coupée. Rien n'est gardé.
 - **Avec `REC`, ou à l'arrêt** : elle est gardée dans la place, une valeur pour toute la place, et reprise à l'export. Avec `REC`, dans chaque place où elle dure.
 - Autre chose que 100 % : la valeur s'affiche à côté de `GLOBAL`, sur la page `SONG`.

@@ -743,10 +743,13 @@ The automations belong to the place: they follow it when one is added or removed
 
 ### Turning the songs' automations down
 
-A song keeps its own automations under the set: if its filter already moves, it fights your hand. **Hold `F7` and turn `VALUE`** to set how far they move (`AUTO DEPTH`), in steps of 10 %: 100 % as recorded, **0 % they no longer move** (each setting stays on its [middle](#the-depth-of-the-automations)), up to 150 %. Let go of `F7` to go back to the page you were on.
+A song keeps its own automations under the set: if its filter already moves, it fights your hand. **Hold `F7` and turn `VALUE`** to set how far they move (`AUTO DEPTH`), in steps of 10 %: 100 % as recorded, **0 % they no longer move**, up to 150 %. Let go of `F7` to go back to the page you were on.
 
+- **What is turned down**: all the automations recorded in the songs, `GLOBAL`'s and the 7 tracks' together.
+- **At 0 %**, each setting stops on the mean value of its automation, not on the one from before the recording ([in detail](#the-depth-of-the-automations)).
+- **What doesn't change**: what is written with the notes (`VELO`, `GATE`, `PITCH`), and the muted tracks recorded in a song.
 - **`F7` held + `VALUE` pressed**: 0 % at once; again: as before. With `F7`'s screen already open (a place's 8 lines), `VALUE` alone is enough.
-- **Only the songs' automations**: the set's own, and what your hand does, keep all their way.
+- The set's own automations, and what your hand does, keep all their way.
 - **While it plays**, without `REC`: it stays over the next songs until `STOP`, as a track you cut. Nothing is kept.
 - **With `REC`, or stopped**: it is kept in the place, one value for the whole place, and used by the export. With `REC`, in each place it lasts over.
 - Anything but 100 %: the value is shown beside `GLOBAL`, on the `SET` page.

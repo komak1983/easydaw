@@ -727,7 +727,7 @@
             if (game_ != kGameCount) game_start();
             return true;
         }
-        if (row_of_pad(pad) >= 0 && track_ == kVoice3) {
+        if (row_of_pad(pad) >= 0 && track_ == kVoice3 && !on_chain()) {
             if (mode_ == kPlaying) tape_press(row_of_pad(pad), velocity);
             return true;
         }

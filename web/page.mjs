@@ -24,7 +24,7 @@ const FKEYS = [
   [27, "KeyP", 477, 397, "home", ["MORCEAUX", "SONGS"], ["F4. Les morceaux ; encore pour revenir. Reste appuyé, musique arrêtée : le mode simple, pour un enfant (FUNC + cette touche, 3 secondes : en sortir).", "F4. The songs; again to go back. Keep it pressed, music stopped: the simple mode, for a child (FUNC + this key for 3 seconds: leave it)."]],
   [22, "Space", 231, 455, "play", "PLAY", ["Lancer la musique.", "Start the music."]],
   [29, "Space", 313, 455, "stop", "STOP", ["Arrêter la musique.", "Stop the music."]],
-  [21, "KeyK", 395, 455, "mixer", "GLOBAL", ["F7. Tout le morceau et ses effets ; encore pour revenir. Reste appuyé : les automations de toutes les pistes.", "F7. The whole song and its effects; again to go back. Keep it pressed: every track's automations."]],
+  [21, "KeyK", 395, 455, "mixer", "GLOBAL", ["F7. Tout le morceau et ses effets ; encore pour revenir (une piste choisie : d'abord GLOBAL). Reste appuyé : les automations de toutes les pistes.", "F7. The whole song and its effects; again to go back (a track chosen: GLOBAL first). Keep it pressed: every track's automations."]],
   [28, "KeyL", 477, 455, "pencil", ["SON", "SOUND"], ["F8. Choisir l'instrument de la piste ; encore pour revenir.", "F8. Choose the track's instrument; again to go back."]],
 ];
 const ICONS = {                                         // 16 by 16
@@ -197,7 +197,7 @@ STEPS.forEach((code, i) => make("step", 67 + 81.9 * (i % 8), i < 8 ? 522 : 598, 
   does: ["Pose ou enlève une note. " + HOLD[0] + "tourne A-D ou ▲ ▼ pour régler cette note seule.", "Places or removes a note. " + HOLD[1] + "turn A-D or press ▲ ▼ to set this note alone."] }, `<b>${i + 1}</b>`));
 UPPER.forEach((code, i) => {
   make("pad", 108 + 81.9 * i, 678, 60, 60, { pad: true, id: 2 * i + 1, code, name: "TRK " + (i + 1),
-    does: ["Choisit la piste. Encore : ses menus. Reste appuyé : solo.", "Chooses the track. Again: its menus. Keep it pressed: solo."] }, "<kbd></kbd>");
+    does: ["Choisit la piste. Encore : ses menus. Reste appuyé puis lâche : solo.", "Chooses the track. Again: its menus. Keep it pressed, then let go: solo."] }, "<kbd></kbd>");
   print(108 + 81.9 * i, 637, TRACKS[i]);
 });
 LOWER.forEach((code, i) => {

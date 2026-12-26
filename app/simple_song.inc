@@ -67,7 +67,7 @@
     bool simple_lengths() const { return !song_plays() && simple_place_ == ENAGA_KEY_STEP1 + chain_at_ && chain_.places[chain_at_].slot; }
     void simple_song_turn(int encoder, int delta) {
         if (ready_on_) return;
-        if (song_plays()) { if (song_held_ >= 0) song_pads(); song_turn(song_held_ >= 0 ? song_owner_held() : int(chain::kGlobal), encoder, delta); return; }
+        if (song_plays()) { if (song_held_ >= 0) song_pads(); song_turn(song_owner_now(), encoder, delta); return; }
         if (song_held_ >= 0) { song_held_used_ = true, show_text("PLAY D'ABORD"); return; }
         if (encoder == 4) { song_pick(choosing_song() ? kChains + (chain_song_ - kChains + kKidChains + (delta > 0 ? 1 : -1)) % kKidChains : chain_song_); return; }
         if (encoder < 2 && simple_lengths()) chain_step_used_ = false;   // (A, B: as without it)

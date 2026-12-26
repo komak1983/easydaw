@@ -32,7 +32,7 @@ button{font:inherit;padding:4px 12px;border:1px solid #10223a;border-radius:6px;
 <tr><td><kbd>F4</kbd></td><td>les morceaux ; onglet <kbd>SONG</kbd> : les enchaîner ; onglet <kbd>PRISES</kbd> : enregistrements et exports</td><td>musique arrêtée : le mode simple</td><td></td></tr>
 <tr><td><kbd>PLAY</kbd></td><td>lancer ; en lecture : tout ce qui est coupé revient (<kbd>FUNC + CLR</kbd> : comme avant)</td><td></td><td>tapé en rythme : le tempo</td></tr>
 <tr><td><kbd>STOP</kbd></td><td>arrêter, et écrire sur la carte</td><td></td><td></td></tr>
-<tr><td><kbd>F7</kbd></td><td><kbd>GLOBAL</kbd> : tout le morceau</td><td>toutes les automations</td><td></td></tr>
+<tr><td><kbd>F7</kbd></td><td><kbd>GLOBAL</kbd> : tout le morceau ; si une piste est choisie, les boutons reviennent à <kbd>GLOBAL</kbd>, l'écran reste</td><td>toutes les automations</td><td></td></tr>
 <tr><td><kbd>F8</kbd></td><td>le son de la piste ; batterie : onglet <kbd>SON</kbd>, <kbd>IMPORTER UN KIT</kbd> ; onglet <kbd>ETIRER</kbd> : étirer, transposer</td><td>les sons enregistrés du morceau</td><td></td></tr>
 <tr><td>Les 2 touches sous l'écran</td><td>la mesure ; <kbd>GLOBAL</kbd> : le bloc ; <kbd>F4</kbd> et <kbd>F8</kbd> : l'onglet au-dessus</td><td></td><td>doubler la mesure, le bloc, le morceau ou la place avant / après (<kbd>F8</kbd>, <kbd>PRISES</kbd> : l'onglet)</td></tr>
 <tr><td><kbd>▲ / ▼</kbd></td><td>la ligne (un son, une note ; <kbd>GLOBAL</kbd> : une piste ou le morceau) ; listes : choisir</td><td>la note monte ou descend, avec un pad ou un <kbd>STEP</kbd> tenu</td><td>copier / coller</td></tr>
@@ -43,7 +43,7 @@ button{font:inherit;padding:4px 12px;border:1px solid #10223a;border-radius:6px;
 <tr><td><kbd>A</kbd> <kbd>B</kbd> <kbd>C</kbd> <kbd>D</kbd></td><td>tournés : 4 réglages ; appuyés : ouvrir ce groupe</td><td>ce réglage par défaut</td><td>y mettre le dernier réglage tourné ; tenu : celui de départ</td></tr>
 <tr><td><kbd>STEP 1-16</kbd></td><td>poser ou enlever la note ; <kbd>F4</kbd> : ouvrir un morceau ; <kbd>SONG</kbd> : choisir une place</td><td>régler cette note seule</td><td></td></tr>
 <tr><td><kbd>OCTAVE − / +</kbd></td><td>l'octave des pads et la page ; batterie : pas 17 à 64</td><td></td><td></td></tr>
-<tr><td><kbd>TRK 1-7</kbd> (rangée du haut)</td><td>choisir la piste ; encore : ses menus, l'un après l'autre (<kbd>OK</kbd> en sort) ; <kbd>GLOBAL</kbd> : muette ou non</td><td>solo, partout (tenu encore : les mutes d'avant)</td><td></td></tr>
+<tr><td><kbd>TRK 1-7</kbd> (rangée du haut)</td><td>choisir la piste ; encore : ses menus, l'un après l'autre (<kbd>OK</kbd> en sort) ; <kbd>GLOBAL</kbd> : muette ou non</td><td>solo en le lâchant, partout, si rien d'autre n'a servi (tenu encore : les mutes d'avant)</td><td></td></tr>
 <tr><td>Les 8 pads (rangée du bas)</td><td>jouer</td><td>+ une autre touche : les gestes à deux</td><td></td></tr>
 </tbody></table></div>
 <h2><kbd>CLR</kbd> : effacer</h2>
@@ -94,7 +94,7 @@ button{font:inherit;padding:4px 12px;border:1px solid #10223a;border-radius:6px;
 <tr><td><kbd>F4</kbd></td><td>the songs; <kbd>SET</kbd> tab: play them in a row; <kbd>TAKES</kbd> tab: recordings and exports</td><td>music stopped: simple mode</td><td></td></tr>
 <tr><td><kbd>PLAY</kbd></td><td>start; during playback: everything muted comes back (<kbd>FUNC + CLR</kbd>: as before)</td><td></td><td>tapped in time: the tempo</td></tr>
 <tr><td><kbd>STOP</kbd></td><td>stop, and write to the card</td><td></td><td></td></tr>
-<tr><td><kbd>F7</kbd></td><td><kbd>GLOBAL</kbd>: the whole song</td><td>all the automations</td><td></td></tr>
+<tr><td><kbd>F7</kbd></td><td><kbd>GLOBAL</kbd>: the whole song; when a track is chosen, the knobs go back to <kbd>GLOBAL</kbd>, the screen stays</td><td>all the automations</td><td></td></tr>
 <tr><td><kbd>F8</kbd></td><td>the track's sound; drums: <kbd>SOUND</kbd> tab, <kbd>IMPORT A KIT</kbd>; <kbd>STRETCH</kbd> tab: stretch, transpose</td><td>the song's recorded sounds</td><td></td></tr>
 <tr><td>The 2 keys under the screen</td><td>the bar; <kbd>GLOBAL</kbd>: the block; <kbd>F4</kbd> and <kbd>F8</kbd>: the tab above</td><td></td><td>duplicate the bar, block, song or place before / after (<kbd>F8</kbd>, <kbd>TAKES</kbd>: the tab)</td></tr>
 <tr><td><kbd>▲ / ▼</kbd></td><td>the row (a sound, a note; <kbd>GLOBAL</kbd>: a track or the song); lists: choose</td><td>the note goes up or down, with a pad or a <kbd>STEP</kbd> held</td><td>copy / paste</td></tr>
@@ -105,7 +105,7 @@ button{font:inherit;padding:4px 12px;border:1px solid #10223a;border-radius:6px;
 <tr><td><kbd>A</kbd> <kbd>B</kbd> <kbd>C</kbd> <kbd>D</kbd></td><td>turned: 4 settings; pressed: open that group</td><td>that setting to its default</td><td>put the last setting turned there; held: the starting one</td></tr>
 <tr><td><kbd>STEP 1-16</kbd></td><td>add or remove the note; <kbd>F4</kbd>: open a song; <kbd>SET</kbd>: choose a place</td><td>set that note alone</td><td></td></tr>
 <tr><td><kbd>OCTAVE − / +</kbd></td><td>the pads' octave and the page; drums: steps 17 to 64</td><td></td><td></td></tr>
-<tr><td><kbd>TRK 1-7</kbd> (upper row)</td><td>choose the track; again: its menus, one after the other (<kbd>OK</kbd> leaves them); <kbd>GLOBAL</kbd>: mute or not</td><td>solo, everywhere (held again: the mutes from before)</td><td></td></tr>
+<tr><td><kbd>TRK 1-7</kbd> (upper row)</td><td>choose the track; again: its menus, one after the other (<kbd>OK</kbd> leaves them); <kbd>GLOBAL</kbd>: mute or not</td><td>solo once let go, everywhere, if nothing else was used (held again: the mutes from before)</td><td></td></tr>
 <tr><td>The 8 pads (lower row)</td><td>play</td><td>+ another key: two-key gestures</td><td></td></tr>
 </tbody></table></div>
 <h2><kbd>CLR</kbd>: clearing</h2>

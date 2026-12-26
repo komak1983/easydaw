@@ -592,7 +592,7 @@
         notes_up_all(), notes_taken_ = false;
         if (!chain_on_) return;
         chain_on_ = chain_heard_ = chain_held_ = chain_enter_ = false;
-        chain_jump_ = chain_place_ = -1;
+        chain_jump_ = chain_place_ = song_track_ = -1;
         chain_offset_ = 0.0f;
         decks_.cancel();
         enaga::clock::set_tempo(clock_tempo());
@@ -881,7 +881,7 @@
         pick_settle();
         if (chain_knob_ == kSongExtra) chain_knob_ = 0;
         if (chain_view_ == kChainAutos && (!held || song_lines_)) { chain_view_ = autos_back_, song_lines_ = 0, lane_track_ = -1; return; }
-        if (chain_view_ != kChainAutos) autos_back_ = chain_view_, chain_view_ = kChainAutos, lane_track_ = -1;   // (from the passage's window: it goes on, F7 again comes back to it)
+        if (chain_view_ != kChainAutos) autos_back_ = chain_view_, chain_view_ = kChainAutos, lane_track_ = song_plays() ? song_track_ : -1;   // (the lines of what the knobs set; from the passage's window: it goes on, F7 again comes back to it)
         song_lines_ = held;
         if (!held) return;
         show_until_ = 0;
@@ -1196,7 +1196,11 @@
     uint32_t song_held_at_ = 0;
     int song_owner_held() const { return song_held_ >= 0 ? int(kTrackOrder[song_held_]) : -1; }
     // The lower pads play a track over the song, never kept (simon, 26 Dec): the one whose TRK was held last. At the next morceau, that track of it.
-    void song_pads() { track_ = song_owner_held(), song_held_used_ = true; }
+    // It stays chosen once let go, A-D and VALUE its own (simon, 26 Dec: no hand left for the knobs with a TRK held), until another is, or STOP.
+    void song_pads() { track_ = song_track_ = song_owner_held(), song_held_used_ = true; }
+    int song_track_ = -1;                              // the track chosen, or -1: GLOBAL
+    // Whose settings A-D and VALUE are on that page while it plays: the TRK held's, the one chosen, else GLOBAL's.
+    int song_owner_now() const { return song_held_ >= 0 ? song_owner_held() : song_track_ >= 0 && song_plays() ? song_track_ : int(chain::kGlobal); }
     bool song_plays() const { return chain_on_ && song_clock_.running() && chain_place_ >= 0; }
     void chain_trk(int i) {
         const int t = kTrackOrder[i];
@@ -1405,7 +1409,7 @@
                 clr_turned_ = encoder;
                 if (notes_here()) { clr_turned_at_ = now_; return; }   // (nothing of the settings is seen there)
                 if (chain_view_ == kChainAutos && song_lines_) { if (encoder < 4 || song_lines_ == 1) chain_knob_ = encoder; const int was = song_lines_; song_lines_ = 2, song_lines_clr(), song_lines_ = was, clr_turned_at_ = now_; return; }
-                const int owner = song_owner_held() >= 0 ? song_owner_held() : chain_view_ == kChainAutos ? lane_owner() : song_plays() ? int(chain::kGlobal) : -1;
+                const int owner = song_owner_held() >= 0 ? song_owner_held() : chain_view_ == kChainAutos ? lane_owner() : song_plays() ? song_owner_now() : -1;
                 if (owner >= 0 && place().slot) song_held_used_ = true, chain_knob_ = encoder, chain_lane_off(owner * chain::kKnobs + encoder);
                 else show_text("PAS D'AUTOMATION ICI");
             }
@@ -1428,7 +1432,7 @@
             if (song_lines_ == 2 && encoder == 4) { song_draw_turn(delta); return; }
         }
         if (chain_view_ == kChainAutos) { chain_knob_ = encoder, chain_turned_ = now_ ? now_ : 1; song_turn(lane_owner(), encoder, delta); return; }
-        if (song_plays() && chain_step_ < 0 && (chain_view_ == kChainGrid || recording_ || encoder == 4)) { song_turn(chain::kGlobal, encoder, delta); return; }
+        if (song_plays() && chain_step_ < 0 && (chain_view_ == kChainGrid || recording_ || encoder == 4)) { song_turn(chain_view_ == kChainGrid ? song_owner_now() : int(chain::kGlobal), encoder, delta); return; }
         if (encoder == 4) {                            // VALUE: which song
             if (chain_view_ != kChainGrid) return;
             song_pick(choosing_song() ? (chain_song_ + kChains + (delta > 0 ? 1 : -1)) % kChains : chain_song_);   // (the first notch shows them)

@@ -17,6 +17,7 @@ enum Enter : uint8_t { kEnterNet, kEnterFilter, kEnterFade, kEnters };       // 
 enum Lane : int { kTempo, kLanes };                    // the song's own, in SONG.BIN (the rest: Tracks' lines)
 constexpr int8_t kNone = -128;                         // no automation at that point
 constexpr int kLaneMin[kLanes] = {-60}, kLaneMax[kLanes] = {60}, kLaneRest[kLanes] = {0};
+constexpr int kThrow = 88, kThrowAgain = 256;           // SORTIE's DUB: a quarter, on the beat (Dub::kQuarter, kAgain; master.hpp)
 constexpr int kLengths = 6, kWhole = kLengths - 1;     // LONGUEUR of an entry or an exit: half a bar, 1, 2, 4, 8, the whole place (its FOIS rounds included)
 constexpr uint32_t over_of(int length, uint32_t ticks, uint32_t bar) {   // in ticks, never more than the place
     const uint32_t over = length >= kWhole ? ticks : (1u << length) * bar / 2;
@@ -499,7 +500,7 @@ inline Over over_at(const Playing &p, uint32_t at) {
         if (here.pass == kDub) {                       // thrown two beats before the end, and each bar before that over the length
             const uint32_t two = p.bar / 2;
             const uint32_t throws = left <= two ? 0 : (left - two + p.bar - 1) / p.bar;
-            if (left <= two || (throws * p.bar + two <= over)) o.dub = 63 + int(throws & 1);   // (a value that changes throws it again)
+            if (left <= two || (throws * p.bar + two <= over)) o.dub = kThrow + int(throws & 1) * kThrowAgain;   // (a value that changes throws it again)
         }
     }
     if (p.last && position >= p.ticks) o.mutes = 127;

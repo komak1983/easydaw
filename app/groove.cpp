@@ -6740,6 +6740,7 @@ void Groove::render_sends(float *left, float *right, uint32_t frames) {
 }
 
 // DUB as heard: a hand on it first, then the song's place, then the morceau's own.
+static_assert(chain::kThrow == Dub::kQuarter && chain::kThrowAgain == Dub::kAgain, "the way out's DUB: a quarter");
 int Groove::dub_now() const {
     return over_.dub >= 0 && !((master_hand_on_ >> kMasterDub) & 1u) ? over_.dub : master_value(kMasterDub);
 }

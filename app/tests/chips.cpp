@@ -132,6 +132,20 @@ int main() {
             t.check("dub: on a bar, softer and softer", second > 0.01f && third < second && third > 0.0f);
             t.below("dub: on a bar, over after its last repeat", most(run(1.0, Dub::kMost, nothing), 0.0, 1.0), 1e-4);
             t.check("dub: asleep once over", w ? own->asleep() : chip->asleep());
+            // The song's way out (simon, 26 Dec): a quarter, right on the beat, thrown again at the same time by its other value; gone 5 beats
+            // after the place's end (thrown 2 beats before).
+            const double q = double(beat);
+            const auto click = [&](double at) { return at < 0.03 ? tone(at) : 0.0f; };
+            t.check("dub thrown: a quarter", Dub::steps_of(Dub::kQuarter) == 4.0f && Dub::knob_of(Dub::kQuarter + Dub::kAgain) == Dub::kQuarter);
+            run(14.0 * q + 8.0, 0, nothing);
+            for (int again : {0, Dub::kAgain}) {
+                const std::vector<float> y = run(8.0 * q, Dub::kQuarter + again, click);
+                t.below("dub thrown: nothing off the beat", std::fmax(most(y, 0.0, q - 0.01), most(y, 1.2 * q, 1.99 * q)), 1e-3);
+                t.above("dub thrown: on the beat", std::fmin(most(y, q, q + 0.02), most(y, 2.0 * q, 2.0 * q + 0.03)), 0.02);
+                t.below("dub thrown: gone after 5 beats", most(y, 7.2 * q, 8.0 * q) / most(y, q, 1.2 * q), 0.05);
+                run(q * 0.5 + 0.1, Dub::kQuarter + again, nothing);
+            }
+            run(14.0 * q + 8.0, 0, nothing);
             // From end to end while it sounds: it glides, never runs away.
             float loud = 0.0f;
             for (int k = 0; k < 12; k++) loud = std::fmax(loud, most(run(0.4, k % 2 ? 1 : Dub::kMost, tone), 0.0, 0.4));

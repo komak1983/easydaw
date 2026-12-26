@@ -400,10 +400,10 @@ void SlowReverb::process(const float *in_l, const float *in_r, float *out_l, flo
 bool ChipDub::init() { return queue_.init(kDub); }
 
 void ChipDub::process(float *left, float *right, uint32_t frames, int choice, float beat) {
-    choice = choice < 0 ? 0 : choice > Dub::kMost ? Dub::kMost : choice;
+    choice = Dub::heard(choice);
     if (choice != choice_) {                             // (as Dub::process, master.cpp: when it wakes, what goes in, how long it rings)
         if (choice_ >= 0 && choice > 0) up_ = asleep() ? 0 : up_, since_ = 0, awake_ = true;
-        if (choice > 0) steps_ = Dub::steps_of(choice);
+        if (choice > 0) steps_ = Dub::steps_of(Dub::knob_of(choice));
         choice_ = choice;
     }
     const float t = float(since_) * (1.0f / float(ENAGA_SAMPLE_RATE)), b = beat > 0.05f ? beat : 0.05f;

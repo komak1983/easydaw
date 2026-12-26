@@ -261,7 +261,7 @@
             add_text(out, n, tr(value)), out[n < 21 ? n : 21] = 0;
             return;
         }
-        label(out + n, "", some ? v : 0, true);
+        label(out + n, "", some ? a.by(v) : 0, true);
         n = text_length(out);
         if (t < 0) return;
         add_text(out, n, " = "), out[n] = 0;
@@ -563,6 +563,7 @@
             int v = 0;
             const bool some = song_moves_now(l, at, &v);
             char text[16];
+            if (const chain::Line *const n = chain_.tracks.line(l, at); n && some) v = n->aim.by(v);
             label(text, "", k == chain::kLoud ? 100 + v : v, k != chain::kLoud);
             if (k == chain::kLoud) { const int n = text_length(text); text[n] = '%', text[n + 1] = 0; }
             put_text(c, 127 - 6 * text_length(text), y, text, some ? (lit ? 15 : 11) : 5);

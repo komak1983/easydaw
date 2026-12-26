@@ -1373,6 +1373,7 @@
         int lo, hi;
         as_global([&] { target_range(t, &lo, &hi); return 0; });
         a.kind = uint8_t(Groove::kKnobMaster), a.what = uint8_t(t), a.target = int8_t(t), a.low = int8_t(lo < -127 ? -127 : lo), a.high = int8_t(hi > 127 ? 127 : hi);
+        if (t == kMasterDub) a.how = chain::Aim::kFar;
         return true;
     }
     const char *lane_name(int l, int at) {
@@ -1417,6 +1418,7 @@
         if (!plays && was && was->aim.same(a)) {
             for (int i = 1; i < chain::kLinePoints; i++) if (was->points[i] != chain::kNone && was->points[i] != was->points[0]) { show_text("REC POUR LA REFAIRE"); return; }
         }
+        if (was && was->aim.same(a) && !(was->aim.how & chain::Aim::kFar)) a.how &= uint8_t(~chain::Aim::kFar);   // (one kept from before DUB's bar: as it was)
         const bool new_go = h.turned == 0 || now_ - h.turned > 1500 || !h.aim.same(a);
         if (new_go) {
             int v = 0;
@@ -1436,8 +1438,12 @@
             int least = -100, most = simple() ? 0 : 100;
             if (k != chain::kLoud) {                   // no further than it is heard: from the morceau's own, and from where its automation has it now
                 const int own = as_owner(owner, [&] { return target_value(a.target); }), now = song_played(owner, a.target);
-                const int under = now > a.low && now < a.high ? now - v : own;
-                least = within(int(a.low) - (own > under ? own : under), -far, 0), most = within(int(a.high) - (own < under ? own : under), 0, far);
+                const bool dub = a.how & chain::Aim::kFar;
+                const int high = dub ? int(chain::Aim::kFarMost) : int(a.high);
+                const int under = now > a.low && now < high ? now - a.by(v) : own;
+                least = int(a.low) - (own > under ? own : under), most = high - (own < under ? own : under);
+                if (dub) least = least * 127 / high - 1, most = most * 127 / high + 1;   // (in its points)
+                least = within(least, -far, 0), most = within(most, 0, far);
                 if (v < least) least = v;
                 if (v > most) most = v;
             }

@@ -128,7 +128,7 @@ public:
 private:
     static constexpr uint32_t kDrain = Groove::kLeadJobs;   // jobs until the new song's first notes are heard: the old one's tracks are computed no longer
     static constexpr uint32_t kFade = 1;               // the last of them, over which they fall silent (5 ms): two songs at once is more than the unit can do
-    static constexpr uint32_t kLongest = 8 * 48000 / kJobFrames; // jobs: 8 s of tail at most
+    static constexpr uint32_t kLongest = 8 * 48000 / kJobFrames; // jobs: 8 s of tail at most (meet: 20 with a long DUB)
     static constexpr uint32_t kQuiet = 12000 / kJobFrames; // silent for a quarter of a second: gone
     static void fence() { __asm__ __volatile__("" ::: "memory"); }
 
@@ -236,7 +236,9 @@ private:
         gain_ = to;
         if (!alone_) return;
         quiet_ = most < 1e-8f ? quiet_ + 1 : 0;
-        if (quiet_ > kQuiet || jobs_ > kLongest || (clean_ && gain_ <= 0.0f)) end_leaving();
+        // (DUB on a time over a half: silent as long as that between two repeats, and longer to die away)
+        const float repeat = groove[leaving_].dub_repeat();
+        if (quiet_ > kQuiet + uint32_t(repeat * (48000.0f / float(kJobFrames))) || jobs_ > (repeat > 0.0f ? 5 * kLongest / 2 : kLongest) || (clean_ && gain_ <= 0.0f)) end_leaving();
     }
     void end_leaving() {
         groove[on_air_].set_own_tempo(0.0f), groove[leaving_].set_own_tempo(0.0f);

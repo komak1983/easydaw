@@ -190,7 +190,7 @@ void StemTracks::lay(Groove &g, const StemFolder &folder, float tempo) {
     const BounceInfo &info = folder.info();
     uint32_t song = 0;                                 // its bars, if it is one
     if (folder.bounced()) {
-        for (int p = 0; p < kMasterAll; p++) g.set_master(p, info.masters[p]);
+        for (int p = 0; p < kMasterAll; p++) g.set_master(p, Groove::master_of(p, info.masters[p]));
         g.set_volume(info.volume), g.set_swing(info.swing);
         song = info.bars;
     } else if (folder.together()) song = uint32_t(float(folder.frames()) * tempo * (1.0f / (240.0f * 48000.0f)) + 0.5f);

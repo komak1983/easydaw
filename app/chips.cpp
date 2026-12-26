@@ -37,6 +37,7 @@ constexpr uint16_t kLength[kReverbLines] = {433, 487, 563, 619, 691, 757, 823, 8
 constexpr uint16_t kDiffuse[2][4] = {{74, 105, 146, 198}, {67, 113, 137, 211}};
 constexpr uint32_t kLines = 74 + 105 + 146 + 198 + 67 + 113 + 137 + 211 + 8;   // where the lines start in the ring
 constexpr uint32_t kRing = 16384;
+constexpr uint32_t kDubRing = 131072, kDubWords = 2 * (kDubRing + 1);   // frames: 5.4 s; its words, the first frame again at the end
 
 inline uint32_t twelve(float x) {                        // 0 to 1 in 12 bits
     const int v = int(x * 4096.0f + 0.5f);
@@ -68,9 +69,10 @@ struct DubSums { int32_t tape[2 * 513] = {}, y[4] = {}; uint32_t write = 0, para
 int32_t g_curve[257];
 void dub_run(DubSums &s, int32_t *ring, const uint32_t *p, const int32_t *in, int32_t *out) {
     uint32_t delay = p[0], late = p[2];
+    const uint32_t early = p[6] & 0xffff, turn = (p[6] >> 16) << 15;   // (65536 less the delay's base)
     const uint32_t feedback = p[4] & 0xffff, tone = p[4] >> 16, wet = p[5] & 0xffff, cut = p[5] >> 16;
     for (uint32_t i = 0; i < kSlot; i++) {
-        const uint32_t back = 0u - delay, f = back >> 4 & 4095, at = (s.write + (back >> 16)) & 65535, near = (at + p[6]) & 65535;
+        const uint32_t back = 0u - delay, f = back >> 4 & 4095, at = (s.write + turn + (back >> 16)) % kDubRing, near = (at + early) % kDubRing;
         int32_t w[2];
         for (int c = 0; c < 2; c++) {
             const int32_t *const r = ring + c;
@@ -81,7 +83,7 @@ void dub_run(DubSums &s, int32_t *ring, const uint32_t *p, const int32_t *in, in
         for (int c = 0; c < 2; c++) {
             const int32_t v = times(s.y[c], feedback) + in[2 * i + uint32_t(c)];
             ring[2 * s.write + uint32_t(c)] = v;
-            if (s.write == 0) ring[2 * 65536 + c] = v;
+            if (s.write == 0) ring[2 * kDubRing + uint32_t(c)] = v;
             int64_t u = int64_t(times(w[c], wet)) + (1 << 23);
             u = u < 0 ? 0 : u > 0xffffff ? 0xffffff : u;
             const int32_t *const k = g_curve + (u >> 16);
@@ -95,7 +97,7 @@ void dub_run(DubSums &s, int32_t *ring, const uint32_t *p, const int32_t *in, in
             const int32_t *const r = s.tape + c, x = r[2 * ta] + times(r[2 * ta + 2] - r[2 * ta], tf);
             out[2 * i + uint32_t(c)] = s.y[2 + c] += times(x - s.y[2 + c], cut);
         }
-        s.write = (s.write + 1) & 65535;
+        s.write = (s.write + 1) % kDubRing;
         delay += p[1], late += p[3];
     }
 }
@@ -158,7 +160,7 @@ void write_back(const int32_t *p, uint32_t words) {      // (65535 words at most
 void known(const ChipQueue &q) {
     const uint32_t words = kSlots * kSlot * wide(q.client), at = box(q);
     write_back(q.in, words), write_back(q.out, words);
-    if (q.ring) write_back(q.ring, q.client == kDub ? 2 * 65537 : 16384);
+    if (q.ring) write_back(q.ring, q.client == kDub ? kDubWords : 16384);
     reg(at + 4) = uint32_t(q.in), reg(at + 8) = uint32_t(q.out);
     reg(at + 12) = q.ring ? uint32_t(q.ring) : kVerbRing[q.set];
 }
@@ -237,7 +239,7 @@ bool ChipQueue::init(int which) {
     client = which;
     set = g_queue[0][which] ? 1 : 0;                      // (the first song's, then the other's; a PC: as many as asked)
     const uint32_t words = kSlots * kSlot * wide(client);
-    in = room(words), out = room(words), ring = client == kDub ? room(2 * 65537) : client >= kBlur0 ? room(16384) : nullptr;
+    in = room(words), out = room(words), ring = client == kDub ? room(kDubWords) : client >= kBlur0 ? room(16384) : nullptr;
     g_queue[set][client] = this;
 #ifdef __TMS320C6X__
     if (!g_tape) g_tape = room(kCurveWords + chips::kSets * kTapeWords);
@@ -398,25 +400,27 @@ void SlowReverb::process(const float *in_l, const float *in_r, float *out_l, flo
 bool ChipDub::init() { return queue_.init(kDub); }
 
 void ChipDub::process(float *left, float *right, uint32_t frames, int choice, float beat) {
-    choice = choice < 0 ? 0 : choice > 127 ? 127 : choice;
+    choice = choice < 0 ? 0 : choice > Dub::kMost ? Dub::kMost : choice;
     if (choice != choice_) {                             // (as Dub::process, master.cpp: when it wakes, what goes in, how long it rings)
-        if (choice_ >= 0 && choice > 0) since_ = 0, awake_ = true;
+        if (choice_ >= 0 && choice > 0) up_ = asleep() ? 0 : up_, since_ = 0, awake_ = true;
         if (choice > 0) steps_ = Dub::steps_of(choice);
         choice_ = choice;
     }
     const float t = float(since_) * (1.0f / float(ENAGA_SAMPLE_RATE)), b = beat > 0.05f ? beat : 0.05f;
-    const float send_to = choice_ == 0 ? 0.0f : t < b ? 0.5f : t < 2.0f * b ? 0.5f * (2.0f - t / b) : 0.0f;
-    const float feedback = t < b ? 0.95f : t < 7.0f * b ? 0.95f * (1.0f - (t - b) / (6.0f * b)) : 0.0f;
+    const Dub::Course now = Dub::course(steps_, t, b);
+    const float send_to = choice_ == 0 ? 0.0f : now.send, feedback = now.feedback;
     if (awake_) {
-        tail_ = 3u * uint32_t(ENAGA_SAMPLE_RATE);
+        tail_ = Dub::tail_of(steps_, beat);
         since_ = since_ < 0x40000000u ? since_ + frames : since_;
-        awake_ = t < 7.0f * b;
+        up_ = up_ < 0x40000000u ? up_ + frames : up_;
+        awake_ = now.rings;
     } else if (tail_ == 0) {
         dub_ = 0.0f;
         return;
     } else {
         tail_ = tail_ > frames ? tail_ - frames : 0;
     }
+    wet_ = true;
     beat_ = beat, feedback_ = awake_ ? feedback : 0.0f;
     float g = dub_;
     dub_ += (send_to - dub_) * eased(0.2f, frames);
@@ -445,16 +449,19 @@ void ChipDub::process(float *left, float *right, uint32_t frames, int choice, fl
 void ChipDub::ask() {
     using namespace enaga::dsp;
     constexpr float kFlat = 6.2831853f, kTurn = 1.0f / 4294967296.0f;
-    const float want = clamp(0.25f * steps_ * beat_, 0.02f, 2.05f) * kRate, from = time_ < 0.0f ? want : time_;
+    const float want = Dub::reach_of(steps_, beat_, up_) * kRate, from = time_ < 0.0f ? want : time_;
     time_ = from + (want - from) * 0.0620178f;
     wow_ += 53687u * 128u, flutter_ += 563714u * 128u;
     const float now = 120.0f + 0.7f * 0.0116f * kRate / (kFlat * 0.6f) * sin_turns(float(wow_) * kTurn)
                       + 0.35f * 0.0087f * kRate / (kFlat * 6.3f) * sin_turns(float(flutter_) * kTurn);
     const float before = lateness_ > 0.0f ? lateness_ : now;
     lateness_ = now;
-    const uint32_t p[7] = {uint32_t((from + 0.5f) * 65536.0f), uint32_t(int32_t((time_ - from) * 1024.0f)),
+    // (the chip counts it on 16 bits: from a base under both ends of the line, 0 as long as it fits)
+    const float far = from > time_ ? from : time_;
+    const uint32_t base = far < 65500.0f ? 0u : far < 98000.0f ? 1u : 2u;
+    const uint32_t p[7] = {uint32_t((from - 32768.0f * float(base) + 0.5f) * 65536.0f), uint32_t(int32_t((time_ - from) * 1024.0f)),
                            uint32_t((before + 0.5f) * 65536.0f), uint32_t(int32_t((now - before) * 1024.0f)),
-                           twelve(feedback_) | twelve(0.72f) << 16, twelve(0.9f) | twelve(0.92f) << 16, kLate};
+                           twelve(feedback_) | twelve(0.72f) << 16, twelve(0.9f) | twelve(0.92f) << 16, kLate | (2u - base) << 16};
     const uint32_t slot = queue_.asked % kSlots;
     for (uint32_t i = 0; i < 7; i++)
 #ifdef __TMS320C6X__
@@ -465,14 +472,26 @@ void ChipDub::ask() {
     submit(queue_);
 }
 
-void ChipDub::rinse() {
+void ChipDub::rinse(int part) {
+    // (its ring, a megabyte: a piece at a time, and only if something went in since the last one)
+    if (part > 0) {
+        if (!rinsing_) return;
+        constexpr uint32_t kPiece = kDubWords / uint32_t(kRinses - 1) + 1;
+        const uint32_t at = uint32_t(part - 1) * kPiece, n = at + kPiece < kDubWords ? kPiece : kDubWords - at;
+        __builtin_memset(queue_.ring + at, 0, 4 * n);
+#ifdef __TMS320C6X__
+        if (chips::second_ok()) write_back(queue_.ring + at, n);
+#endif
+        if (part == kRinses - 1) rinsing_ = wet_ = false;
+        return;
+    }
+    rinsing_ = false;
     if (!queue_.again(&at_)) return;
+    rinsing_ = wet_;
     tail_ = since_ = 0, choice_ = -1, awake_ = false, dub_ = 0.0f, time_ = -1.0f, lateness_ = 0.0f;
     for (int k = 0; k < 2; k++) low_[0][k] = low_[1][k] = was_[k] = held_[k] = 0.0f;
-    __builtin_memset(queue_.ring, 0, 4 * 2 * 65537);
 #ifdef __TMS320C6X__
     if (!chips::second_ok()) return;
-    write_back(queue_.ring, 2 * 65537);
     int32_t *const tape = g_tape + kCurveWords + uint32_t(queue_.set) * kTapeWords;
     __builtin_memset(tape, 0, 4 * kTapeWords), write_back(tape, kTapeWords);
     for (uint32_t i = 0; i < 16; i += 4) reg(box(queue_) + 0x20 + i) = 0;

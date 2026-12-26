@@ -3,10 +3,10 @@
 ; as long as fewer are done than asked.
 ; FLOU, data RAM 0x60 + 28 x voice (0-2, the other song's 3-5): 0 asked, 4 in, 8 out, 12 its ring (64 KB, main RAM), 16 done, 20 head (bytes),
 ; 24 its low-pass.
-; DUB, data RAM, at 0 and 0x30: 0 asked, 4 in (L, R a sample), 8 out, 12 the delay's ring (65536 frames of L, R and the first again, main RAM),
+; DUB, data RAM, at 0 and 0x30: 0 asked, 4 in (L, R a sample), 8 out, 12 the delay's ring (131072 frames of L, R and the first again, main RAM),
 ; 16 done, 20 the curve (257 words), 24 the tape's ring (512 frames and the first again), 28 write (frames), 0x20 the four
-; one-poles; 0x108 (the other's 0x178) + 28 x (slot & 3): 0 delay (16.16), 4 its step, 8 tape delay, 12 its step, 16 feedback and tone, 20 wet and cut
-; (12 bits each, 16 apart), 24 how many frames before the delay's time it is heard (this queue's own lateness)
+; one-poles; 0x108 (the other's 0x178) + 28 x (slot & 3): 0 delay (16.16, less a base), 4 its step, 8 tape delay, 12 its step, 16 feedback and tone, 20 wet and cut
+; (12 bits each, 16 apart), 24 how many frames before the delay's time it is heard (this queue's own lateness) and, 16 on, 2 less that base in 32768ths
         .macro  mul v, c            ; v = v c / 4096, signed (biased by 1 << 28 while shifted)
         add     r7, \v, r10
         ldi     r8, 0
@@ -129,7 +129,8 @@ dub:    mov     r12, r8                 ; r12 write
         ldi     r8, 0x178
 1:      add     r9, r9, r8
         lbbo    &r13, r9, 0, 28         ; r13 delay r14 step r15 tape delay r16 step r17 feedback, tone r18 wet, cut r19 early
-        ldi     r11.w0, 64
+        ldi     r11.b0, 64
+        mov     r11.b1, r19.b2          ; (2 less the base: 65536 less it, 32768ths)
         mov     r11.w2, r19.w0          ; (how early; the samples left below it)
         lbbo    &r26, r0, 0x20, 16      ; r26 r27 the delay's one-poles, r28 r29 the tape's
 one:
@@ -137,8 +138,10 @@ one:
         lsr     r1, r19, 4
         ldi     r7, 4095
         and     r1, r1, r7
-        add     r9, r12, r19.w2
-        mov     r9, r9.w0
+        lsl     r9, r11.b1, 15
+        add     r9, r9, r12
+        add     r9, r9, r19.w2
+        clr     r9, r9, 17              ; (round the ring: under twice its 131072)
         lsl     r9, r9, 3
         lbbo    &r20, r4, r9, 8         ; r20 r21 the earlier, r22 r23 the later (a frame on; the ring has one more, its first)
         add     r9, r9, 8
@@ -147,9 +150,11 @@ one:
         between r21, r23, r1
         mov     r22, r20                ; the tone, the feedback, the input: written
         mov     r23, r21
-        add     r9, r12, r19.w2         ; what is heard: as far on as it comes out late
+        lsl     r9, r11.b1, 15          ; what is heard: as far on as it comes out late
+        add     r9, r9, r12
+        add     r9, r9, r19.w2
         add     r9, r9, r11.w2
-        mov     r9, r9.w0
+        clr     r9, r9, 17
         lsl     r9, r9, 3
         lbbo    &r20, r4, r9, 8
         add     r9, r9, 8
@@ -174,7 +179,7 @@ one:
         sbbo    &r22, r4, r9, 8
         qbne    2f, r12, 0
         ldi     r9.w0, 0
-        ldi     r9.w2, 8                ; 65536 frames on
+        ldi     r9.w2, 16               ; 131072 frames on
         sbbo    &r22, r4, r9, 8
 2:      .macro  curve v                 ; wet, through the curve
         mul     \v, r18.w0
@@ -226,11 +231,11 @@ one:
         sbbo    &r28, r3, 0, 8
         add     r3, r3, 8
         add     r12, r12, 1
-        mov     r12, r12.w0
+        clr     r12, r12, 17
         add     r13, r13, r14
         add     r15, r15, r16
-        sub     r11.w0, r11.w0, 1
-        qbeq    done, r11.w0, 0
+        sub     r11.b0, r11.b0, 1
+        qbeq    done, r11.b0, 0
         jmp     one
 done:   sbbo    &r12, r0, 28, 4
         sbbo    &r26, r0, 0x20, 16

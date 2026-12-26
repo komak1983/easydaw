@@ -301,7 +301,7 @@ constexpr int kMasterLengthStartV35 = 16;   // (DUREE before version 36: 16 as w
 constexpr int kOldMasters = 4;            // version 11: no scale or key
 constexpr int kMastersV18 = 6;            // versions 12 to 18: no mastering
 constexpr int kMasterMin[kMasterAll] = {-64, -127, 0, 0, 0, 0, 0, 0, -12, -12, 0, -kLengthAddMax, 0, -12, 0, 0, -kCombOctave, 0, 0, 0};   // (before version 19: -10 to 10, 0 to 10)
-constexpr int kMasterMax[kMasterAll] = {64, 127, 127, 127, 10, 11, 127, 127, 12, 12, 127, kLengthAddMax, 127, 12, 127, 127, kCombOctave, 127, 127, 0};   // (0-32, FILTRE +-16 before version 26)
+constexpr int kMasterMax[kMasterAll] = {64, 127, 127, Dub::kMost, 10, 11, 127, 127, 12, 12, 127, kLengthAddMax, 127, 12, 127, 127, kCombOctave, 127, 127, 0};   // (0-32, FILTRE +-16 before version 26)
 // The master settings that went 0-32 (FILTRE +-16) before version 26, and now go further.
 constexpr bool master_scaled(int p) { return p != kMasterScale && p != kMasterKey && p != kMasterLow && p != kMasterHigh && p != kMasterLength && p != kMasterTranspose; }
 // A song setting as a new song has it (the song's reverb: its TAILLE and TON half way).
@@ -1708,7 +1708,10 @@ public:
         if (tone_slot(track) >= 0) tone_[tone_slot(track)][k] = int8_t(clamp_tone(k, v));
     }
     // The global effects, and their movements (on the song's own steps: 16 a bar, as long as its longest track).
-    int master(int p) const { return master_[p]; }
+    int master(int p) const { return master_of(p, master_[p]); }
+    // DUB goes past 127, over a byte: what the tables and the songs hold of it (Dub::byte_of), and the knob's value.
+    static constexpr int master_of(int p, int byte) { return p == kMasterDub ? Dub::from_byte(byte) : byte; }
+    int8_t master_byte(int p) const { return master_[p]; }
     void set_master(int p, int v) { master_[p] = clamp_master(p, v); }
     // A global effect's knob turned while recording (simon: the hand first, as on the tracks): what it is set to wins
     // over the steps it passes until the hand is let go (the touch over), so no recorded step pulls it back.
@@ -1778,8 +1781,8 @@ public:
     void restore_autos(const Autos &kept, uint32_t serial) { adopt_autos(&kept), auto_serial_ = serial; }   // (the undo list's)
     uint32_t auto_serial() const { return auto_serial_; }      // (a number for each state, never used twice)
     int master_movement(int p, int step) const {
-        if (autos_.halves) return step >= 0 && step < kAutoSteps ? int(autos_.mv[step][p]) : kNoMovement;
-        return step >= 0 && step < kMaxSteps ? moved(kColMaster + p, step) : kNoMovement;
+        if (autos_.halves) return step >= 0 && step < kAutoSteps ? master_of(p, autos_.mv[step][p]) : kNoMovement;
+        return step >= 0 && step < kMaxSteps ? master_of(p, moved(kColMaster + p, step)) : kNoMovement;
     }
     void record_master_movement(int p, int step, int v) {
         if (autos_.halves) { record_auto(p, step, clamp_master(p, v)); return; }
@@ -1802,6 +1805,7 @@ public:
         for (int st = 0; st < kMaxSteps; st++) if (pat_->master_movement_[p][st] != kNoMovement) return true;
         return false;
     }
+    float dub_repeat() const { return chips::second_ok() ? chip_dub_.long_repeat() : dub_fx_.long_repeat(); }   // DUB sounding on a time over a half: its seconds, else 0
     int master_playhead() const { return master_head_; }   // -1 stopped
 
     // ---- A track's automations on a loop of their own, as GLOBAL's (simon, 24 Dec: "de la variation"): 1/2 to 16 bars, over
@@ -2028,7 +2032,7 @@ public:
     void set_echo_time(int v) { echo_time_ = uint8_t(v < 1 ? 1 : v > kEchoWhole + kEchoWholeMax ? 127 : v == kEchoWhole ? 127 : v); }
     // The knob's place for a TPS DELAI (a whole-steps one's: the nearest), and its time in sixteenths.
     static int echo_knob(int v);
-    static float echo_steps(int v) { return v > kEchoWhole ? float(v - kEchoWhole) : Dub::steps_of(v); }
+    static float echo_steps(int v) { return v > kEchoWhole ? float(v - kEchoWhole) : Dub::steps_of(v, Dub::kMarks); }
 
     // A drum's or the bass's settings (any of the bass's rows gives its one set), and the steps' movements.
     int param(int track, int row, int p) const { return param_[track][param_row(track, row, p)][p]; }
@@ -3104,8 +3108,9 @@ private:
     volatile int8_t master_[kMasterAll] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 16, 0};
     volatile int master_head_ = -1;
     volatile uint8_t volume_ = kVolumeStart, echo_time_ = kEchoTimeStart;
-    static int8_t clamp_master(int p, int v) {
-        return int8_t(v < kMasterMin[p] ? kMasterMin[p] : v > kMasterMax[p] ? kMasterMax[p] : v);
+    static int8_t clamp_master(int p, int v) {         // (the knob's value; a byte kept: master_of first)
+        v = v < kMasterMin[p] ? kMasterMin[p] : v > kMasterMax[p] ? kMasterMax[p] : v;
+        return int8_t(p == kMasterDub ? Dub::byte_of(v) : v);
     }
     float own_filter() const, shut(float filter) const;
     int dub_now() const;

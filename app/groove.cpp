@@ -1235,13 +1235,14 @@ void Groove::set_swing(int percent) {
     swing_ = uint8_t(percent < kSwingMin ? kSwingMin : percent > kSwingMax ? kSwingMax : percent);
 }
 
-static int8_t clamp_param(int p, int value, int least = -1000) {
+static int8_t clamp_param(int p, int value, int least = -1000, int most = 1000) {
     const int lowest = least > -1000 ? least : int(kParamMin[p]);
-    return int8_t(value < lowest ? lowest : value > kParamMax[p] ? kParamMax[p] : value);
+    const int highest = most < 1000 ? most : int(kParamMax[p]);
+    return int8_t(value < lowest ? lowest : value > highest ? highest : value);
 }
 static int own_length(int kind, int v) { return v < 1 ? 1 : v > length_most(kind) ? length_most(kind) : v; }   // (a note lasts 1 at least)
 static int8_t clamp_move(int track, int p, int value, int least) {   // (a voice's note's own: the whole byte)
-    return voice_own(track, p) ? int8_t(value < -kFineMax ? -kFineMax : value > kFineMax ? kFineMax : value) : clamp_param(p, value, least);
+    return voice_own(track, p) ? int8_t(value < -kFineMax ? -kFineMax : value > kFineMax ? kFineMax : value) : clamp_param(p, value, least, Groove::param_max(track, p));
 }
 
 void Groove::set_param(int track, int row, int p, int value) {
@@ -1249,7 +1250,7 @@ void Groove::set_param(int track, int row, int p, int value) {
         const int most = length_add_most(kind(track));
         value = value < -most ? -most : value > most ? most : value;
     }
-    param_[track][param_row(track, row, p)][p] = clamp_param(p, value, param_min(track, p));
+    param_[track][param_row(track, row, p)][p] = clamp_param(p, value, param_min(track, p), param_max(track, p));
 }
 
 void Groove::record_movement(int track, int row, int p, int step, int value) {
@@ -2178,8 +2179,8 @@ bool Groove::load_from(Song &song, int *tempo, int block) {
         for (int r = 0; r < kRows; r++) {
             for (int b = 0; b < kBars; b++) to->rows_[t][r][b] = song.rows[t][r][b];
             for (int p = 0; p < kParamCount; p++) {
-                const int least = p == kFx2 && melodic_slot(t) >= 0 && (song.kinds[t] ? int(song.kinds[t]) - 1 : t) == kBass ? -kAmountMax : int(kParamMin[p]);   // (param_min: its kind comes later)
-                param_[t][r][p] = clamp_param(p, song.params[t][r][p], least);
+                const int least = p == kFx2 && melodic_slot(t) >= 0 && (song.kinds[t] ? int(song.kinds[t]) - 1 : t) == kBass ? -kAmountMax : p == kDrumPan && is_voice(t) ? -kFineMax : int(kParamMin[p]);   // (param_min: its kind comes later)
+                param_[t][r][p] = clamp_param(p, song.params[t][r][p], least, param_max(t, p));
                 for (int st = 0; st < kMaxSteps; st++) {
                     const int m = song.movements[t][r][p][st];
                     to->movement_[t][r][p][st] = m == kNoMovement ? int8_t(kNoMovement) : clamp_move(t, p, m, least);
@@ -3472,7 +3473,7 @@ EASYDAW_STEP_CODE void Groove::start_voice(int track, int row, float velocity, i
     const bool taped = tape_free_ && mode == kLoop && step >= 0 && arp_gate_ <= 0;
     if (taped && tape_loop(row) >= 0) return;            // (a free tape: it goes round, no step starts it again)
     float from = 0.0f, to = float(length - 1);
-    float semitones = float(pitch(track, row, step)) + (1.0f / 64.0f) * float(value(track, row, kDrumPan, step));   // the pad's own HAUTEUR too (a correction: +-1 semitone)
+    float semitones = float(pitch(track, row, step)) + own_tune(value(track, row, kDrumPan, step));   // the pad's own HAUTEUR too (a correction: +-4 semitones)
     const auto with = [&](int k, int v, int least = 0, int most = kSoundMax) { return pad_with(track, row, k, step, v, least, most); };   // (this pad's own over the track's)
     const int cuts = with(mode == kMelody ? kPadGrain : kPadStutter, value(track, row, kFx1, step));   // (the LOOPER's two: loop_settings)
     const float fx1 = float(cuts) * (1.0f / float(kAmountMax));
@@ -3681,7 +3682,7 @@ void Groove::loop_settings(int row, int step, uint32_t length, LoopSettings *l, 
         if (span < 480.0f) span = 480.0f;
         l->to = l->from + span < float(length - 1) ? l->from + span : float(length - 1);
     }
-    l->ratio = enaga::dsp::semitones(float(pitch(t, row, step)) + (1.0f / 64.0f) * float(value(t, row, kDrumPan, step)));   // + its HAUTEUR (+-1 semitone)
+    l->ratio = enaga::dsp::semitones(float(pitch(t, row, step)) + own_tune(value(t, row, kDrumPan, step)));   // + its HAUTEUR (+-4 semitones)
     if (tape_free_) l->ratio *= tape_rate_;                     // (its own speed, away from the song's)
     else if (const float base = loop_base_[row]; base > 0.0f) {      // SUIT TEMPO: the song's against its own (at once: eased, it would come late until its next note)
         const float bent = (outside_ && stem_beat_ > 0.0f ? stem_beat_ : beat_step_) * (60.0f * float(ENAGA_SAMPLE_RATE)) / base;
@@ -4236,7 +4237,7 @@ EASYDAW_STEP_CODE int Groove::song_param(int track, int p, int v) const {
     }
     if (track == kDrums) { const int to = v + by, most = kit_most(p); return to < -most ? -most : to > most ? most : to; }
     if (p == kLength) { const int to = v + by, most = length_add_most(kind(track)); return to < -most ? -most : to > most ? most : to; }
-    return clamp_param(p, v + by, param_min(track, p));
+    return clamp_param(p, v + by, param_min(track, p), param_max(track, p));
 }
 EASYDAW_SMALL_CODE int Groove::line_at(int track, int kind, int what) const {
     switch (kind) {

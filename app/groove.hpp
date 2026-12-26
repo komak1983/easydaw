@@ -225,8 +225,8 @@ constexpr int kMelodicCount = 3;
 constexpr int kMelodic[kMelodicCount] = {kBass, kPad, kPiano};
 constexpr int melodic_slot(int t) { return t == kBass ? 0 : t == kPad ? 1 : t == kPiano ? 2 : -1; }
 // The voices' pads share the track's settings but for these, each pad its own: VOLUME (kDrumGain), DEBUT, FIN (of
-// what it plays: SPLIT its slice, KEY the sound, LOOPER its loop), ENVERS, HAUTEUR (kDrumPan: a correction, +-1 semitone
-// in 64ths, on top of the track's). A setting's row: the drum's, the pad's for those, else row 0.
+// what it plays: SPLIT its slice, KEY the sound, LOOPER its loop), ENVERS, HAUTEUR (kDrumPan: a correction, +-4 semitones,
+// own_tune, on top of the track's). A setting's row: the drum's, the pad's for those, else row 0.
 //
 // Two lanes only the drums' mix used (GRAVE, AIGU) are, on a voice, what one of its notes has of its own (a STEP held, page B, simon):
 // never a setting of the track, nothing there without a movement.
@@ -887,7 +887,14 @@ public:
     bool wah_sweep(int track, int k) const { return k == 3 && melodic_slot(track) >= 0 && kind(track) == kBass && !chip(track); }
     static constexpr int unfold(int v) { return v < 0 ? v : kSoundMax - v; }
     static float sweep_seconds(int sweep);              // BALAYE, as unfold gives it: the time WAH falls by e
-    int param_min(int track, int p) const { return p == kFx2 && melodic_slot(track) >= 0 && kind(track) == kBass ? -kAmountMax : kParamMin[p]; }
+    int param_min(int track, int p) const { return p == kFx2 && melodic_slot(track) >= 0 && kind(track) == kBass ? -kAmountMax : p == kDrumPan && is_voice(track) ? -kFineMax : kParamMin[p]; }
+    static constexpr int param_max(int track, int p) { return p == kDrumPan && is_voice(track) ? kFineMax : kParamMax[p]; }
+    // A voice pad's HAUTEUR (kDrumPan) in semitones: a 64th a notch up to 1, as in every song made so far, then a 21st up to 4 (simon: two tones).
+    static constexpr float own_tune(int v) {
+        const int by = v < 0 ? -v : v;
+        const float to = by <= 64 ? float(by) * (1.0f / 64.0f) : 1.0f + float(by - 64) * (1.0f / 21.0f);
+        return v < 0 ? -to : to;
+    }
     int synth_min(int track, int k) const { return track == kDrums && k >= 0 && k < kDrumSynth ? kSynthMin[k] : wah_sweep(track, k) ? -kSoundMax : 0; }
     int synth_max(int track, int k) const { return track == kDrums && k >= 0 && k < kDrumSynth ? kSynthMax[k] : kSoundMax; }
     // The setting, as set.
@@ -1023,7 +1030,7 @@ public:
         else if (track == kDrums && swing_knob_ == (k & 3)) swing_knob_ = -1;
         if (track == kDrums) body_knob_[k & 3] = int8_t(kind == kKnobStrip && a >= kKitBody && a < kKitBody + 2 ? a - kKitBody : -1);   // (FORME, TENUE: drum_body)
         int lane = -1, param = -1, lo = 0, hi = 0, base = 0;
-        if (kind == kKnobParam && a >= 0 && a < kParamCount) param = a, hi = a == kLength ? length_add_most(Groove::kind(track)) : kParamMax[a], lo = a == kLength ? -hi : param_min(track, a);
+        if (kind == kKnobParam && a >= 0 && a < kParamCount) param = a, hi = a == kLength ? length_add_most(Groove::kind(track)) : param_max(track, a), lo = a == kLength ? -hi : param_min(track, a);
         else if (kind == kKnobSynth && synth_lane(track, row, a) >= 0)
             lane = kColSynth + synth_lane(track, row, a), lo = synth_min(track, a), hi = synth_max(track, a), base = synth_get(track, row, a);
         else if (kind == kKnobStrip && strip_lane(track, a) >= 0 && strip_lane(track, a) < kVaryLane) {

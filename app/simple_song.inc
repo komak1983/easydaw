@@ -10,7 +10,7 @@
         if (chain_song_ < kChains) chain_open(kChains + kid_last_);
         songs_until_ = 0, song_held_ = -1;
         chain_view_ = kChainGrid, chain_step_ = -1, chain_turned_ = 0;
-        if (chain_on_) chain_at_ = chain_place_;
+        if (chain_on_ && chain_place_ >= 0) chain_at_ = chain_place_;
     }
     // Between the whole app's song and this one, or one of the 16 opened: the music stopped, the song kept, nothing of it left on what is open.
     void simple_song_off(bool out) {
@@ -54,7 +54,13 @@
             if (place().slot) chain_down(); else show_text("A: TON MORCEAU");
             return true;
         case ENAGA_KEY_LEFT: case ENAGA_KEY_RIGHT: chain_at_ = (chain_at_ + (key == ENAGA_KEY_RIGHT ? 1 : 15)) % chain::kPage, chain_turned_ = 0; return true;
-        case ENAGA_KEY_UP: case ENAGA_KEY_DOWN: chain_at_ = (chain_at_ + 8) % chain::kPage, chain_turned_ = 0; return true;
+        case ENAGA_KEY_UP: case ENAGA_KEY_DOWN:
+            if (song_plays()) { song_line_move(key == ENAGA_KEY_UP ? -1 : 1); return true; }
+            chain_at_ = (chain_at_ + 8) % chain::kPage, chain_turned_ = 0; return true;
+        case ENAGA_KEY_OCTAVE_LEFT: case ENAGA_KEY_OCTAVE_RIGHT:
+            if (!song_plays() || simple_func_) return false;
+            song_octave_key(key == ENAGA_KEY_OCTAVE_RIGHT ? 1 : -1);
+            return true;
         case ENAGA_KEY_F2: return true;
         default: return false;
         }
@@ -67,8 +73,8 @@
     bool simple_lengths() const { return !song_plays() && simple_place_ == ENAGA_KEY_STEP1 + chain_at_ && chain_.places[chain_at_].slot; }
     void simple_song_turn(int encoder, int delta) {
         if (ready_on_) return;
-        if (song_plays()) { if (song_held_ >= 0) song_pads(); song_turn(song_owner_now(), encoder, delta); return; }
-        if (song_held_ >= 0) { song_held_used_ = true, show_text("PLAY D'ABORD"); return; }
+        if (song_plays()) { song_turn(song_owner_now(), encoder, delta); return; }
+        if (song_held_ >= 0) { show_text("PLAY D'ABORD"); return; }
         if (encoder == 4) { song_pick(choosing_song() ? kChains + (chain_song_ - kChains + kKidChains + (delta > 0 ? 1 : -1)) % kKidChains : chain_song_); return; }
         if (encoder < 2 && simple_lengths()) chain_step_used_ = false;   // (A, B: as without it)
         if (encoder > 3) return;
@@ -108,14 +114,13 @@
         canvas.rect(0, 0, 128, 11, 15);
         { char name[20]; chain_name(name, chain_song_, false), put_text(canvas, 64 - 3 * text_length(name), 2, name, 0); }
         if (playing) for (int i = 0; i < 4; i++) canvas.rect(118 + i, 2 + i, 1, 7 - 2 * i, 0); else canvas.rect(117, 3, 5, 5, 0);
+        if (song_plays()) { draw_simple_tabs(canvas), draw_song_play(canvas); return; }   // (how far, its tracks, what the hands do)
         const int last = chain_.before(chain::kPage, false);
         char text[20];
         if (song_time(text)) put_text(canvas, 2, 2, text, 0);   // (how long it all is)
-        const bool plays_now = song_plays();
-        for (int k = 0; k < chain::kPage; k++) {       // as the STEP keys lie: 2 rows of 8 (playing: the one of the place chosen)
-            if (plays_now && (k >> 3) != (chain_at_ >> 3)) continue;
+        for (int k = 0; k < chain::kPage; k++) {       // as the STEP keys lie: 2 rows of 8
             const chain::Place &p = chain_.places[k];
-            const int x = (k & 7) * 16, y = 18 + (plays_now ? 0 : k >> 3) * 31;
+            const int x = (k & 7) * 16, y = 18 + (k >> 3) * 31;
             const bool here = k == chain_at_, plays = chain_on_ && k == chain_place_, asked = chain_on_ && k == chain_jump_ && (now_ / 250) % 2 == 0;
             const bool lit = plays || asked || (here && !chain_on_);
             if (here) canvas.rect(x, y - 2, 16, 32, 15), canvas.rect(x + 1, y - 1, 14, 30, 0);
@@ -134,15 +139,6 @@
         if (choosing_song()) { draw_simple_choice(canvas); return; }
         const chain::Place &p = place();
         const bool told = now_ < show_until_;
-        if (plays_now) {                               // how far, then its tracks and what the hands do
-            const chain::Playing &now = decks_.playing();
-            const uint32_t in = place_in(now, decks_.own(song_clock_.state().position)), all = now.ticks ? now.ticks : 1, done = in < all ? in : all - 1;
-            const int times = chain_.places[chain_place_].times;
-            canvas.rect(2, 50, 124, 3, 4), canvas.rect(2, 50, int(uint64_t(done) * 124 / all), 3, 15);
-            for (int k = 1; k < times; k++) canvas.rect(2 + k * 124 / times, 50, 1, 3, 0);
-            draw_song_hands(canvas);
-            return;
-        }
         if (!p.slot && !picking()) { draw_empty_place(canvas, 81, "A: TON MORCEAU"); return; }
         const auto line = [&](int y, int k, const char *name) { const char l[2] = {char('A' + k), 0}; canvas.rect(0, y - 1, 9, 9, 15), canvas.text(2, y, l, 0), say(canvas, 13, y, name, 13); };
         line(81, 0, morceau_word()), line(91, 1, "FOIS");

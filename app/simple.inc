@@ -266,9 +266,10 @@
         if (now_ < show_until_) say(canvas, 2, 115, shown_, 15); else say(canvas, 2, 108, "PADS: ECOUTE", 9), say(canvas, 2, 118, "OK: SORTIE", 9);
     }
     void simple_octave(int by) {                           // the black keys, as in the whole app; the drums and the LOOPER have none
-        if ((mode_ != kPlaying && mode_ != kTrack) || track_ == kDrums || track_ == kVoice3) return;
+        if (mode_ == kOverview) trk_with(), trk_choose();
+        if ((mode_ != kPlaying && mode_ != kTrack && mode_ != kOverview) || track_ == kDrums || track_ == kVoice3) return;
         groove_.set_octave(track_, groove_.octave(track_) + by);
-        show_value("OCTAVE", groove_.octave(track_), true);
+        if (mode_ == kOverview) say_octave(); else show_value("OCTAVE", groove_.octave(track_), true);
         simple_seen_ = 0;
     }
     void draw_simple_octave(enaga::Canvas &canvas) {       // the octave between its two keys, as in the whole app
@@ -848,6 +849,7 @@
             const uint32_t at = enaga::event_ms();
             if (at - trk_hit_at_[i] < kMergeMs) return true;
             trk_hit_at_[i] = at;
+            knobs_going();
             if (on_chain() && !ready_on_) { if (simple_clr_with()) song_clr_track(kTrackOrder[i]); else chain_trk(i); return true; }
             if (simple_clr_with()) return true;
             if (asking_ != kAskNone) { answer(false); return true; }
@@ -884,12 +886,12 @@
             "CLR*LA LIGNE", "CLR=TOUT L'ECRAN", "CLR TENU + BOUTON:", "  ENLEVE SON $", "  + STEP: SON REGLAGE", "  + PAD: SES NOTES", nullptr};
         static const char *const kLooperS[] = {"LOOPER (TRK7)", "PAD=ENREGISTRE", "  PAR-DESSUS", "PAD LACHE: IL JOUE", "HAUT/BAS: LIGNE", "CLR: L'EFFACER", "A-D: 4 REGLAGES", "A-D=DEFAUT", "VALUE: VOLUME",
             "REC*PUIS PLAY:", "  GARDE LES BOUTONS", "CLR TENU + BOUTON:", "  ENLEVE SON $", nullptr};
-        static const char *const kGlobalS[] = {"GLOBAL (F7)", "F7: GLOBAL, PUIS SORT", "A-D: 4 REGLAGES", "  DU MORCEAU", "A-D=DEFAUT", "HAUT/BAS: LIGNE", "  PISTE OU GLOBAL", "  A-D: SES REGLAGES", "TRK*MUET =SOLO", "REC*PUIS PLAY:", "  GARDE LES BOUTONS",
+        static const char *const kGlobalS[] = {"GLOBAL (F7)", "F7: GLOBAL, PUIS SORT", "A-D: 4 REGLAGES", "  DU MORCEAU", "A-D=DEFAUT", "HAUT/BAS: LIGNE", "  PISTE OU GLOBAL", "  OU TRK TENU + A-D", "  A-D: SES REGLAGES", "TRK*MUET =SOLO", "REC*PUIS PLAY:", "  GARDE LES BOUTONS",
             "CLR TENU + BOUTON:", "  ENLEVE SON $", nullptr};
         static const char *const kSoundS[] = {"INSTRUMENT (F8)", "HAUT/BAS: UN PAR UN", "PAD: L'ECOUTER", "OK: LE CHOISIR", "TRK1, UN PAD: SON SON", "  HAUT/BAS: UN AUTRE", "  {}: LA FAMILLE", "  TRK1: TOUT LE KIT", "KEY: SON ENREGISTRE", "  A ENVERS  B DEBUT", "  C FIN  D HAUTEUR", nullptr};
         static const char *const kSongsS[] = {"MORCEAUX (F4)", "FLECHES: CHOISIR", "OK: OUVRIR", "STEP: OUVRIR AUSSI", "  (COPIE: CHOISIR)", "VALUE: SON ICONE", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+{}: DOUBLER", "CLR: EFFACER", "SOUS ECRAN &:SONG", nullptr};
         static const char *const kSongS[] = {"SONG (F4)", "DES MORCEAUX DE SUITE", "STEP: UNE PLACE", "A: QUEL MORCEAU ICI", "A LA FIN, A GAUCHE:", "  LOOP, SANS FIN", "B: COMBIEN DE FOIS", "C: SON ENTREE", "D: SA SORTIE", "STEP TENU + C, D:", "  LEUR DUREE", "OK: OUVRE SA COPIE", "CLR: OTE LA PLACE", "CLR TENU + STEP:", "  PLACE PAR DEFAUT", "VALUE: SONG 1 A 4", "QUAND LA SONG JOUE:",
-            "  TRK: COUPE, REMET", "  PLAY: TOUT SE JOUE", "  A-D: GLOBAL", "  TRK TENU: SES A-D", "  ET VALUE SON VOLUME", "  ET SES NOTES (PADS)", "  LACHE: ELLE RESTE", "  F7: GLOBAL REVIENT", nullptr};
+            "  TRK: COUPE, REMET", "  PLAY: TOUT SE JOUE", "  TRK=SOLO", "  HAUT/BAS: LIGNE", "  OU TRK TENU + A-D", "  A-D, VALUE, PADS:", "  POUR CETTE LIGNE", "  OCTAVE <>: LES PADS", "  F7: GLOBAL REVIENT", nullptr};
         if (help_back_ == kSongs) return songs_page_ == 2 ? kSongS : kSongsS;
         if (help_back_ == kOverview) return kGlobalS;
         if (help_back_ == kTrack) return kSoundS;
@@ -961,7 +963,7 @@
             const bool held = now_ - simple_trk_at_ >= kLongMs;
             if (!trk_down_[i]) {
                 simple_trk_ = -1;
-                if (simple_trk_long_ ? !simple_trk_used_ && !on_chain() : mode_ == kOverview) mute_track(i, simple_trk_long_);
+                if (!simple_trk_used_ && (simple_trk_long_ ? !on_chain() : mode_ == kOverview)) mute_track(i, simple_trk_long_);
             } else if (held && !simple_trk_long_) {
                 simple_trk_long_ = true;
                 if (!simple_trk_used_ && !on_chain()) show_text(groove_.solo() == kTrackOrder[i] ? "LACHE: FIN DU SOLO" : "LACHE: SOLO");

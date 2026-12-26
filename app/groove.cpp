@@ -2669,7 +2669,7 @@ void Groove::start_arp(int track, const bool *rows, int step, float velocity) {
         s.step = int16_t(step);
         for (int r = 0; r < kRows; r++) {
             if (!rows[r]) continue;
-            uint32_t pages = step < 0 ? 1u << (octave_[track] + kPageMax) : note_pages(track, r, step);
+            uint32_t pages = step < 0 ? 1u << (octave(track) + kPageMax) : note_pages(track, r, step);
             if (step >= 0 && hush_[m][r] && hush_step_[m][r] == step) pages &= ~uint32_t(hush_[m][r]), hush_[m][r] = 0;   // (just recorded by a pad: heard already)
             s.left[r] = uint8_t(s.left[r] | pages);
             s.gone = uint8_t(s.gone & ~(1u << r));
@@ -2726,9 +2726,9 @@ void Groove::arp_hold(int track, int row, bool down, float velocity) {
         if (a.count == 0) a.frames = -1;            // the last let go: it stops (the notes ring out)
         return;
     }
-    if ((a.held >> row & 1u) && a.held_page[row] != octave_[track]) a.row_left[note_code(row, a.held_page[row])] = 0;
+    if ((a.held >> row & 1u) && a.held_page[row] != octave(track)) a.row_left[note_code(row, a.held_page[row])] = 0;
     a.held |= 1u << row;
-    a.held_page[row] = octave_[track];
+    a.held_page[row] = int8_t(octave(track));
     bool rows[kRows] = {};
     rows[row] = true;
     start_arp(track, rows, -1, velocity);
@@ -3249,7 +3249,7 @@ EASYDAW_STEP_CODE void Groove::start(int track, int row, float velocity, int ste
             pages &= ~uint32_t(hush), hush = 0;
             if (pages == 0) return;
         }
-        if (pages == 0) start_key(track, row, arp_page_ != kAnyPage ? arp_page_ : step < 0 ? octave_[track] : 0, velocity, step);
+        if (pages == 0) start_key(track, row, arp_page_ != kAnyPage ? arp_page_ : step < 0 ? octave(track) : 0, velocity, step);
         else for (int q = -kPageMax; q <= kPageMax; q++)
             if (pages >> (q + kPageMax) & 1u) start_key(track, row, q, velocity, step);
         return;

@@ -3572,12 +3572,12 @@ public:
         *from = uint32_t(f);
         *to = uint32_t(e);
     }
-    // A voice's HAUTEUR (-64 to 64: one semitone either way, a correction) in semitones, to the hundredth: "+0.50", "-1.00".
+    // A voice's HAUTEUR (-127 to 127: four semitones either way, a correction, Groove::own_tune) in semitones, to the hundredth: "+0.50", "-1.00".
     static void quarters(char *out, int v) {
         int k = 0;
         if (v < 0) out[k++] = '-', v = -v;
         else if (v > 0) out[k++] = '+';
-        const int cents = (v * 100 + 32) / 64;
+        const int cents = int(Groove::own_tune(v) * 100.0f + 0.5f);
         out[k++] = char('0' + cents / 100);
         out[k++] = '.';
         out[k++] = char('0' + cents / 10 % 10);
@@ -9748,6 +9748,7 @@ private:
     // movement goes on the step playing, starting from what that step plays now. Otherwise the setting itself
     // changes, and its movements are gone.
     // The lowest a setting goes on this track: ROULE (DEBUT's place off the voices) from 0.
+    int param_ceiling(int p) const { return Groove::param_max(track_, p); }
     int param_floor(int p) const { return p == kShape && !is_voice(track_) ? 0 : groove_.param_min(track_, p); }   // (ROULE below 0: with ACCELERE)
     // ROULE shows as a number of hits, 1 (none) to 8: 16 steps of the setting each.
     bool roll_count(int p) const { return p == kRoll && !is_voice(track_); }
@@ -9772,14 +9773,14 @@ private:
             delta = steps_value(s) - (cur < 0 ? 0 : cur);
         } else if (p == kLength) {    // (a note's own: by steps, step_length; the track's: its 45 notches)
             if (step_held_ < 0 && !exact_turn_) delta *= accel(64);
-        } else if (kParamMax[p] - kParamMin[p] > 20 && !exact_turn_) delta *= accel(kParamMax[p] - kParamMin[p]);   // wide ranges: faster when turned fast
+        } else if (kParamMax[p] - kParamMin[p] > 20 && !exact_turn_) delta *= accel(param_ceiling(p) - param_floor(p));   // wide ranges: faster when turned fast
         const int row = selected_[track_], step = groove_.rec_step(track_, row, p);
         if (step_held_ >= 0) {                   // a STEP held: that step's setting, as a movement on it
             const int own = held_move(row, p), m = own == kNoMovement || (held_at(track_, row, p) >= Groove::kExact && !note_param(p)) ? own : groove_.step_value(track_, row, p, step_held_, shown_page());
             int v = p == kLength ? step_length(groove_.step_value(track_, row, p, step_held_, shown_page()), delta) :
                     (p == kPitch ? value_now(row, p) : m != kNoMovement ? m : groove_.param(track_, row, p)) + delta;   // (HAUTEUR: the note's own, over the track's)
             const int lowest = p == kLength ? 1 : param_floor(p);
-            const int most = p == kLength ? length_most(groove_.kind(track_)) : kParamMax[p];
+            const int most = p == kLength ? length_most(groove_.kind(track_)) : param_ceiling(p);
             v = p == kPitch ? pitch_kept(v) : v < lowest ? lowest : v > most ? most : v;
             for (int r = 0; r < kRows; r++)
                 if (turns_row(r, p)) {
@@ -9821,7 +9822,7 @@ private:
             const int own = groove_.movement(track_, row, p, step), m = own == kNoMovement || step >= Groove::kExact ? own : groove_.step_value(track_, row, p, step);
             // The hand first: a knob being turned goes on from its own value, not from what the song plays.
             int v = (going_on ? was.value : m != kNoMovement ? m : last_turned_[track_][param_row(track_, row, p)][p]) + delta;
-            v = v < param_floor(p) ? param_floor(p) : v > kParamMax[p] ? kParamMax[p] : v;
+            v = v < param_floor(p) ? param_floor(p) : v > param_ceiling(p) ? param_ceiling(p) : v;
             for (int r = 0; r < kRows; r++) {
                 if (!turns_row(r, p)) continue;
                 groove_.record_movement(track_, r, p, groove_.rec_step(track_, r, p), v);
@@ -10348,7 +10349,7 @@ private:
         const int what = scope(), chosen = selected_[track_], k = groove_.kind(track_);
         const bool steps = p == kLength && steps_long(k);   // (DUREE: worked in quarters of a step)
         const int unit = steps ? 4 : 1;
-        const int lowest = p == kPitch ? kParamMin[p] : p == kLength ? 1 : param_floor(p), most = steps ? kNoteQuarters : p == kLength ? length_most(k) : kParamMax[p];
+        const int lowest = p == kPitch ? kParamMin[p] : p == kLength ? 1 : param_floor(p), most = steps ? kNoteQuarters : p == kLength ? length_most(k) : param_ceiling(p);
         const auto plain = [&](int v) { return steps ? note_quarters(k, v) : v; };
         const auto moved = [&](int v, int to) {        // (as kept, moved by so much)
             const int w = plain(v) + to, in = w < lowest ? lowest : w > most ? most : w;

@@ -1400,11 +1400,18 @@ void every_check(Checks &t) {
             w.release(kVoice3, 2);
             (void)run(w, 0.1);
             w.set_param(kVoice3, 2, kStart, -kFineMax);
-            w.set_param(kVoice3, 2, kDrumPan, 64);    // its own HAUTEUR: a semitone up (a correction, +-1)
+            w.set_param(kVoice3, 2, kDrumPan, 64);    // its own HAUTEUR: a semitone up (a correction, +-4)
             w.hit(kVoice3, 2, 127);
             t.near("LOOPER: its own HAUTEUR", frequency(slice(channel(run(w, 0.2), 0), 2400, 7200)), 349.6, 6);
             w.release(kVoice3, 2);
             (void)run(w, 0.1);
+            for (int far : {127, -127}) {             // and as far as it goes: two tones (330 Hz played)
+                w.set_param(kVoice3, 2, kDrumPan, far);
+                w.hit(kVoice3, 2, 127);
+                t.near("LOOPER: its own HAUTEUR, two tones", frequency(slice(channel(run(w, 0.2), 0), 2400, 7200)), far > 0 ? 415.8 : 261.9, 6);
+                w.release(kVoice3, 2);
+                (void)run(w, 0.1);
+            }
             w.set_param(kVoice3, 2, kDrumPan, 0);
             w.set_param(kVoice3, 2, kEnd, -64);       // a quarter: the tone only, round and round
             w.hit(kVoice3, 2, 127);
@@ -3271,6 +3278,20 @@ void every_check(Checks &t) {
             g.set_param(kVoice, 0, kDrumPan, -64);
             g.set_param(kDrums, 0, kDrumPan, -64);
             t.check("HAUTEUR and PAN down to -64", g.param(kVoice, 0, kDrumPan) == -64 && g.param(kDrums, 0, kDrumPan) == -64);
+            bool as_was = true;                       // (a song made before: the same pitch, bit for bit)
+            for (int v = -64; v <= 64; v++) as_was = as_was && Groove::own_tune(v) == (1.0f / 64.0f) * float(v);
+            t.check("HAUTEUR up to a semitone: as it was", as_was);
+            t.check("HAUTEUR: 2, 3 and 4 semitones exact", std::fabs(Groove::own_tune(85) - 2.0f) < 1e-5f && std::fabs(Groove::own_tune(-106) + 3.0f) < 1e-5f && std::fabs(Groove::own_tune(127) - 4.0f) < 1e-5f);
+            g.set_param(kVoice, 0, kDrumPan, -127), g.set_param(kVoice2, 0, kDrumPan, 127), g.set_param(kDrums, 0, kDrumPan, 127);
+            g.record_movement(kVoice, 0, kDrumPan, 3, 127);
+            static Song kept;
+            g.save_to(kept, 120);
+            static Groove again;
+            again.init();
+            int its = 0;
+            const bool read = again.load_from(kept, &its);
+            t.check("HAUTEUR to two tones, kept; a drum's PAN as it was", read && again.param(kVoice, 0, kDrumPan) == -127 && again.param(kVoice2, 0, kDrumPan) == 127 &&
+                    again.movement(kVoice, 0, kDrumPan, 3) == 127 && again.param(kDrums, 0, kDrumPan) == 64);
         }
         // A drum's pad goes dark soon after its sound can't be heard any more (simon: a pad still lit says a note plays).
         {

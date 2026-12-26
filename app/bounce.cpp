@@ -40,6 +40,18 @@ int Groove::bars_of(int block) const {
     return bars > kBars ? kBars : bars;
 }
 
+int Groove::Bars::bars() const {                       // (as bars_of)
+    static_assert(__builtin_offsetof(Pattern, length_) == kAt && __builtin_offsetof(Pattern, per_bar_) == kAt + sizeof length);
+    int all = 1;
+    for (int t = 0; t < kTrackCount; t++)
+        for (int r = 0; r < kRows; r++) {
+            if (r != settings_row(t, r)) continue;
+            const int per = per_bar[t][r] ? per_bar[t][r] : 1, b = (length[t][r] + per - 1) / per;
+            all = b > all ? b : all;
+        }
+    return all > kBars ? kBars : all;
+}
+
 // A job as render() makes it, but that each track's place in the ring is taken after it, given its own delay and reverb
 // (the settings of render_sends), and put back with the others for the mix.
 void Groove::render_stems(const enaga::clock::Tick *ticks, uint32_t tick_count, float *left, float *right, Stems &s) {

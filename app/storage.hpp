@@ -15,6 +15,10 @@ uint32_t sound_file_bytes();
 // (0 if none, or unreadable); deleted.
 bool save_wav(const char *name, const float *frames, uint32_t count, uint8_t *scratch);
 uint32_t load_wav(const char *name, float *out, uint32_t max, uint8_t *scratch);
+// The pitches of a song's voices and loops on the shelf (find_pitch: 140 ms for 16 s, too long for the moment it is opened while another plays), `places`
+// of them now; true: all known. known_pitch: those of one of the open song's, once known (frames / kPitchHop + 1 of them); nullptr: not known.
+bool pitch_some(int slot, uint32_t places);
+const uint16_t *known_pitch(const char *name, uint32_t frames);
 void forget_wav(const char *name);
 // The same WAV made in memory, wav_bytes(count) long: its frames from `from` on, n of them (the header with the first).
 uint32_t wav_bytes(uint32_t count);

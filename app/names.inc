@@ -68,6 +68,14 @@
         out[n++] = ' ';
         copy_bytes(out + n, own, uint32_t(text_length(own)) + 1);
     }
+    // The recording of the whole song: under its name, else "SONG 3".
+    void name_live(const char *file) {
+        if (chain_song_ < 0) return;
+        char name[20];
+        chain_name(name, chain_song_, false);
+        set_live_label(file, chain_names_.song[chain_song_][0] ? chain_names_.song[chain_song_] : name);
+        if (chain_names_.song_icon[chain_song_]) set_live_icon(file, chain_names_.song_icon[chain_song_]);
+    }
     void write_chain() { write_open(kWriteChain, chain_names_.song[chain_song_], chain_names_.song_icon[chain_song_]); }
     void list_move(int by) { song_cursor_ = (song_cursor_ + by + kChainFirst) % kChainFirst; }   // (the child's 32 after the 64)
     bool kid_list() const { return song_cursor_ >= kSlots; }

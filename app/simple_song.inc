@@ -109,7 +109,8 @@
         { char name[20]; chain_name(name, chain_song_, false), put_text(canvas, 64 - 3 * text_length(name), 2, name, 0); }
         if (playing) for (int i = 0; i < 4; i++) canvas.rect(118 + i, 2 + i, 1, 7 - 2 * i, 0); else canvas.rect(117, 3, 5, 5, 0);
         const int last = chain_.before(chain::kPage, false);
-        char text[8];
+        char text[20];
+        if (song_time(text)) put_text(canvas, 2, 2, text, 0);   // (how long it all is)
         const bool plays_now = song_plays();
         for (int k = 0; k < chain::kPage; k++) {       // as the STEP keys lie: 2 rows of 8 (playing: the one of the place chosen)
             if (plays_now && (k >> 3) != (chain_at_ >> 3)) continue;

@@ -21,6 +21,8 @@
     uint32_t songs_until_ = 0;                         // VALUE turned: the 16 songs shown until then, a STEP picks one
     uint8_t tempos_[kAllSlots] = {};       // each morceau's tempo, once seen (0 not yet; 1: none to read)
     uint8_t rounds_[kAllSlots] = {};       // and the bars its blocks make, once opened
+    uint16_t shapes_known_[kAllSlots] = {};   // each of its blocks' bars, 4 bits a block, 0 one that is off (look_bars; 0: not read yet, kNoShape: can't be)
+    static constexpr uint16_t kNoShape = 0xffff;
 
     bool on_chain() const { return mode_ == kSongs && songs_page_ == 2; }
     bool on_list() const { return mode_ == kSongs && songs_page_ == 0; }   // F4's 64
@@ -70,7 +72,7 @@
     void copy_known(int from, int to) {                // `to` is now that one, copied
         has_song_[to] = true;
         copy_bytes(title_[to], title_[from], kTitle + 1);
-        favourite_[to] = from >= kSlots && from < kChainFirst ? uint8_t(0) : favourite_[from], tempos_[to] = from == slot() ? uint8_t(tempo_) : tempos_[from], rounds_[to] = rounds_[from];
+        favourite_[to] = from >= kSlots && from < kChainFirst ? uint8_t(0) : favourite_[from], tempos_[to] = from == slot() ? uint8_t(tempo_) : tempos_[from], rounds_[to] = rounds_[from], shapes_known_[to] = 0;
         chain_.copies[to - chain_first()].from = own(from) ? chain_.copies[from - chain_first()].from : from < kSlots ? uint8_t(from + 1) : from < kChainFirst ? uint8_t(from - kSlots + 1) : uint8_t(0);
     }
     // What a place plays, to read: the number in F4 of what it was copied from, a letter after it when the song has several copies of it that differ;
@@ -142,7 +144,7 @@
             const char *shapes[Shapes::kSounds];
             for (int i = 0; i < Shapes::kSounds; i++) shapes[i] = Shapes::file(i);
             forget_slot(which, shapes, Shapes::kSounds);
-            has_song_[which] = false, title_[which][0] = 0, favourite_[which] = tempos_[which] = rounds_[which] = 0;
+            has_song_[which] = false, title_[which][0] = 0, favourite_[which] = tempos_[which] = rounds_[which] = 0, shapes_known_[which] = 0;
             chain_unsaved_ = tidy_due_ = true;
             return;
         }
@@ -309,6 +311,103 @@
     void morceau_seen() {                              // (the open one's)
         tempos_[slot()] = uint8_t(tempo_);
         rounds_[slot()] = uint8_t(groove_.round_bars());
+        shapes_known_[slot()] = groove_.blocks_shape();
+    }
+    // How long the song is: the bars of the morceaux not opened yet, off their files (the lengths alone, read behind); stopped, a read a pass.
+    enum LookBars : int { kBarsNone, kBarsSong, kBarsOwn, kBarsBlocks, kBarsBlock };
+    int bars_ = kBarsNone, bars_which_ = -1, bars_block_ = 0;
+    bool bars_waits_ = false;
+    int32_t bars_got_ = 0;
+    enaga::files::File bars_file_;
+    alignas(4) uint8_t bars_head_[16];
+    Groove::Bars bars_own_, bars_its_;
+    void bars_done(int32_t r) { bars_got_ = r, bars_waits_ = false; }
+    void bars_read(int then, uint32_t at, void *to, uint32_t bytes) {
+        bars_ = then, bars_waits_ = true;
+        if (bars_file_.size() < int32_t(at + bytes) || bars_file_.seek(at) < 0 || bars_file_.read<&EasyDaw::bars_done>(to, bytes, this) < 0) bars_done(-1);
+    }
+    void bars_are(uint16_t shape) {
+        bars_file_.close();
+        bars_ = kBarsNone;
+        if (shapes_known_[bars_which_] == 0) shapes_known_[bars_which_] = shape;   // (else opened meanwhile)
+    }
+    void look_bars() {
+        if (bars_waits_) return;
+        const int32_t got = bars_got_;
+        switch (bars_) {
+        case kBarsNone:
+            if (bring_from_ >= 0 || shelf_waits() || copy_state_ != kNoCopy || quiet_from_ != 0) return;
+            for (const chain::Place &p : chain_.places) {
+                bars_which_ = p.slot ? slot_of(p) : -1;
+                if (bars_which_ < 0 || shapes_known_[bars_which_]) continue;
+                if (open_slot_file(bars_which_, kSongFile, bars_file_) < 0) bars_are(kNoShape); else bars_read(kBarsSong, 0, bars_head_, 8);
+                return;
+            }
+            return;
+        case kBarsSong: {
+            static_assert(offsetof(Song, version) == 4 && offsetof(Song, lengths) == offsetof(SongV23, lengths) && offsetof(Song, steps_per_bar) == offsetof(Song, lengths) + sizeof bars_own_.length);
+            uint32_t version;
+            __builtin_memcpy(&version, bars_head_ + 4, 4);
+            if (got != 8 || version < 23 || version > kSongVersion) bars_are(kNoShape); else bars_read(kBarsOwn, offsetof(Song, lengths), &bars_own_, sizeof bars_own_);
+            return;
+        }
+        case kBarsOwn:
+            if (got != int32_t(sizeof bars_own_)) { bars_are(kNoShape); return; }
+            if (open_slot_file(bars_which_, kBlocksFile, bars_file_) < 0) bars_are(uint16_t(bars_own_.bars())); else bars_read(kBarsBlocks, 0, bars_head_, sizeof bars_head_);   // (no blocks: that one alone)
+            return;
+        case kBarsBlocks:
+            if (got != int32_t(sizeof bars_head_) || bars_head_[0] != 'B' || bars_head_[1] != 'L' || bars_head_[2] != 'O' || bars_head_[3] != 'C' || bars_head_[4] >= Groove::kBlocks) { bars_are(uint16_t(bars_own_.bars())); return; }
+            bars_block_ = 0;
+            bars_next(0);
+            return;
+        case kBarsBlock:
+            if (got != int32_t(sizeof bars_its_)) { bars_are(kNoShape); return; }
+            bars_next(bars_shape_ | uint32_t(bars_its_.bars()) << 4 * bars_block_++);
+            return;
+        }
+    }
+    uint32_t bars_shape_ = 0;
+    void bars_next(uint32_t shape) {                   // the next block that is on (the one it was left on is the song file's)
+        for (; bars_block_ < Groove::kBlocks; bars_block_++) {
+            if (!(bars_head_[5] >> bars_block_ & 1)) continue;
+            if (bars_block_ == bars_head_[4]) { shape |= uint32_t(bars_own_.bars()) << 4 * bars_block_; continue; }
+            bars_shape_ = shape;
+            bars_read(kBarsBlock, 16 + uint32_t(bars_block_) * ((uint32_t(bars_file_.size()) - 16) / Groove::kBlocks) + Groove::Bars::kAt, &bars_its_, sizeof bars_its_);
+            return;
+        }
+        bars_are(shape ? uint16_t(shape) : uint16_t(bars_own_.bars()));
+    }
+    int place_bars(int at) const {                     // once through, less the blocks cut there; 0: not known
+        const uint16_t shape = shapes_known_[slot_of(chain_.places[at])];
+        if (shape == 0 || shape == kNoShape) return 0;
+        int all = 0, heard = 0;
+        for (int b = 0; b < Groove::kBlocks; b++) { const int bars = shape >> 4 * b & 15; all += bars, heard += chain_.places[at].blocks >> b & 1 ? 0 : bars; }
+        return heard ? heard : all;
+    }
+    // The whole song (LOOP: one round), FOIS and the TEMPO lines counted, in ms; -1: something in it not known. Its last tail comes over.
+    int song_ms() const {
+        float all = 0.0f;
+        for (int at = 0; at < chain::kPlaces; at++) {
+            const chain::Place &p = chain_.places[at];
+            if (!p.slot) continue;
+            const int bars = place_bars(at) * p.times, own = tempos_[slot_of(p)];
+            if (bars == 0 || own < kTempoMin) return -1;
+            const int held = chain_.held(chain::kTempo, at), parts = chain_.has_auto(chain::kTempo, at) ? 4 * chain::kPoints : 1;
+            for (int k = 0; k < parts; k++) {
+                bool none;
+                const float t = float(own) + chain::lane_at(chain_.autos[chain::kTempo][at], (float(k) + 0.5f) / float(parts), held, true, &none);
+                all += float(bars) / float(parts) * 240000.0f / (t < float(kTempoMin) ? float(kTempoMin) : t > float(kTempoMax) ? float(kTempoMax) : t);
+            }
+        }
+        return int(all * (simple() ? 2.0f : 1.0f));    // (MODE SIMPLE: the clock at half the tempo said)
+    }
+    bool song_time(char *text) const {                 // "3:05"; false: not known (or nothing in it)
+        const int ms = song_ms(), s = (ms + 500) / 1000;
+        if (ms <= 0) return false;
+        label(text, "", s / 60, false);
+        int n = text_length(text);
+        text[n++] = ':', text[n++] = char('0' + s % 60 / 10), text[n++] = char('0' + s % 10), text[n] = 0;
+        return true;
     }
     uint32_t chain_ticks(const Groove &g, int at) const { return uint32_t(g.round_bars()) * kBarTicks * chain_.places[at].times; }
     chain::Playing playing_of(const Groove &g, int at, int prev) const {
@@ -366,8 +465,8 @@
             while (ready_place_ < all) {
                 const int at = ready_then_ == kThenSong ? ready_place_ : ready_place_ == 0 ? ready_a_ : ready_b_;
                 const int which = at < 0 ? -1 : slot_of(chain_.places[at]);
-                if (which < 0 || shelved(which)) { ready_place_++; continue; }
-                shelve_some(which);
+                if (which < 0 || (shelved(which) && pitch_some(which, 0))) { ready_place_++; continue; }
+                if (shelved(which)) pitch_some(which, 250); else shelve_some(which);   // (40 ms of it a pass)
                 if (ready_then_ != kThenNothing) show_value("CHARGE %", 100 * ready_place_ / (chain_.count() > ready_place_ ? chain_.count() + 1 : ready_place_ + 1), false);
                 return;
             }
@@ -444,10 +543,14 @@
     void chain_play() {                                // PLAY on that page
         pick_settle();
         if (ready_on_) return;
-        if (export_state_ != 0) { show_text("EXPORT EN COURS"); return; }
         const bool passage = chain_view_ == kChainPass;
+        if (song_clock_.running() && chain_on_ && !passage && !chain_heard_) {
+            if (live_armed_ && export_state_ == 0) begin_live(true);
+            song_all_heard();
+            return;
+        }
+        if (export_state_ != 0) { show_text("EXPORT EN COURS"); return; }
         if (song_clock_.running()) {
-            if (chain_on_ && !passage && !chain_heard_) { song_all_heard(); return; }
             song_clock_.stop();
             chain_ended();
         }
@@ -477,6 +580,7 @@
         groove_.start_at(int(from / kBarTicks));
         chain_offset_ = chain::tempo_at(p, from);
         enaga::clock::set_tempo(clock_tempo());
+        if (live_armed_ && !heard && export_state_ == 0) begin_live(true);
         song_clock_.start();
     }
     // STOP, or the song's end.
@@ -490,7 +594,7 @@
         chain_rest_at_ = now_ + 1500;                  // (its volume stays where it is while its last notes end)
     }
     void chain_rest() {                                // stopped: the morceau open sounds as itself again
-        if (chain_rest_at_ == 0) return;
+        if (chain_rest_at_ == 0 || live_tail_) return;   // (recorded: once its tails are over)
         chain_rest_at_ = 0;
         if (song_clock_.running()) return;
         decks_.begin_with(chain::Playing(), 0);
@@ -524,7 +628,7 @@
                 deck_ok_[0] = deck_ok_[1] = false;
             }
             if (!chain_unsaved_ && !orders_due_ && !ready_on_ && !shelf_waits() && !keeper_.pending() && go_slot_ < 0 && quiet_from_ == 0) clean_copies();
-            if (on_chain()) morceau_seen(), look_passage(), look_lanes();
+            if (on_chain()) morceau_seen(), look_passage(), look_lanes(), look_bars();
         } else {
             shelf_failed_ = false;
             if (tidying_) tidy_stop(), tidying_ = false, tidy_due_ = true;
@@ -588,6 +692,7 @@
         decks_.set_playing(p);
         if (next < 0) {
             if (int32_t(at - end) >= 0) {              // the end
+                end_live();
                 song_clock_.stop();
                 groove_.reset_playhead();
                 recording_ = false;
@@ -608,11 +713,14 @@
             fill_after(next);
             return;
         }
+        // (the pitches of its sounds, if one changed since they were worked out: while the tail rings)
+        const bool heard = other_has(slot_of(chain_.places[next])) || pitch_some(slot_of(chain_.places[next]), 4);
         if (decks_.leaving()) {                        // (its tail as long as there is time for it: 1.2 s to fill, 0.4 s to pass)
             const float need = (other_has(slot_of(chain_.places[next])) ? 0.4f : 1.2f) * clock_tempo() * float(kBarTicks) / 240.0f;
             if (float(end - at) < need) decks_.let_go();
             return;
         }
+        if (!heard) return;
         if (!there) {
             const int which = slot_of(chain_.places[next]);
             chain_next_ = next;

@@ -155,20 +155,7 @@
                 c.text(at, top + 1, text, 9);
                 say(c, at + 6 + 6 * w, top + 1, n > 1 ? "PLACES" : "PLACE", 9);
             }
-            int ms = 0;                                // how long it all is, once every morceau has been opened
-            for (const chain::Place &p : chain_.places) {
-                if (!p.slot) continue;
-                const int which = slot_of(p);
-                if (!rounds_[which] || tempos_[which] < kTempoMin) { ms = -1; break; }
-                ms += int(rounds_[which]) * p.times * 240000 / tempos_[which];
-            }
-            if (ms > 0) {
-                const int s = ms / 1000 % 60;
-                label(text, "", ms / 60000, false);
-                w = text_length(text);
-                text[w++] = ':', text[w++] = char('0' + s / 10), text[w++] = char('0' + s % 10), text[w] = 0;
-                say_right(c, 126, top + 1, text, 9);
-            }
+            if (song_time(text)) say_right(c, 126, top + 1, text, 9);   // (how long it all is)
         }
         const chain::Place &p = place();
         draw_places(c, 27, false);

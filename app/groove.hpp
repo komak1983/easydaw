@@ -1411,10 +1411,15 @@ public:
     // starts (kRows, ascending, from find_slices), and its mode. slot: 0 to kVoiceTracks - 1 (voice_slot()).
     float *voice_frames(int slot = 0) { return voice_[slot]; }
     uint32_t voice_length(int slot = 0) const { return voice_length_[slot]; }
-    void set_voice_length(uint32_t frames, int slot = 0) {
+    // known: its pitches (find_pitch), if they are already.
+    static void take_pitch(const float *x, uint32_t frames, uint16_t *to, uint32_t count, const uint16_t *known) {
+        if (!known) { find_pitch(x, frames, to, count); return; }
+        for (uint32_t i = 0; i < count; i++) to[i] = i < frames / kPitchHop + 1 ? known[i] : uint16_t(0);
+    }
+    void set_voice_length(uint32_t frames, int slot = 0, const uint16_t *known = nullptr) {
         bare(kRows + slot, frames);
         voice_length_[slot] = frames;
-        if (frames > 1) find_pitch(voice_[slot], frames, voice_pitch_[slot], kVoicePitches);   // (ROBOT follows it)
+        if (frames > 1) take_pitch(voice_[slot], frames, voice_pitch_[slot], kVoicePitches, known);   // (ROBOT follows it)
         if (slot == 0) apply_cuts();
     }
     void set_slices(const uint32_t *starts, int slot = 0) {
@@ -1433,10 +1438,10 @@ public:
     bool loop_playing(int row) const;
     bool loop_plain(int row) const;            // heard as it is kept, from its first frame to its last (a layer can go on it)
     bool loop_turning(int row) const;          // by its steps (heard or not), not by a pad held
-    void set_loop_length(int row, uint32_t frames) {
+    void set_loop_length(int row, uint32_t frames, const uint16_t *known = nullptr) {
         bare(kRows + kVoiceTracks + row, frames);
         loop_length_[row] = frames;
-        if (frames > 1) find_pitch(loops_[row], frames, loop_pitch_[row], kLoopPitches);
+        if (frames > 1) take_pitch(loops_[row], frames, loop_pitch_[row], kLoopPitches, known);
     }
     // The same while the music plays: its length at once, then its pitch (ROBOT's) a few places at a time, from 0 up to
     // kLoopPitches (half a millisecond each on the unit).
@@ -2238,6 +2243,17 @@ public:
     void hold_midi(bool on) { midi_hold_ = on; }       // MIDI OUT: nothing sent while a song is exported
     bool has_notes(int track, int block) const;        // a note on any of that block's steps
     int bars_of(int block) const;                      // song_bars() of any block
+    // A pattern's lengths as its file has them (the song's; a block's, kAt bytes into it), and the bars they make.
+    struct Bars {
+        static constexpr uint32_t kAt = 2 * kTrackCount * kRows * kBars;
+        uint8_t length[kTrackCount][kRows], per_bar[kTrackCount][kRows];
+        int bars() const;
+    };
+    uint16_t blocks_shape() const {                    // each block's bars, 4 bits a block, 0 one that is off (whatever a place cuts)
+        uint32_t s = 0;
+        for (int b = 0; b < kBlocks; b++) if (mask_ >> b & 1) s |= uint32_t(bars_of(b)) << 4 * b;
+        return uint16_t(s);
+    }
 
 private:
     // A row's next step is due (count: its steps since the start). Drums: row r; the bass and the voice: all their

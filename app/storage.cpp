@@ -7,6 +7,7 @@
 
 #include "recorder.hpp"
 #include "reshape_loops.h"
+#include "voice.hpp"
 
 namespace easydaw {
 
@@ -120,9 +121,11 @@ uint32_t sum_end(uint32_t h, uint32_t bytes) {
 uint32_t sum_of(const uint8_t *data, uint32_t bytes) { return sum_end(sum_more(0, data, bytes), bytes); }
 
 // ---- the shelf (storage.hpp) ----
-struct Block {                                         // a file's bytes, after it; held by as many entries as `users`
+struct alignas(8) Block {                              // a file's bytes, after it; held by as many entries as `users`
     uint32_t bytes, sum;                               // (sum: a song's sound, else 0)
-    int32_t users, spare;
+    int32_t users;
+    uint32_t heard;                                    // (a voice's or a loop's: its pitches worked out so far; pitch_some)
+    uint16_t *pitch;
     uint8_t *data() { return reinterpret_cast<uint8_t *>(this + 1); }
     const uint8_t *data() const { return reinterpret_cast<const uint8_t *>(this + 1); }
 };
@@ -138,12 +141,13 @@ bool g_shelf_holds = false;
 bool same_text(const char *a, const char *b) { while (*a && *a == *b) a++, b++; return *a == *b; }
 Block *new_block(uint32_t bytes, uint32_t sum) {
     auto *const b = reinterpret_cast<Block *>(new (std::nothrow) uint8_t[sizeof(Block) + bytes]);
-    if (b) b->bytes = bytes, b->sum = sum, b->users = 1, g_shelf_bytes += bytes;
+    if (b) b->bytes = bytes, b->sum = sum, b->users = 1, b->heard = 0, b->pitch = nullptr, g_shelf_bytes += bytes;
     return b;
 }
 void drop_block(Block *b) {
     if (!b || --b->users > 0) return;
     g_shelf_bytes -= b->bytes;
+    delete[] b->pitch;
     delete[] reinterpret_cast<uint8_t *>(b);
 }
 Block *held(Block *b) { if (b) b->users++; return b; }
@@ -180,7 +184,7 @@ bool put_on_shelf(int slot, const char *name, const void *data, uint32_t bytes, 
     Shelved *f = find_shelved(slot, name);
     if (!f && !(f = new_shelved(slot, name, nullptr))) return false;
     Block *to = f->block;
-    if (to && to->users == 1 && to->bytes == bytes && to->sum == sum && data != to->data()) __builtin_memcpy(to->data(), data, bytes);
+    if (to && to->users == 1 && to->bytes == bytes && to->sum == sum && data != to->data()) __builtin_memcpy(to->data(), data, bytes), to->heard = 0;
     else {
         to = sum && bytes ? held(block_with(sum, bytes)) : nullptr;
         if (!to && bytes) {
@@ -1040,6 +1044,44 @@ void wav_part(uint8_t *out, const float *frames, uint32_t count, uint32_t from, 
         enaga::wav::header(out, format, 2u * count);
     }
     to_pcm(out + kHeader + 2u * from, frames + from, n);
+}
+
+// A voice's or a loop's frames on the shelf (nullptr: none, or not a WAV as ours).
+static const int16_t *shelved_pcm(const Block &b, uint32_t *count) {
+    enaga::wav::Format format;
+    if (b.bytes <= kHeader || !enaga::wav::parse(b.data(), b.bytes, format) || format.encoding != enaga::wav::pcm || format.bits != 16 || format.channels != 1) return nullptr;
+    *count = (b.bytes - format.data_offset) / 2u;
+    if (format.data_bytes && format.data_bytes / 2u < *count) *count = format.data_bytes / 2u;
+    const uint8_t *const data = b.data() + format.data_offset;
+    return (uintptr_t(data) & 1u) == 0 ? reinterpret_cast<const int16_t *>(data) : nullptr;
+}
+static bool pitched(const char *name) { return (name[0] == 'V' && name[1] == 'O') || (name[0] == 'B' && name[1] == 'O'); }   // VOIX, BOUCLE
+bool pitch_some(int slot, uint32_t places) {
+    if (!shelved(slot)) return true;
+    constexpr uint32_t kSome = 8, kLook = 4 * 400;     // (at once; how far ahead of its place find_pitch looks: less than that)
+    static float x[kSome * kPitchHop + kLook];
+    for (int i = g_shelf_first[slot]; i > 0; i = g_shelf[i - 1].next) {
+        if (!g_shelf[i - 1].block || !pitched(g_shelf[i - 1].name)) continue;
+        Block &b = *g_shelf[i - 1].block;
+        uint32_t count = 0;
+        const int16_t *const pcm = shelved_pcm(b, &count);
+        if (!pcm || count < 2 || count > kLoopMaxFrames) continue;
+        const uint32_t all = count / kPitchHop + 1;
+        if (!b.pitch && !(b.pitch = new (std::nothrow) uint16_t[all])) continue;   // (worked out as it is opened)
+        while (b.heard < all) {
+            if (places == 0) return false;
+            const uint32_t n = all - b.heard < kSome ? all - b.heard : kSome, some = n < places ? n : places, at = b.heard * kPitchHop, left = at < count ? count - at : 0;
+            easydaw_from_pcm(pcm + at, x, left < some * kPitchHop + kLook ? left : some * kPitchHop + kLook);
+            find_pitch(x, left, b.pitch + b.heard, some);
+            b.heard += some, places -= some;
+        }
+    }
+    return true;
+}
+const uint16_t *known_pitch(const char *name, uint32_t frames) {
+    const Shelved *const kept = shelved(g_slot) ? on_shelf(g_slot, name) : nullptr;
+    uint32_t count = 0;
+    return kept && kept->block->pitch && shelved_pcm(*kept->block, &count) && count == frames && kept->block->heard == frames / kPitchHop + 1 ? kept->block->pitch : nullptr;
 }
 
 uint32_t load_wav(const char *name, float *out, uint32_t max, uint8_t *scratch) {

@@ -705,16 +705,18 @@ public:
             uint32_t starts[kRows];
             find_slices(groove_.voice_frames(v), voice, starts, kRows);
             groove_.set_slices(starts, v);
-            groove_.set_voice_length(voice, v);
+            groove_.set_voice_length(voice, v, known_pitch(kVoiceFile[v], voice));
             wave_length_[v] = 0xffffffffu;
+            if (filling_) render_pending();
         }
         if (!filling_) takes_.forget_all(), listening_ = flip_shape_ = false;
         for (int r = 0; r < kRows; r++) {
             groove_.set_loop_length(r, 0);
             uint32_t n = load_wav(kLoopFile[r], groove_.loop_frames(r), kLoopMaxFrames, file_);
             if (r == 0 && n == 0) n = load_wav(kVoiceFile[2], groove_.loop_frames(r), kVoiceMaxFrames, file_);
-            groove_.set_loop_length(r, n);
+            groove_.set_loop_length(r, n, known_pitch(kLoopFile[r], n));
             sound_read(kRows + kVoiceTracks + r, n);
+            if (filling_) render_pending();
         }
         shapes_.open(file_);                   // (ETIREMENT and TRANSPOSE: what was made of them)
         shapes_serial_ = shapes_.serial();
@@ -4931,6 +4933,7 @@ public:
     static constexpr uint32_t kExportRing = 1u << 18;
     void stop_export() { if (export_state_ == 1) export_state_ = 2; }
     void watch_export() {
+        watch_live();
         if (export_state_ == 1 && (export_bytes_ >= export_max_ || export_.status().state < 0)) export_state_ = 2;
         if (export_state_ != 3) return;
         uint8_t head[44];
@@ -4943,6 +4946,12 @@ public:
         export_done_until_ = now_ + 8000;
         export_ok_ = ok;
         scan_lives();                                    // a new recording for F4's list
+        if (live_song_ && ok) {                          // (the song's: under its name; scan_lives has read those there)
+            int cut = 0;
+            for (int i = 0; export_name_[i]; i++) if (export_name_[i] == '/') cut = i + 1;
+            name_live(export_name_ + cut);
+        }
+        live_song_ = false;
         if (chanson_rec_) {                               // the LOOPER's song: this recording
             chanson_rec_ = false;
             int cut = 0;
@@ -4975,9 +4984,10 @@ public:
     }
 
     // ---- Live recordings (resampling): FUNC + REC arms (REC blinks), PLAY then records what comes out (stereo, 16-bit,
-    // 48 kHz) into LIVE/R001.WAV... until STOP, 3 minutes at most. F4's second page lists them: OK hears one from
+    // 48 kHz) into LIVE/R001.WAV... until STOP, half an hour at most, from the first beat on. The mode song's page has it too (simon: the same as
+    // on a morceau): the whole song, its passages, until its last tail has died away; LOOP: until STOP. F4's second page lists them: OK hears one from
     // the start (A: where from), a TRK 5-7 pad loads 6 s of it from there into that voice (TRK7: then a lower pad).
-    static constexpr uint32_t kLiveMaxBytes = 3u * 60u * 48000u * 4u, kLiveWindow = kVoiceMaxFrames, kLiveNames = 24;
+    static constexpr uint32_t kLiveMaxBytes = 30u * 60u * 48000u * 4u, kChansonMaxBytes = 3u * 60u * 48000u * 4u, kLiveWindow = kVoiceMaxFrames, kLiveNames = 24;
     void arm_live() {
         if (export_state_ != 0) return;
         live_armed_ = !live_armed_;
@@ -4997,7 +5007,8 @@ public:
         stop_preview();
         export_bytes_ = 0;
         export_dropped_ = 0;
-        export_max_ = kLiveMaxBytes;
+        export_max_ = kChansonMaxBytes;
+        live_skip_ = 0;
         chanson_rec_ = true;
         export_state_ = 1;
         show_text("CHANSON: REC = FIN");
@@ -5041,8 +5052,9 @@ public:
             chanson_player_.seek(0);
         }
     }
-    void begin_live() {
+    void begin_live(bool song = false) {               // song: the mode song's (it ends by itself: end_live)
         live_armed_ = false;
+        live_song_ = false, live_tail_ = 0;
         if (!export_ring_) export_ring_ = new uint8_t[kExportRing];
         char path[ENAGA_FILE_PATH_MAX + 1];
         if (!export_ring_ || !live_new(path, sizeof path, export_name_, sizeof export_name_)) { show_text("PAS DE PLACE"); return; }
@@ -5051,7 +5063,21 @@ public:
         export_bytes_ = 0;
         export_dropped_ = 0;
         export_max_ = kLiveMaxBytes;
+        live_song_ = song;
+        live_loud_ = 0;
+        live_skip_ = song_clock_.running() ? 0 : Groove::kLeadJobs;
         export_state_ = 1;
+    }
+    // The song has come to its end: recorded until its last tail has died away (half a second of silence), 20 s at most. STOP ends it at once.
+    static constexpr uint32_t kLiveTailMost = 20000, kLiveTailQuiet = 48000u * 4u / 2u;
+    void end_live() { if (live_song_ && export_state_ == 1) live_tail_ = now_ ? now_ : 1; }
+    void watch_live() {
+        if (live_tail_ == 0) return;
+        if (export_state_ != 1) { live_tail_ = 0; return; }
+        const uint32_t since = now_ - live_tail_;
+        if (since < 500 || (since < kLiveTailMost && (export_bytes_ - live_loud_ < kLiveTailQuiet || groove_.dub_sounds()))) return;
+        live_tail_ = 0;
+        stop_export();
     }
     void live_entry(const enaga::files::Info &e) {
         if ((e.flags & ENAGA_FILE_FOLDER) || live_count_ >= int(kLiveNames) || e.size <= 44) return;
@@ -6100,7 +6126,7 @@ public:
         if (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D) {   // (let go: its group; held: the group reset)
             return;
         }
-        if (mode_ == kSongs && key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6) {
+        if (mode_ == kSongs && key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6 && !(key == ENAGA_KEY_F2 && func_)) {   // (FUNC + REC: there too, as everywhere)
             songs_key(key);
             return;
         }
@@ -7596,7 +7622,9 @@ public:
         if (chanson_on_) chanson_player_.render_add(left, right, int(frames), chanson_player_.rate_for(0.0f), 0.8f, 0.8f);
         if (preview_on_) preview_player_.render_add(left, right, int(frames), preview_player_.rate_for(0.0f), 0.7f, 0.7f);   // F4: a recording heard
         easydaw_sound_out(left, right, out, frames);   // (loops.ti.c)
-        if (export_state_ == 1) {                    // the WAV export: what comes out, as 16-bit
+        if (export_state_ == 1 && live_skip_ > 0) {  // (from the first beat on: its notes are heard that many jobs after PLAY)
+            if (job.clock.running) live_skip_ = live_skip_ - 1;
+        } else if (export_state_ == 1) {             // the WAV export: what comes out, as 16-bit
             int16_t pcm[2 * kJobFrames];
             const uint32_t n = frames < kJobFrames ? frames : kJobFrames;
             const float *src = chanson_rec_ ? in : out;   // the LOOPER's song: the microphone; else what comes out
@@ -7606,6 +7634,9 @@ public:
             }
             const uint32_t taken = export_.write(pcm, n * 4);
             export_bytes_ = export_bytes_ + taken;
+            int most = 0;
+            for (uint32_t i = 0; i < 2 * n; i++) { const int v = pcm[i] < 0 ? -pcm[i] : pcm[i]; most = v > most ? v : most; }
+            if (most > 3) live_loud_ = export_bytes_;   // (the last sound: end_live)
             if (taken < n * 4) export_dropped_ = export_dropped_ + 1;
         } else if (export_state_ == 2) {
             export_state_ = 3;                       // no more writes: the main context closes it
@@ -7736,7 +7767,7 @@ private:
         if (quiet_from_ == 0) return;
         if (song_clock_.running()) { quiet_from_ = 0; return; }
         const uint32_t since = now_ - quiet_from_;
-        if (since < kQuietMs || (since < kQuietMost && !groove_.sends_silent()) || (since < kQuietDub && groove_.dub_sounds())) {
+        if (live_tail_ || since < kQuietMs || (since < kQuietMost && !groove_.sends_silent()) || (since < kQuietDub && groove_.dub_sounds())) {
             if (quiet_played_ && now_ >= show_until_ && copy_state_ == kNoCopy && export_state_ == 0) show_text("SAUVE...");
             return;
         }
@@ -11330,6 +11361,10 @@ private:
     volatile int export_state_ = 0;            // 0 none, 1 recording, 2 to stop, 3 stopped (to close)
     float job_left_[kJobFrames], job_right_[kJobFrames];   // the job being computed (render_job)
     volatile uint32_t export_bytes_ = 0, export_dropped_ = 0;
+    volatile uint32_t live_loud_ = 0;          // (its last sound, in bytes)
+    volatile uint32_t live_skip_ = 0;          // jobs before the first beat
+    uint32_t live_tail_ = 0;                   // the song over, its tails being recorded: since when
+    bool live_song_ = false;
     char export_name_[48] = {};
     uint32_t export_done_until_ = 0;
     bool export_ok_ = false;

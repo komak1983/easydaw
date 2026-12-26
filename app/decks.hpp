@@ -91,7 +91,11 @@ public:
     }
     // Stopped: the other one is the one heard from the next job on (render_pending until on_air says so).
     void put_on_air(int which) { restart(); turn_to_ = which; }
-    void set_live(int track) { groove[on_air_].set_live_track(track); }
+    // Around a passage every track is computed ahead, the open one too (simon, 26 Dec: a little later under the hand rather than a click):
+    // whatever holds the main context then, what is left to do when due is the mix. ticks: how long before.
+    bool passing(uint32_t position, uint32_t ticks) const {
+        return (armed_ && !here_ && int32_t(at_ - position) < int32_t(ticks)) || (leaving_ >= 0 && jobs_ < kPassJobs);
+    }
 
     // ---- the one computing ----
     uint32_t parts_ready(bool begun) const {
@@ -99,9 +103,10 @@ public:
         return leaving_ < 0 || alone_ ? ready : ready & groove[leaving_].parts_ready(begun);
     }
     bool work_ahead(bool brief = false, uint32_t room = 0xffffffffu) {
-        if (groove[on_air_].work_ahead(brief, room)) return true;
-        // (nothing of the leaving one past its fade: it would be computed for nobody)
-        return leaving_ >= 0 && !alone_ && jobs_ == 0 && groove[leaving_].work_ahead(brief, room);
+        // The leaving one first: due before anything of the new one. Up to its bar only: past it, it would be computed for nobody. (Left
+        // until due, its tracks and the new one's fell on the same few blocks: 23 ms lost at a passage, simon's journal, 26 Dec.)
+        if (leaving_ >= 0 && !alone_ && groove[leaving_].work_ahead(brief, room, &last_)) return true;
+        return groove[on_air_].work_ahead(brief, room);
     }
     void send_wires(uint32_t block) { for (Groove &g : groove) g.send_wires(block); }   // audio()
     void set_brief(bool on) { for (Groove &g : groove) g.set_brief(on); }
@@ -127,6 +132,7 @@ public:
 
 private:
     static constexpr uint32_t kDrain = Groove::kLeadJobs;   // jobs until the new song's first notes are heard: the old one's tracks are computed no longer
+    static constexpr uint32_t kPassJobs = 12000 / kJobFrames;   // a quarter of a second after
     static constexpr uint32_t kFade = 1;               // the last of them, over which they fall silent (5 ms): two songs at once is more than the unit can do
     static constexpr uint32_t kLongest = 8 * 48000 / kJobFrames; // jobs: 8 s of tail at most (meet: 20 with a long DUB)
     static constexpr uint32_t kQuiet = 12000 / kJobFrames; // silent for a quarter of a second: gone
@@ -145,6 +151,7 @@ private:
                 alone_ = false, jobs_ = quiet_ = 0;
                 clean_ = true;
                 groove[leaving_].set_live_track(-1);
+                last_ = groove[leaving_].sequenced();
                 gain_ = 1.0f, young_ = Groove::kLeadJobs;
             }
         }
@@ -218,6 +225,7 @@ private:
         on_air_ = 1 - on_air_;
         alone_ = false, jobs_ = quiet_ = 0;
         groove[leaving_].set_live_track(-1);
+        last_ = groove[leaving_].sequenced();
         for (int d = 0; d < 2; d++) groove[d].set_own_tempo(tempo_[d]);
         tempo_due_ = tempo_[on_air_];
         gain_ = 1.0f, young_ = 0;
@@ -273,6 +281,7 @@ private:
     enaga::clock::Tick ticks_[2][kAheadTicks];
     uint32_t count_[2] = {};
     float l_[kJobFrames], r_[kJobFrames];
+    uint32_t last_ = 0;                                // the leaving one's tracks: computed up to there
 };
 
 }  // namespace easydaw

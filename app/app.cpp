@@ -931,12 +931,18 @@ public:
         if (t > 0.0f) enaga::clock::set_tempo(t);
         if (chain_on_ && decks_.on_air() == deck_at() && decks_.changes() != chain_changes_) chain_passed();   // (the next place, the same copy: no other groove)
         if (decks_.on_air() == deck_at() || filling_ || !desk_[1]) return;
+        // (the sound in between: the song read, compared, copied, some 700 KB of slow memory just as the new one begins)
         end_touches();
+        render_pending();
         stow();                                        // (what was changed in the one that left)
+        render_pending();
         set_down(*desk_[deck_at()]);
         deck_ok_[deck_at()] = true;
+        render_pending();
         take_up(decks_.on_air());
+        render_pending();
         forget_history();
+        render_pending();
         chain_passed();
     }
 
@@ -6552,7 +6558,7 @@ public:
             battery_at_ = ms ? ms : 1;
             const int level = enaga::system::battery();
             const bool low = level >= 0 && level <= 1;
-            if (low && !battery_low_) { keep_song(); show_text("PILES FAIBLES: SAUVE"); show_until_ = ms + 5000; }
+            if (low && !battery_low_) { lg("W", int(now_ / 100)), lg(" PILES", level), lg_end(); keep_song(); show_text("PILES FAIBLES: SAUVE"); show_until_ = ms + 5000; }
             battery_low_ = low;
         }
         {   // the tick while the song is empty, and a bar more once the first note is in (simon: time to finish recording it)
@@ -6560,7 +6566,7 @@ public:
             if (running && !empty && metro_was_empty_) metro_until_ = ms + uint32_t(240000.0f / clock_tempo()) + 1;   // (the 16 STEPs)
             if (!running) metro_until_ = ms;
             metro_was_empty_ = running && empty;
-            groove_.set_live_track(track_);                    // (the two chains: its pads and knobs at once)
+            groove_.set_live_track(decks_.passing(song_clock_.state().position, uint32_t(clock_tempo() * float(ENAGA_CLOCK_PPQN) * (0.2f / 60.0f))) ? int(Groove::kAllAhead) : track_);                    // (the two chains: its pads and knobs at once)
             groove_.set_metronome(running && (empty || int32_t(metro_until_ - ms) > 0), beat_steps());
         }
         copy_some();   // a tick to play along, the song empty
@@ -7770,6 +7776,7 @@ private:
             kept_changes_ = changes_, kept_look_ms_ = now_;
             groove_.save_to(now, tempo_);
             if (look_part_ >= 0 && look_into_ == &now_song_) begin_look();   // (the undo list's look was using it: from its start)
+            if (shelf_held()) render_pending();        // (stow, a passage of the song)
         }
         const bool same = !look || same_bytes(&now, &saved_, sizeof now);
         const bool blocks = groove_.blocks_used() && (!song_clock_.running() || shelf_held()) && (!same || groove_.blocks_serial() != blocks_serial_);
@@ -11039,7 +11046,7 @@ private:
         lg_end();
         log_chips();
         const uint32_t clicks = ahead_.clicks();       // P: how many blocks were lost since, the song, the screen, its group open
-        if (clicks > log_clicks_) lg("P", int(now_ / 100)), lg(" +", int(clicks - log_clicks_)), lg(" M", slot() + 1), lg(" m", int(mode_)), lg(" B", bank_), lg(" TRK", track_ + 1), lg(" TT=", int(avg + 0.5f)), lg(" MAX", int(load_top_ / 10)), lg_end();
+        if (clicks > log_clicks_) lg("P", int(now_ / 100)), lg(" +", int(clicks - log_clicks_)), lg(" M", slot() + 1), lg(" m", int(mode_)), lg(" B", bank_), lg(" TRK", track_ + 1), lg(" TT=", int(avg + 0.5f)), lg(" MAX", int(load_top_ / 10)), lg(" PL", int(chain_on_ ? chain_place_ + 1 : 0)), lg(" CH", int(decks_.changes())), lg(" PILES", enaga::system::battery()), lg_end();   // (the place of the song, its passages so far, the batteries 0-4)
         log_clicks_ = clicks;                          // (F3's CLR: from 0 again)
         load_top_ = 0;
         groove_.clear_peaks();

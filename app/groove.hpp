@@ -2313,9 +2313,10 @@ private:
   public:
     void set_chains(bool on) { chains_ = on; }        // before the first render
     void set_live_track(int track) { live_track_ = track; }   // main context: the track open
+    static constexpr int kAllAhead = -2;               // (as that track: none, not even one just played: a passage of the song, simon, 26 Dec)
     // In the time left once every job filed is computed: one track, two jobs ahead. False: nothing to do.
     // brief: from audio(), one job, and only a track whose job fits in `room` (cycles).
-    bool work_ahead(bool brief = false, uint32_t room = 0xffffffffu);
+    bool work_ahead(bool brief = false, uint32_t room = 0xffffffffu, const uint32_t *until = nullptr);   // (until: nothing from there on, sequenced()'s count)
     // The parts of the next job (its first one computed already: begun) that are ready: the tracks ahead (a bit a part).
     uint32_t parts_ready(bool begun) const;
     // Mode song, the song that has left: `dry` (gliding, 0 at the end) what is still heard of its tracks; then ring_out() alone:

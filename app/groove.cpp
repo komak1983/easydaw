@@ -5022,21 +5022,22 @@ void Groove::next_job() {
 // From audio() (brief), a track whose job doesn't fit in what is left of the block is left to the main context: a job is four
 // blocks of sound, one heavy track (the PIANO, chords) took a block and a half and Enaga played three silent (simon's
 // journals, 25 Dec: +3, +3, +3).
-bool Groove::work_ahead(bool brief, uint32_t room) {
+bool Groove::work_ahead(bool brief, uint32_t room, const uint32_t *until) {
     if (!chains_) return false;
-    const bool drums_live = live_track_ == kDrums || touched_[kDrums] > 0;
+    const uint32_t last = until ? *until : halves_;
+    const bool hands = live_track_ != kAllAhead, drums_live = live_track_ == kDrums || (hands && touched_[kDrums] > 0);
     for (int begun = 1; begun >= 0; begun--)
         for (int k = 0; k < kTrackCount; k++) {
             const int t = mix_order_[k];
             // (two jobs at once; one alone for audio(), two could be longer than its block, then one more to be even again)
-            const uint32_t at = done_[t], jobs = brief || at / kJobHalves % 2 != 0 ? 1 : 2, end = at + jobs * kJobHalves;
-            if (int32_t(at - playing_) <= 0 || int32_t(halves_ - end) < 0) continue;
-            if (t == live_track_ || touched_[t] > 0 || (brief && (t == kDrums || job_cost_[t] > room))) continue;
+            const uint32_t at = done_[t], jobs = brief || at / kJobHalves % 2 != 0 || (until && int32_t(last - at) < int32_t(2 * kJobHalves)) ? 1 : 2, end = at + jobs * kJobHalves;
+            if (int32_t(at - playing_) <= 0 || int32_t(last - end) < 0) continue;
+            if (t == live_track_ || (hands && touched_[t] > 0) || (brief && (t == kDrums || job_cost_[t] > room))) continue;
             const bool ducks = t != kDrums && (strip_now(t, kDuck) != 0 || pump_[t] != 0.0f);
             const uint32_t turn = ducks && !drums_live ? 0u : uint32_t(k) & 1u;   // (the drums are first: those under them just after)
             const bool first = (at / (2 * kJobHalves) & 1u) == turn;
             if (first == (begun != 0)) continue;
-            if (first && int32_t(halves_ - end) < int32_t(2 * kJobHalves) && int32_t(at - playing_) > int32_t(kJobHalves)) continue;
+            if (!until && first && int32_t(halves_ - end) < int32_t(2 * kJobHalves) && int32_t(at - playing_) > int32_t(kJobHalves)) continue;
             // A voice whose FLOU the chip hasn't done yet: another track meanwhile, not a wait (2.6 points of it), while there is time.
             if (is_voice(t) && int32_t(at - playing_) > int32_t(2 * kJobHalves) && !chip_blur_[voice_slot(t)].ready(kJobFrames + 1)) continue;
             const uint32_t from = cycles();

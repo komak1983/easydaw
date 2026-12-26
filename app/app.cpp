@@ -5469,6 +5469,7 @@ public:
         pad_down_[row] = true;
         pad_since_[row] = now_;
         if (on_chain() && chain_pad(row)) return;
+        if (on_chain() && song_held_ >= 0) song_pads();   // (a TRK held: the pads are that track's from now on)
         import_at_ = -1;
         if (mode_ == kChoosePad) { sample_pad(row); return; }
         if (mode_ == kSampling && taking_) { take_pad(row); return; }   // the LOOPER: the next take
@@ -5503,7 +5504,7 @@ public:
             return;
         }
         pad_track_[row] = track_;
-        if (on_chain()) { held_[row].active = false; groove_.hit(track_, row, velocity); return; }   // (played over the song, never recorded)
+        if (on_chain()) { held_[row].active = false; if (track_ != kVoice3 || !groove_.loop_turning(row)) groove_.hit(track_, row, velocity); return; }   // (played over the song, never recorded)
         if (track_ == kVoice3 && song_clock_.running() && groove_.loop_turning(row)) { held_[row].active = false; return; }   // going round already: only chosen, never out of time
         played_ = {track_, row, velocity, now_, 0};   // the last note played: a STEP tapped next keeps its touch
         groove_.hit(track_, row, velocity);
@@ -5655,7 +5656,7 @@ public:
     // The keys with a short and a long press (REC, the pencil): the short one done when let go, the long one once held
     // kLongMs (update). A TRK pad held as long opens its track's settings. The menu key (help) and the house (the
     // songs) have one use each, done when let go.
-    bool two_ways(int key) const { return key == ENAGA_KEY_F2 || key == ENAGA_KEY_F3 || key == ENAGA_KEY_F4 || key == ENAGA_KEY_F8 || (key == ENAGA_KEY_F7 && !on_chain() && !simple()); }
+    bool two_ways(int key) const { return key == ENAGA_KEY_F2 || key == ENAGA_KEY_F3 || key == ENAGA_KEY_F4 || key == ENAGA_KEY_F8 || (key == ENAGA_KEY_F7 && !simple()); }
     // The knobs' mode on the base screen: PISTE (the track's groups) or SYNTHESE (the note's sound), kept until another key; TRK touched
     // or held = PISTE, a note touched = SYNTHESE.
     void track_menu() {
@@ -5743,6 +5744,7 @@ public:
         case ENAGA_KEY_F7:                     // GLOBAL, the song's settings; again: back (there TRK mutes, held soloes, simon)
             show_until_ = now_;                // (what holding it does: not over GLOBAL)
             if (mode_ == kHelp) { mode_ = help_back_; break; }
+            if (on_chain()) { chain_autos_key(false); break; }
             if (autos_shown()) { autos_close(); break; }
             if (mode_ == kOverview) mode_ = kPlaying;
             else { leave_sampling(); mode_ = kOverview, line_ = kSongLine; }
@@ -5772,7 +5774,7 @@ public:
             break;
         case ENAGA_KEY_F7:                     // F7 held: the AUTOMATIONS
             if (mode_ == kHelp) mode_ = help_back_;
-            autos_open();
+            if (on_chain()) chain_autos_key(true); else autos_open();
             break;
         case ENAGA_KEY_F8:                     // the pencil held: the song's recorded sounds
             if (mode_ == kSounds) mode_ = kPlaying;
@@ -5892,7 +5894,7 @@ public:
         }
         if (two_ways(key) && !func_ && !(key == ENAGA_KEY_F2 && (mode_ == kSampling || mode_ == kChoosePad))) {
             if (down && ((key == ENAGA_KEY_F2 && mic_here()) || key == ENAGA_KEY_F8 || key == ENAGA_KEY_F7 || key == ENAGA_KEY_F4)) {   // what holding it does, while it is held
-                show_text(key == ENAGA_KEY_F2 ? "TIENS: MICRO" : key == ENAGA_KEY_F4 ? "TIENS: MODE SIMPLE" : key == ENAGA_KEY_F7 ? (autos_shown() ? "RETOUR" : "TIENS: AUTOMATIONS") : "TIENS: SONS");
+                show_text(key == ENAGA_KEY_F2 ? "TIENS: MICRO" : key == ENAGA_KEY_F4 ? "TIENS: MODE SIMPLE" : key == ENAGA_KEY_F7 ? (autos_shown() || (on_chain() && song_lines_) ? "RETOUR" : "TIENS: AUTOMATIONS") : "TIENS: SONS");
                 show_until_ = now_ + kLongMs;
             }
             if (!down && !key_long_[key]) short_press(key);
@@ -5912,7 +5914,7 @@ public:
             if (key == ENAGA_KEY_F4 || key == ENAGA_KEY_F7 || key == ENAGA_KEY_F8) { if (down) mode_ = help_back_; }
             else if (key != ENAGA_KEY_F3 && key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6 && key != ENAGA_KEY_F2) return;
         }
-        // (F7 in the song goes to chain_key; MODE SIMPLE has its own)
+        // (F7 in the song: chain_autos_key; MODE SIMPLE has its own)
         if (key == ENAGA_KEY_F7) {   // F7: the song's settings, GLOBAL (again: back). There, TRK mutes, held soloes (simon:
             if (!down) return;       // only in GLOBAL; F7 held + TRK is gone)
             if (mode_ == kOverview) mode_ = kPlaying;
@@ -8631,8 +8633,8 @@ private:
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+{}: DOUBLER", "CLR: EFFACER",
             "VALUE: SON ICONE", "VALUE*NOM", "  STEP, PADS: LETTRES", "  OCTAVE+: CHIFFRES", "  }: ESPACE", "  CLR: EFFACE", "  OK: GARDER", "REC: EXPORTER", "  UN WAV PAR PISTE", "  + LE MIX", "SOUS ECRAN &:PRISES", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  TRK+STOP: MUET", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE*NOM", "  DOSSIER + TRK7:", "  DANS LE LOOPER", nullptr};
         static const char *const kChainH[] = {"SONG (F4)", "DES MORCEAUX DE SUITE", "STEP: UNE PLACE", "A: QUEL MORCEAU ICI", "  (SA COPIE A ELLE)", "B: COMBIEN DE FOIS", "C: SON ENTREE", "D: SA SORTIE", "OK: ENTRER DEDANS", "  F4: REMONTER",
-            "OK SUR VIDE: NOUVEAU", "VALUE: SONG 1 A 16", "  VALUE*SON NOM", "QUAND LA SONG JOUE:", "  TRK: COUPE, REMET", "  A-D: GLOBAL", "  TRK TENU: SES A-D", "  ET VALUE SON VOLUME", "  REC: TOUT EST GARDE", "STEP TENU: TRK, PADS", "  COUPE PISTES, BLOCS", "  C, D: LONGUEURS",
-            "B-D POUSSE: PASSAGE", "  PLAY: L'ECOUTER", "  {}: FIN OU DEBUT", "  HAUT/BAS: UN AUTRE", "F7: AUTOMATIONS", "  TRK: CELLES DE", "  CETTE PISTE", "CLR*OTE LA PLACE", "CLR=VIDE LA SONG", "  $  : LES 5 ICI", "CLR TENU + STEP:", "  PLACE PAR DEFAUT", "  + BOUTON: SON $", nullptr};
+            "OK SUR VIDE: NOUVEAU", "VALUE: SONG 1 A 16", "  VALUE*SON NOM", "QUAND LA SONG JOUE:", "  TRK: COUPE, REMET", "  A-D: GLOBAL", "  TRK TENU: SES A-D", "  ET VALUE SON VOLUME", "  ET SES NOTES (PADS)", "  REC: TOUT EST GARDE", "STEP TENU: TRK, PADS", "  COUPE PISTES, BLOCS", "  C, D: LONGUEURS",
+            "B-D POUSSE: PASSAGE", "  PLAY: L'ECOUTER", "  {}: FIN OU DEBUT", "  HAUT/BAS: UN AUTRE", "F7: AUTOMATIONS", "  TRK: SA PISTE", "F7=CELLES D'UNE PLACE", "  OK: OUVRE UNE LIGNE", "  REC+PLAY, VALUE:", "  REDESSINE SON $", "CLR*OTE LA PLACE", "CLR=VIDE LA SONG", "  $  : LES 5 ICI", "CLR TENU + STEP:", "  PLACE PAR DEFAUT", "  + BOUTON: SON $", nullptr};
         static const char *const kChainF[] = {"FUNC (SONG)", "HAUT: COPIE LA PLACE", "BAS: LA COLLE", "  (OU LE MORCEAU PRIS", "  DANS UNE LISTE)", "{} &: DOUBLE A COTE", "VALUE: TEMPO", "CLR: ANNULER", "OK: REFAIRE", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: SES REGLAGES",
             "CLR: EFFACER", "CRAYON: RETOUR", nullptr};
@@ -9261,7 +9263,7 @@ private:
         case kAskOwn: q = ask_row_ < 0 ? "OTER TES SONS ?" : "OTER TON SON ?"; break;
         case kAskKit: q = kit_all_ ? "REMPLACER TES SONS ?" : "REMPLACER TON SON ?"; break;
         case kAskPassage: q = "PASSAGE PAR DEFAUT ?", more = "(ET SES PISTES)"; break;
-        case kAskPlaceAutos: q = "OTER LES $  ICI ?", more = "(CES 4 REGLAGES)"; break;
+        case kAskPlaceAutos: q = "OTER LES $  ICI ?", more = song_lines_ == 1 ? "(TOUTE LA PLACE)" : "(TOUTE LA LIGNE)"; break;
         case kAskAutos: q = ask_row_ < 0 ? "VIDER LES 8 LIGNES ?" : "VIDER CETTE LIGNE ?", autos_asked(gives), more = gives; break;
         case kAskChain: q = "VIDER LA SONG ?", more = "LES MORCEAUX RESTENT"; break;
         default: break;

@@ -459,6 +459,7 @@
         rec_lanes_ = 0, rec_cuts_ = 0;
         for (SongHand &h : song_hand_) h = SongHand();
         tempo_go_ = SongHand();
+        song_last_ = -1;                               // (nothing turned yet: nothing to say)
         groove_.set_place_blocks(chain_.places[a].blocks);
         groove_.reset_playhead();
         chain::Playing p = playing_of(groove_, a, -1);
@@ -750,6 +751,55 @@
     void chain_moved(int by) {
         chain_at_ = (chain_at_ + by + chain::kPlaces) % chain::kPlaces;
     }
+    // F7: what the song does all along (again: back); held, one place's own, as the AUTOMATIONS of a morceau: 8 lines, OK opens one, VALUE draws it again.
+    int song_lines_ = 0;                               // 0 all along, 1 the place's 8 lines, 2 the line chosen (lane_track_), one by one (chain_knob_)
+    static constexpr int kSongRows = chain::kKnobs + 1, kSongExtra = chain::kKnobs;   // (the last: the track's cuts, or the song's TEMPO)
+    void chain_autos_key(bool held) {
+        pick_settle();
+        if (chain_knob_ == kSongExtra) chain_knob_ = 0;
+        if (chain_view_ == kChainAutos && (!held || song_lines_)) { chain_view_ = autos_back_, song_lines_ = 0, lane_track_ = -1; return; }
+        if (chain_view_ != kChainAutos) autos_back_ = chain_view_, chain_view_ = kChainAutos, lane_track_ = -1;   // (from the passage's window: it goes on, F7 again comes back to it)
+        song_lines_ = held;
+        if (!held) return;
+        show_until_ = 0;
+        if (song_plays()) chain_at_ = chain_place_;
+        else if (!place().slot && !chain_.empty()) chain_at_ = chain_.next(chain_at_, true);
+    }
+    int song_line() const { for (int i = 0; i < kTrackCount; i++) if (kTrackOrder[i] == lane_track_) return i; return kSongLine; }
+    bool song_lines_key(int key) {                     // the arrows and OK there
+        switch (key) {
+        case ENAGA_KEY_UP: case ENAGA_KEY_DOWN: {
+            const int by = key == ENAGA_KEY_UP ? -1 : 1;
+            if (song_lines_ == 2) { chain_knob_ = (chain_knob_ + by + kSongRows) % kSongRows; return true; }
+            const int i = (song_line() + by + kSongLine + 1) % (kSongLine + 1);
+            lane_track_ = i == kSongLine ? -1 : int(kTrackOrder[i]);
+            return true;
+        }
+        case ENAGA_KEY_LEFT: case ENAGA_KEY_RIGHT: {   // the place before, the next one
+            const int to = key == ENAGA_KEY_LEFT ? chain_.before(chain_at_, true) : chain_.next(chain_at_, true);
+            if (to >= 0) chain_at_ = to;
+            return true;
+        }
+        case ENAGA_KEY_OK:
+            if (!place().slot) { show_text("PLACE VIDE"); return true; }
+            song_lines_ = 3 - song_lines_, chain_knob_ = 0;
+            for (int r = kSongRows - 1; r >= 0 && song_lines_ == 2; r--) if (song_row_any(lane_owner(), r, chain_at_)) chain_knob_ = r;   // (the first that moves)
+            return true;
+        default: return false;
+        }
+    }
+    bool song_row_any(int owner, int row, int at) const {
+        if (row < kSongExtra) return chain_.tracks.used[at] >> (owner * chain::kKnobs + row) & 1u;
+        return owner < kTrackCount ? chain_.tracks.has_cuts(at, uint8_t(1u << owner)) : chain_.has_auto(chain::kTempo, at);
+    }
+    // VALUE on a line opened: the curve chosen drawn again where the song is, REC on. Let go, what it had goes on (hand_back).
+    void song_draw_turn(int delta) {
+        if (!recording_ || !song_plays()) { show_text("REC+PLAY, PUIS VALUE"); return; }
+        if (chain_at_ != chain_place_) { show_text("UNE AUTRE PLACE JOUE"); return; }
+        if (chain_knob_ < kSongExtra) song_turn(lane_owner(), chain_knob_, delta);
+        else if (lane_track_ < 0) chain_tempo_turn(delta);
+        else if (groove_.silent(lane_track_) != (delta < 0)) song_cut(lane_track_, delta < 0);   // (left cut, right heard)
+    }
     // What STEP, passage and grid do not decide alone: true if the key was the song's.
     bool chain_key(int key, bool down) {
         if (down) pick_settle();
@@ -774,12 +824,6 @@
             if (ready_on_) { ready_on_ = false; show_text("PLAY ANNULE"); return true; }
             chain_at_ = chain_.next(-1, false) < 0 ? 0 : chain_.next(-1, false);   // (STOP again: back to the first)
             return false;
-        }
-        if (key == ENAGA_KEY_F7) {
-            if (chain_view_ == kChainAutos) chain_view_ = autos_back_;
-            else autos_back_ = chain_view_, chain_view_ = kChainAutos;   // (from the passage's window: it goes on, F7 again comes back to it)
-            lane_track_ = -1;
-            return true;
         }
         if (func_) {
             const int at = chain_at_;
@@ -818,6 +862,7 @@
             default: return false;
             }
         }
+        if (song_lines_ && chain_view_ == kChainAutos && song_lines_key(key)) return true;
         switch (key) {
         case ENAGA_KEY_LEFT: case ENAGA_KEY_RIGHT:
             if (chain_view_ == kChainPass) chain_side_ = key == ENAGA_KEY_RIGHT ? 1 : 0;
@@ -897,7 +942,7 @@
         if (!on_chain() || !key_held_[ENAGA_KEY_CLR]) { chain_clr_down_ = false; return; }
         if (!chain_clr_down_ || chain_clr_used_ || now_ - chain_clr_since_ < kClrLongMs) return;
         chain_clr_used_ = true, ask_bank_ = -1;
-        if (chain_view_ == kChainAutos) { if (chain_lanes_any()) ask(kAskPlaceAutos); else show_text("PAS D'AUTOMATION ICI"); }
+        if (chain_view_ == kChainAutos) { if (song_lines_ == 1 ? chain_.any_auto(chain_at_) : chain_lanes_any()) ask(kAskPlaceAutos); else show_text("PAS D'AUTOMATION ICI"); }
         else if (chain_view_ == kChainPass) ask(kAskPassage);
         else if (!chain_.empty()) ask(kAskChain);
         else show_text("RIEN A EFFACER");
@@ -906,10 +951,10 @@
     void chain_clr_step() {
         chain_step_used_ = true;
         if (!place().slot) { show_text("PLACE VIDE"); return; }
-        if (chain_view_ == kChainAutos && !chain_lanes_any()) { show_text("PAS D'AUTOMATION ICI"); return; }
+        if (chain_view_ == kChainAutos && !(song_lines_ == 1 ? chain_.any_auto(chain_at_) : chain_lanes_any())) { show_text("PAS D'AUTOMATION ICI"); return; }
         if (chain_view_ == kChainPass) { chain_answer(kAskPassage); return; }
         chain_edit();
-        if (chain_view_ == kChainAutos) { chain_lanes_off(); said("$  OTEES", "TOUT CE QUI EST ICI", true); return; }
+        if (chain_view_ == kChainAutos) { if (song_lines_ == 1) song_all_off(); else chain_lanes_off(); said("$  OTEES", "TOUT CE QUI EST ICI", true); return; }
         const chain::Place made;
         chain::Place &p = place();
         const uint8_t slot = p.slot;
@@ -931,11 +976,26 @@
         rec_lanes_ &= ~(uint64_t(1) << l);
         chain_.tracks.clear(l, at);
     }
-    void chain_lanes_off() {
-        for (int k = 0; k < chain::kKnobs; k++) chain_lane_clear(lane_owner() * chain::kKnobs + k, chain_at_);
-        if (lane_track_ >= 0) chain_.tracks.clear_cuts(chain_at_, uint8_t(1u << lane_track_));
-        else for (int8_t &v : chain_.autos[chain::kTempo][chain_at_]) v = chain::kNone;
+    void chain_lanes_off() { for (int r = 0; r < kSongRows; r++) song_row_clear(lane_owner(), r, chain_at_); }
+    void song_row_clear(int owner, int row, int at) {
+        if (row < kSongExtra) { chain_lane_clear(owner * chain::kKnobs + row, at); return; }
+        if (owner < kTrackCount) { chain_.tracks.clear_cuts(at, uint8_t(1u << owner)), rec_cuts_ &= uint8_t(~(1u << owner)); return; }
+        tempo_go_.until = 0, tempo_go_.point = -1;
+        for (int8_t &v : chain_.autos[chain::kTempo][at]) v = chain::kNone;
     }
+    void song_all_off() {                              // the place's 8 lines
+        for (int o = 0; o < chain::kOwners; o++) { for (int r = 0; r < kSongRows; r++) song_row_clear(o, r, chain_at_); render_pending(); }
+    }
+    void song_lines_clr() {                            // CLR once: the line, or the curve, chosen
+        const int owner = lane_owner();
+        if (song_lines_ == 1 ? !chain_lanes_any() : !song_row_any(owner, chain_knob_, chain_at_)) { show_text("PAS D'AUTOMATION ICI"); return; }
+        chain_edit();
+        if (song_lines_ == 1) { chain_lanes_off(); said(lane_track_ >= 0 ? kTrackNames[lane_track_] : "GLOBAL", "$  OTEES ICI", true); return; }
+        const char *const name = song_row_name(owner, chain_knob_, chain_at_);
+        song_row_clear(owner, chain_knob_, chain_at_);
+        said(name, "$  OTEE ICI", true);
+    }
+    const char *song_row_name(int owner, int row, int at) { return row < kSongExtra ? lane_name(owner * chain::kKnobs + row, at) : owner < kTrackCount ? "MUET" : "TEMPO"; }
     void chain_lane_off(int l) {                       // that one, at the place shown or playing; what the hand holds over it too
         const bool plays = song_plays();
         const int at = plays ? chain_place_ : chain_at_;
@@ -962,6 +1022,7 @@
             said(kPassKnobs[within(chain_knob_, 0, 3)], "PAR DEFAUT", true);
             return;
         }
+        if (chain_view_ == kChainAutos && song_lines_) { song_lines_clr(); return; }
         if (chain_view_ == kChainAutos) { chain_lane_off(lane_owner() * chain::kKnobs + chain_knob_); return; }
         if (song_plays() && chain_step_ < 0 && song_last_ >= 0) { chain_lane_off(song_last_); return; }   // (playing: the knob turned last)
         if (chain_on_ && chain_at_ == chain_place_) { show_text("ELLE JOUE"); return; }
@@ -981,7 +1042,7 @@
             said("PASSAGE", "PAR DEFAUT", true);
         } else if (what == kAskPlaceAutos) {
             chain_edit();
-            chain_lanes_off();
+            if (song_lines_ == 1) song_all_off(); else chain_lanes_off();
             said("$  OTEES", "TOUT CE QUI EST ICI", true);
         } else if (what == kAskChain) {
             if (chain_on_) { show_text("STOP D'ABORD"); return; }
@@ -997,6 +1058,8 @@
     bool song_held_used_ = false;
     uint32_t song_held_at_ = 0;
     int song_owner_held() const { return song_held_ >= 0 ? int(kTrackOrder[song_held_]) : -1; }
+    // The lower pads play a track over the song, never kept (simon, 26 Dec): the one whose TRK was held last. At the next morceau, that track of it.
+    void song_pads() { track_ = song_owner_held(), song_held_used_ = true; }
     bool song_plays() const { return chain_on_ && song_clock_.running() && chain_place_ >= 0; }
     void chain_trk(int i) {
         const int t = kTrackOrder[i];
@@ -1013,13 +1076,15 @@
             return;
         }
         if (chain_view_ == kChainAutos) {              // whose lines: its A-D (again: GLOBAL's)
-            lane_track_ = lane_track_ == t ? -1 : t, chain_turned_ = 0;
+            lane_track_ = lane_track_ == t && !song_lines_ ? -1 : t, chain_turned_ = 0;
+            if (song_lines_) song_lines_ = 1;
             return;
         }
         song_held_ = i, song_held_used_ = false, song_held_at_ = now_;
     }
     void chain_trk_up(int i) {
         if (song_held_ != i) return;
+        if (now_ - song_held_at_ >= kLongMs && on_chain()) song_pads();
         song_held_ = -1;
         if (song_held_used_ || now_ - song_held_at_ >= kLongMs || !on_chain()) return;
         const int t = kTrackOrder[i];
@@ -1126,6 +1191,7 @@
             chain_step_used_ = true;
             if (clr_turned_ != encoder) {
                 clr_turned_ = encoder;
+                if (chain_view_ == kChainAutos && song_lines_) { if (encoder < 4 || song_lines_ == 1) chain_knob_ = encoder; const int was = song_lines_; song_lines_ = 2, song_lines_clr(), song_lines_ = was, clr_turned_at_ = now_; return; }
                 const int owner = song_owner_held() >= 0 ? song_owner_held() : chain_view_ == kChainAutos ? lane_owner() : song_plays() ? int(chain::kGlobal) : -1;
                 if (owner >= 0 && place().slot) song_held_used_ = true, chain_knob_ = encoder, chain_lane_off(owner * chain::kKnobs + encoder);
                 else show_text("PAS D'AUTOMATION ICI");
@@ -1139,9 +1205,13 @@
         // Playing, A-D and VALUE are the song's hand on what is heard: GLOBAL's, or the track's held (simon). A STEP held: that place's, as when stopped.
         // The passage's window keeps its own four, but with REC on.
         if (song_held_ >= 0) {
-            song_held_used_ = true;
+            song_pads();
             if (song_plays()) song_turn(song_owner_held(), encoder, delta); else show_text("PLAY D'ABORD");
             return;
+        }
+        if (chain_view_ == kChainAutos && song_lines_) {
+            if (song_plays() && chain_at_ != chain_place_) { show_text("UNE AUTRE PLACE JOUE"); return; }
+            if (song_lines_ == 2 && encoder == 4) { song_draw_turn(delta); return; }
         }
         if (chain_view_ == kChainAutos) { chain_knob_ = encoder, chain_turned_ = now_ ? now_ : 1; song_turn(lane_owner(), encoder, delta); return; }
         if (song_plays() && chain_step_ < 0 && (chain_view_ == kChainGrid || recording_ || encoder == 4)) { song_turn(chain::kGlobal, encoder, delta); return; }

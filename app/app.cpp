@@ -7718,7 +7718,7 @@ private:
     // STOP: the echoes and the reverbs still sound, and a file holds the main context for longer than the sound computed ahead: they
     // were cut (simon, 25 Dec: a big jump at STOP). Nothing goes to the card, the journal neither, before kQuietMs and their end,
     // kQuietMost at most. PLAY before that: all of it at the next STOP. Another song, the app left: at once (keep_song).
-    // DUB on a time over a half dies away over three bars: until its end, kQuietDub at most.
+    // DUB rings for nearly two bars and 3 s more after the last turn (over a half, for longer): until its end, kQuietDub at most.
     static constexpr uint32_t kQuietMs = 1000, kQuietMost = 4000, kQuietDub = 12000;
     void keep_later(bool played) {
         quiet_played_ = quiet_played_ || played;
@@ -7729,7 +7729,7 @@ private:
         if (quiet_from_ == 0) return;
         if (song_clock_.running()) { quiet_from_ = 0; return; }
         const uint32_t since = now_ - quiet_from_;
-        if (since < kQuietMs || (since < kQuietMost && !groove_.sends_silent()) || (since < kQuietDub && groove_.dub_repeat() > 0.0f)) {
+        if (since < kQuietMs || (since < kQuietMost && !groove_.sends_silent()) || (since < kQuietDub && groove_.dub_sounds())) {
             if (quiet_played_ && now_ >= show_until_ && copy_state_ == kNoCopy && export_state_ == 0) show_text("SAUVE...");
             return;
         }

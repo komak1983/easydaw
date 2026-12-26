@@ -1945,8 +1945,9 @@ public:
     // No note on any track: while it plays, a soft tick on each beat (set by the app; it stops with the first note).
     bool empty() const;
     // Nothing left in the song's reverb, DUB or a FLOU: what they do can change hands without a cut (the chips woken).
-    // (DUB: the chip's own when it is awake. The echo too: simon, 25 Dec, every tail heard to its end before the card is written.)
-    bool sends_silent() const { return verb_heard_ == 0 && echo_tail_ == 0 && (chips::second_ok() ? chip_dub_.asleep() : dub_fx_.asleep()) && voice_blur_tail_[0] + voice_blur_tail_[1] + voice_blur_tail_[2] == 0; }
+    bool dub_sounds() const { return !(chips::second_ok() ? chip_dub_.asleep() : dub_fx_.asleep()); }
+    // (The echo too: simon, 25 Dec, every tail heard to its end before the card is written.)
+    bool sends_silent() const { return verb_heard_ == 0 && echo_tail_ == 0 && !dub_sounds() && voice_blur_tail_[0] + voice_blur_tail_[1] + voice_blur_tail_[2] == 0; }
     // `beat`: how many STEPs a beat lasts, 4 to a bar (MODE SIMPLE, its STEPs eighths: 2).
     void set_metronome(bool on, int beat = 4) { metro_beat_ = uint8_t(beat); metronome_ = on; }
     void set_octave(int track, int o) { octave_[track] = int8_t(o < -kOctaveMax ? -kOctaveMax : o > kOctaveMax ? kOctaveMax : o); }

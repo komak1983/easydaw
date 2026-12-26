@@ -863,8 +863,8 @@
             "CLR TENU + BOUTON:", "  ENLEVE SON $", nullptr};
         static const char *const kSoundS[] = {"INSTRUMENT (F8)", "HAUT/BAS: UN PAR UN", "PAD: L'ECOUTER", "OK: LE CHOISIR", "KEY: SON ENREGISTRE", "  A ENVERS  B DEBUT", "  C FIN  D HAUTEUR", nullptr};
         static const char *const kSongsS[] = {"MORCEAUX (F4)", "STEP: OUVRIR", "{}: PAGE", "VALUE: SON ICONE", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+{}: DOUBLER", "CLR: EFFACER", "SOUS ECRAN &:SONG", nullptr};
-        static const char *const kSongS[] = {"SONG (F4)", "DES MORCEAUX DE SUITE", "STEP: UNE PLACE", "A: QUEL MORCEAU ICI", "B: COMBIEN DE FOIS", "C: SON ENTREE", "D: SA SORTIE", "STEP TENU + C, D:", "  LEUR DUREE", "OK: OUVRE SA COPIE", "CLR: OTE LA PLACE", "CLR TENU + STEP:", "  PLACE PAR DEFAUT", "VALUE: SONG 1 A 4", "QUAND LA SONG JOUE:",
-            "  TRK: COUPE, REMET", "  A-D: GLOBAL", "  TRK TENU: SES A-D", "  ET VALUE SON VOLUME", "  ET SES NOTES (PADS)", nullptr};
+        static const char *const kSongS[] = {"SONG (F4)", "DES MORCEAUX DE SUITE", "STEP: UNE PLACE", "A: QUEL MORCEAU ICI", "A LA FIN, A GAUCHE:", "  LOOP, SANS FIN", "B: COMBIEN DE FOIS", "C: SON ENTREE", "D: SA SORTIE", "STEP TENU + C, D:", "  LEUR DUREE", "OK: OUVRE SA COPIE", "CLR: OTE LA PLACE", "CLR TENU + STEP:", "  PLACE PAR DEFAUT", "VALUE: SONG 1 A 4", "QUAND LA SONG JOUE:",
+            "  TRK: COUPE, REMET", "  PLAY: TOUT SE JOUE", "  A-D: GLOBAL", "  TRK TENU: SES A-D", "  ET VALUE SON VOLUME", "  ET SES NOTES (PADS)", nullptr};
         if (help_back_ == kSongs) return songs_page_ == 2 ? kSongS : kSongsS;
         if (help_back_ == kOverview) return kGlobalS;
         if (help_back_ == kTrack) return kSoundS;

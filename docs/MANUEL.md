@@ -659,7 +659,8 @@ Sur la ligne `GLOBAL`, `VALUE` règle l'ampleur de **toutes les automations**, c
 |---|---|
 | `STEP 1-16`, flèches | choisir une place |
 | `A` **MORCEAU** | lequel des 64, avec son tempo |
-| `B` **FOIS** | combien de fois de suite (1 à 16) ; sur la place vide après la dernière : `FIN: STOP` ou `FIN: EN BOUCLE` |
+| `B` **FOIS** | combien de fois de suite (1 à 16) |
+| `A` à gauche, sur la place vide juste après la dernière | pose la case `LOOP` : la song repart à la première place, sans fin. Sans elle, la song s'arrête. `CLR`, ou `A` à droite, l'ôte |
 | `C` **ENTREE** | comment il commence : `NET`, `FILTRE` (le son s'ouvre), `FONDU` (le volume monte) |
 | `D` **SORTIE** | comment il finit : `QUEUE`, `NET`, `FILTRE`, `DUB`, `FONDU` |
 | `STEP` tenu + `C` ou `D` | la durée de l'entrée, de la sortie : une demi-mesure, 1, 2, 4, 8 mesures, ou `TOUT` (toute la place, FOIS compris) |
@@ -687,7 +688,9 @@ Pendant qu'elle joue, l'écran montre les pistes et ce que règlent les boutons 
 
 **La song ne garde qu'un écart**, jamais le réglage du morceau. L'écran dit les deux : `BRILLANT +20 = 84`, 20 de plus que le morceau, donc 84. Les volumes sont en pour cent, 100 % : comme le morceau. Un réglage à choix (l'arpège, par exemple) est remplacé.
 
-**Sans `REC`**, rien n'est gardé : tout revient comme le morceau dès qu'un autre morceau arrive, et à `STOP`.
+**Une piste coupée le reste** aux places suivantes, tant que tu ne la rends pas ; une piste remise aussi, si le morceau suivant l'avait coupée. Ta main passe avant ce que la song a enregistré pour cette piste. `PLAY` pendant la lecture : toutes les pistes se jouent (`FUNC + CLR` remet les coupures). Avec `REC`, la coupure s'écrit dans chaque place où elle dure, sur ce qui y était pour cette piste, et seulement là où la song est passée ; au retour au début par `LOOP`, elle s'entend encore mais ne s'écrit plus.
+
+**Sans `REC`**, rien n'est gardé : les réglages reviennent comme le morceau dès qu'un autre morceau arrive, et tout, coupures comprises, à `STOP`.
 
 ### Entrer dans un morceau
 
@@ -711,7 +714,7 @@ Les deux morceaux ne jouent jamais en même temps (la machine n'y suffirait pas)
 
 ### Les automations de la song
 
-`F7` les montre : cinq lignes, `A` à `D` et le volume, le long des places. `TRK` montre celles d'une piste, `TRK` encore celles de `GLOBAL`. Le trait du milieu, c'est le morceau tel qu'il est.
+`F7` les montre : cinq lignes, `A` à `D` et le volume, le long des places. `TRK` montre celles d'une piste, `TRK` encore celles de `GLOBAL`. Sur la ligne `VOLUME, MUET`, le trait en bas montre où la piste est coupée. Le trait du milieu, c'est le morceau tel qu'il est.
 
 - **Écrire** : `REC` pendant que la song joue, puis tourner. La courbe s'écrit sur toute la place, FOIS compris ; lâché, la courbe déjà écrite reprend.
 - **À l'arrêt**, sans `REC` : une seule valeur pour la place choisie.
@@ -727,7 +730,7 @@ Les deux morceaux ne jouent jamais en même temps (la machine n'y suffirait pas)
 | `▲ / ▼`, ou `TRK` | choisir une ligne : une piste, ou `GLOBAL` |
 | `◀ / ▶` | la place d'avant, celle d'après |
 | `OK` | ouvrir la ligne : `A` à `D`, le volume, et `MUET` (une piste) ou `TEMPO` (`GLOBAL`) ; `OK` encore : retour |
-| `REC` + `PLAY`, puis `VALUE` | redessiner la courbe choisie avec `▲ / ▼`, là où la song joue ; lâché, la courbe déjà écrite reprend. `MUET` : à gauche coupe la piste, à droite la remet |
+| `REC` + `PLAY`, puis `VALUE` | redessiner la courbe choisie avec `▲ / ▼`, là où la song joue ; lâché, la courbe déjà écrite reprend. `MUET` : à gauche coupe la piste, à droite la remet, jusqu'à la coupure écrite ensuite |
 | `CLR` | ôter la ligne, ou la courbe ouverte, choisie ; tenu : tout ce qui est affiché |
 
 Les automations sont à la place : elles la suivent si on en ajoute ou en ôte une avant elle. Celles du morceau continuent dessous. Ce qui se règle avec un STEP ou un pad tenu, et les canaux MIDI, n'ont pas de ligne dans la song.
@@ -863,7 +866,8 @@ Le micro intégré ne marche qu'avec un casque branché ; sinon l'écran le dema
 - **Copier, pour faire une variation** : `FUNC` + `▲` copie le morceau ouvert, un `STEP` choisit une place vide, `FUNC` + `▼` colle. `FUNC` + `▶` fait tout d'un coup, sur la prochaine place vide. Une copie ne va jamais sur un autre morceau.
 - **Effacer** : musique arrêtée, `CLR`, puis `OK` à la question. Le morceau ouvert disparaît ; les copies que joue une song restent. `FUNC` + `CLR` ne le rend pas.
 - **Ses 4 songs** : `F4`, puis la touche sous `SONG`. `VALUE` montre les 4, `STEP 1` à `4` en ouvre une. Une touche `STEP` choisit une place, `A` y met un morceau, `B` dit combien de fois il joue (1 à 4). `PLAY` joue la song à partir de la place choisie. `CLR` enlève la place.
-- **Pendant qu'elle joue** : `TRK` coupe une piste et la remet, `A` à `D` changent tout le son, `TRK` tenu + `A` à `D` ou `VALUE` changent cette piste, `TRK` tenu + un pad la joue (ensuite, les pads seuls). Rien ne s'enregistre : tout revient au morceau suivant, et à `STOP`.
+- **Pendant qu'elle joue** : `TRK` coupe une piste et la remet, `A` à `D` changent tout le son, `TRK` tenu + `A` à `D` ou `VALUE` changent cette piste, `TRK` tenu + un pad la joue (ensuite, les pads seuls). Une piste coupée le reste aux morceaux suivants ; `PLAY` les remet toutes. Rien ne s'enregistre : les réglages reviennent au morceau suivant, et tout à `STOP`.
+- **En boucle** : sur la place vide juste après la dernière, `A` à gauche pose la case `LOOP`, la song repart au début sans s'arrêter. `CLR` l'ôte.
 - **Les transitions**, à l'arrêt : `C` dit comment la place commence (`NET`, `FILTRE` qui s'ouvre, `FONDU`), `D` comment elle finit (`NET`, `QUEUE`, `FILTRE`, `DUB`, `FONDU`), comme dans [ta song](#le-passage-dun-morceau-à-lautre). `STEP` tenu + `C` ou `D` règle leur durée : 1, 2, 4, 8 mesures ou toute la place. `CLR` tenu + un `STEP` remet la place comme au départ, son morceau reste.
 - **La song joue des copies** : ses morceaux ne changent pas. `OK` ouvre la copie d'une place : en haut, `S3` rappelle qu'on est dans la 3e place de la song.
 

@@ -8725,8 +8725,8 @@ private:
             "FUNC+BAS: COLLE BLOC", "HAUT/BAS: LIGNE", "  PISTE OU GLOBAL", "  A-D ET VALUE: SIENS", "{}: BOUCLE DES $", "  1/2 A 16 MESURES", "LIGNE GLOBAL, VALUE:", "  AMPLITUDE DES $", "  0 A 150%,*COUPE", "C, GAMME PERSO: PIANO", "  PAD+HAUT/BAS, OCT.", "CLR*DERNIER BOUTON", "CLR=LES 4", "CLR TENU + BOUTON:", "  ENLEVE SON $", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+{}: DOUBLER", "CLR: EFFACER",
             "VALUE: SON ICONE", "VALUE*NOM", "  STEP, PADS: LETTRES", "  OCTAVE+: CHIFFRES", "  }: ESPACE", "  CLR: EFFACE", "  OK: GARDER", "REC: EXPORTER", "  UN WAV PAR PISTE", "  + LE MIX", "SOUS ECRAN &:PRISES", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  TRK+STOP: MUET", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE*NOM", "  DOSSIER + TRK7:", "  DANS LE LOOPER", nullptr};
-        static const char *const kChainH[] = {"SONG (F4)", "DES MORCEAUX DE SUITE", "STEP: UNE PLACE", "A: QUEL MORCEAU ICI", "  (SA COPIE A ELLE)", "B: COMBIEN DE FOIS", "C: SON ENTREE", "D: SA SORTIE", "OK: ENTRER DEDANS", "  F4: REMONTER",
-            "OK SUR VIDE: NOUVEAU", "VALUE: SONG 1 A 16", "  VALUE*SON NOM", "QUAND LA SONG JOUE:", "  TRK: COUPE, REMET", "  A-D: GLOBAL", "  TRK TENU: SES A-D", "  ET VALUE SON VOLUME", "  ET SES NOTES (PADS)", "  REC: TOUT EST GARDE", "STEP TENU: TRK, PADS", "  COUPE PISTES, BLOCS", "  C, D: LONGUEURS",
+        static const char *const kChainH[] = {"SONG (F4)", "DES MORCEAUX DE SUITE", "STEP: UNE PLACE", "A: QUEL MORCEAU ICI", "  (SA COPIE A ELLE)", "A LA FIN, A GAUCHE:", "  LOOP, SANS FIN", "B: COMBIEN DE FOIS", "C: SON ENTREE", "D: SA SORTIE", "OK: ENTRER DEDANS", "  F4: REMONTER",
+            "OK SUR VIDE: NOUVEAU", "VALUE: SONG 1 A 16", "  VALUE*SON NOM", "QUAND LA SONG JOUE:", "  TRK: COUPE, REMET", "  PLAY: TOUT SE JOUE", "  A-D: GLOBAL", "  TRK TENU: SES A-D", "  ET VALUE SON VOLUME", "  ET SES NOTES (PADS)", "  REC: TOUT EST GARDE", "STEP TENU: TRK, PADS", "  COUPE PISTES, BLOCS", "  C, D: LONGUEURS",
             "B-D POUSSE: PASSAGE", "  PLAY: L'ECOUTER", "  {}: FIN OU DEBUT", "  HAUT/BAS: UN AUTRE", "F7: AUTOMATIONS", "  TRK: SA PISTE", "F7=CELLES D'UNE PLACE", "  OK: OUVRE UNE LIGNE", "  REC+PLAY, VALUE:", "  REDESSINE SON $", "CLR*OTE LA PLACE", "CLR=VIDE LA SONG", "  $  : LES 5 ICI", "CLR TENU + STEP:", "  PLACE PAR DEFAUT", "  + BOUTON: SON $", nullptr};
         static const char *const kChainF[] = {"FUNC (SONG)", "HAUT: COPIE LA PLACE", "BAS: LA COLLE", "  (OU LE MORCEAU PRIS", "  DANS UNE LISTE)", "{} &: DOUBLE A COTE", "VALUE: TEMPO", "CLR: ANNULER", "OK: REFAIRE", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: SES REGLAGES",
@@ -10754,7 +10754,7 @@ private:
         const bool on_beat = at % beat < uint64_t(enaga::clock::sixteenth_ticks);
         const bool first = at % (beat * 4) < uint64_t(enaga::clock::sixteenth_ticks);
         bool back = groove_.any_paused();               // something PLAY brings back: yellow
-        for (int t = 0; t < kTrackCount && !back; t++) back = groove_.muted(t);
+        for (int t = 0; t < kTrackCount && !back; t++) back = on_chain() && song_plays() ? groove_.silent(t) : groove_.muted(t);
         if (back) { enaga::button_led(ENAGA_KEY_F5, on_beat ? 10 : 5, on_beat ? 10 : 5); return; }
         enaga::button_led(ENAGA_KEY_F5, first ? 10 : 0, on_beat ? 10 : 4);
     }

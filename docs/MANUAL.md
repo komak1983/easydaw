@@ -659,7 +659,8 @@ On the `GLOBAL` line, `VALUE` sets how far **all the automations** move, the son
 |---|---|
 | `STEP 1-16`, arrows | choose a place |
 | `A` **SONG** | which of the 64, with its tempo |
-| `B` **X** | how many times in a row (1 to 16); on the empty place after the last one: `END: STOP` or `END: LOOPED` |
+| `B` **X** | how many times in a row (1 to 16) |
+| `A` to the left, on the empty place right after the last one | puts the `LOOP` card: the set goes back to the first place, without end. Without it, the set stops. `CLR`, or `A` to the right, takes it out |
 | `C` **START** | how it begins: `CLEAN`, `FILTER` (the sound opens), `FADE` (the volume comes up) |
 | `D` **END** | how it ends: `TAIL`, `CLEAN`, `FILTER`, `DUB`, `FADE` |
 | `STEP` held + `C` or `D` | how long it comes in, goes out: half a bar, 1, 2, 4, 8 bars, or `ALL` (the whole place, X included) |
@@ -687,7 +688,9 @@ While it plays, the screen shows the tracks and what the knobs set:
 
 **The set keeps a difference only**, never the song's setting. The screen says both: `BRIGHT +20 = 84`, 20 more than the song, so 84. Volumes are in per cent, 100 %: as in the song. A setting that is a choice (the arpeggio, for one) is replaced.
 
-**Without `REC`**, nothing is kept: everything is as the song again when another song comes, and at `STOP`.
+**A track you cut stays cut** over the places that follow, until you bring it back; one you bring back stays too, if the next song had it muted. Your hand comes before what the set recorded for that track. `PLAY` while it plays: every track is heard (`FUNC + CLR` puts the cuts back). With `REC`, the cut is written in each place it lasts over, over what was there for that track, and only where the set has passed; back at the start through `LOOP`, it is still heard but no longer written.
+
+**Without `REC`**, nothing is kept: the settings are as the song again when another song comes, and everything, cuts included, at `STOP`.
 
 ### Going into a song
 
@@ -727,7 +730,7 @@ The two songs never play at the same time (the unit could not keep up): at the c
 | `▲ / ▼`, or `TRK` | choose a line: a track, or `GLOBAL` |
 | `◀ / ▶` | the place before, the next one |
 | `OK` | open the line: `A` to `D`, the volume, and `MUTE` (a track) or `TEMPO` (`GLOBAL`); `OK` again: back |
-| `REC` + `PLAY`, then `VALUE` | draw the curve chosen with `▲ / ▼` again, where the set is playing; let go, the curve already there goes on. `MUTE`: left cuts the track, right gives it back |
+| `REC` + `PLAY`, then `VALUE` | draw the curve chosen with `▲ / ▼` again, where the set is playing; let go, the curve already there goes on. `MUTE`: left cuts the track, right gives it back, up to the cut written next |
 | `CLR` | remove the line, or the open curve, chosen; held: everything shown |
 
 The automations belong to the place: they follow it when one is added or removed before it. The song's own go on under them. What is set on a STEP or a pad held, and the MIDI channels, have no line in the set.
@@ -863,7 +866,8 @@ The built-in microphone only works with headphones plugged in; without them the 
 - **Copying, to make a variation**: `FUNC` + `▲` copies the open song, a `STEP` chooses an empty place, `FUNC` + `▼` pastes. `FUNC` + `▶` does it all at once, onto the next empty place. A copy never goes over another song.
 - **Deleting**: with the music stopped, `CLR`, then `OK` to the question. The open song goes; the copies a set plays stay. `FUNC` + `CLR` doesn't bring it back.
 - **Their 4 sets**: `F4`, then the key under `SET`. `VALUE` shows the 4, `STEP 1` to `4` opens one. A `STEP` key chooses a place, `A` puts a song in it, `B` says how many times it plays (1 to 4). `PLAY` plays the set from the chosen place. `CLR` takes the place out.
-- **While it plays**: `TRK` cuts a track and brings it back, `A` to `D` change the whole sound, `TRK` held + `A` to `D` or `VALUE` change that track, `TRK` held + a pad plays it (then the pads alone). Nothing is recorded: everything is back at the next song, and at `STOP`.
+- **While it plays**: `TRK` cuts a track and brings it back, `A` to `D` change the whole sound, `TRK` held + `A` to `D` or `VALUE` change that track, `TRK` held + a pad plays it (then the pads alone). A track that is cut stays cut over the next songs; `PLAY` brings them all back. Nothing is recorded: the settings are back at the next song, and everything at `STOP`.
+- **Round and round**: on the empty place right after the last one, `A` to the left puts the `LOOP` card, the set starts again without stopping. `CLR` takes it out.
 - **Transitions**, stopped: `C` says how the place starts (`CLEAN`, `FILTER` opening, `FADE`), `D` how it ends (`CLEAN`, `TAIL`, `FILTER`, `DUB`, `FADE`), as in [your set](#the-passage-from-one-song-to-the-next). `STEP` held + `C` or `D` sets how long they last: 1, 2, 4, 8 bars or the whole place. `CLR` held + a `STEP` puts the place back to its defaults, its song stays.
 - **The set plays copies**: their songs do not change. `OK` opens a place's copy: at the top, `S3` reminds them that this is the 3rd place of the set.
 

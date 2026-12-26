@@ -66,11 +66,11 @@ public:
         armed_ = true;
     }
     void cancel() { armed_ = false; }
-    // The hand over the song without REC (chain::Live), on the morceau heard. carry: with REC, the tracks cut and the lines written by it, still held
-    // over the next place when it is the same morceau (handed to live there, until the main context writes them: chain_passed).
+    // The hand over the song without REC (chain::Live), on the morceau heard; the tracks it cut or gave back go on over the next ones. carry: with REC,
+    // the lines it wrote, when the next place is the same morceau (handed to live there, until the main context writes them: chain_passed).
     chain::Live &live() { return live_[on_air_]; }
     const chain::Live &live() const { return live_[on_air_]; }
-    void carry(uint64_t lanes, uint8_t tracks) { carry_tracks_ = tracks; carry_lanes_ = lanes; }
+    void carry(uint64_t lanes) { carry_lanes_ = lanes; }
     const chain::Playing &playing() const { return playing_[on_air_]; }
     void set_playing(const chain::Playing &p) { if (!(playing_[on_air_] == p)) playing_[on_air_] = p; }   // (its automations or its length changed)
     // Enaga's tempo is to become this one's (0: nothing to do), once.
@@ -86,7 +86,7 @@ public:
         clean_ = true;                                 // (the one that left: its tail goes in 27 ms, no click)
         playing_[0] = playing_[1] = chain::Playing();
         for (chain::Live &v : live_) v.on = 0, v.cut = 0, v.given = 0;
-        carry_lanes_ = 0; carry_tracks_ = 0;
+        carry_lanes_ = 0;
         for (Groove &g : groove) g.set_over(chain::Over()), g.song_lines(nullptr, 0, 0.0f);
     }
     // Stopped: the other one is the one heard from the next job on (render_pending until on_air says so).
@@ -194,10 +194,7 @@ private:
     }
     void carry_over(chain::Live &v) {
         const chain::Playing &p = playing_[on_air_];
-        if (!p.chain || (!carry_lanes_ && !carry_tracks_)) return;
-        uint8_t off, on;
-        p.chain->tracks.cuts_at(p.place, p.ticks, &off, &on);
-        v.cut |= off & carry_tracks_, v.given |= on & carry_tracks_;
+        if (!p.chain || !carry_lanes_) return;
         for (int l = 0; l < chain::kTrackLanes; l++) {
             const chain::Line *const n = carry_lanes_ >> l & 1u ? p.chain->tracks.line(l, p.place) : nullptr;
             if (!n) continue;
@@ -209,7 +206,9 @@ private:
     void change() {
         armed_ = false;
         chain::Live &next = live_[1 - on_air_];
-        if (same_) carry_over(live_[on_air_]), next = live_[on_air_]; else next.on = 0, next.cut = 0, next.given = 0;
+        if (same_) carry_over(live_[on_air_]);
+        next = live_[on_air_];
+        if (!same_) next.on = 0;
         leaving_ = on_air_;
         base_was_ = base_, from_was_ = from_;
         base_ = at_;
@@ -261,7 +260,6 @@ private:
     chain::Playing playing_[2], next_here_;
     bool here_ = false, same_ = false;
     volatile uint64_t carry_lanes_ = 0;
-    volatile uint8_t carry_tracks_ = 0;
     chain::Live live_[2];
     float tempo_[2] = {};                              // each song's
     volatile uint32_t base_ = 0, from_ = 0;            // the tick the one on air started at, and where in it

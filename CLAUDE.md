@@ -28,6 +28,8 @@ tests on the device; replies to them are short and in simple French.
   `song_v_` for what is read with the notes: `line_value`). A line belongs to its place: moved with it, not copied. Live (`chain::Live`), it lasts as long as the same morceau.
   F7 on that page: a line's five along the places; held (`song_lines_`): one place's, 8 lines, then one line's rows, the last the cuts or TEMPO (`kSongExtra`); VALUE draws (`song_draw_turn`).
   The pads play a track over the song, never kept: the TRK held last (`song_pads`; simon, 26 Dec).
+  A track cut while the song plays stays cut over the next places, until given back or STOP (simon, 26 Dec: the hand first; child too): `song_cut`, `chain::Live`; with REC written in each,
+  what was there taken away only as it passes (`sweep_cuts`), never when the song has gone back (LOOP). PLAY there: `song_all_heard`. LOOP (`Chain::loop`): a card right after the last place (`is_end`), A to the left.
 - `app/kit.inc` (included in app.cpp): the user's own drum sounds (simon, 25 Dec). F8 on TRK 1: tabs INSTRU, SON, ETIRER (`pencil_page_` 0, 2, 1), SON's four (`kDrumFour`);
   IMPORTER UN KIT under the lists: `app/kits.*` reads the folders of `KITS` a little each `step()`, stopped only (host test `kits`), 2.5 s at most. Whatever gives a pad another sound calls
   `drum_whole` (DEBUT, FIN back). DEBUT, FIN: strip lanes `Groove::kDrumCut` (`cut_target`), one drum's, never an A-D of the base screen. Every SYNTHESE knob acts on a recorded sound too

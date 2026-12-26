@@ -1,6 +1,6 @@
     // ---- MODE SIMPLE's songs (simon: a child who really wants to make one; 4 of them). Included in simple.inc. F4's second page: the mode song's
     // (chain.inc) with the same gestures: STEP a place, A its morceau, B how many times, C how it begins, D how it ends (simon, 26 Dec), a STEP held + C, D over how long, VALUE which song; playing, TRK cuts a track, A-D are GLOBAL's 4, a
-    // TRK held its own 4 and its volume, all of it live (nothing recorded: as the morceau again when another one comes, and at STOP). It plays copies
+    // TRK held its own 4 and its volume, all of it live (nothing recorded: a track cut stays cut over the next ones, the settings are the morceau's again when another one comes; all of it at STOP). After the last place, A to the left: LOOP (chain_round). It plays copies
     // of the 32, never them (simon). No window of the passage (a menu under a menu), no automation.
     static constexpr int kSimpleTimes = 4;
     static constexpr uint32_t kSimpleTurnMs = 1300;
@@ -42,7 +42,7 @@
         songs_until_ = 0;
         switch (key) {
         case ENAGA_KEY_F5:
-            if (chain_on_ || ready_on_) return true;
+            if (ready_on_) return true;                // (while it plays: every track heard again)
             chain_play();                              // from the place chosen, as in the whole app
             return true;
         case ENAGA_KEY_F6:
@@ -119,6 +119,7 @@
             const bool lit = plays || asked || (here && !chain_on_);
             if (here) canvas.rect(x, y - 2, 16, 32, 15), canvas.rect(x + 1, y - 1, 14, 30, 0);
             const bool chosen = here && picking();
+            if (!p.slot && !chosen && chain_.loop && chain_.is_end(k)) { loop_card(canvas, x + 2, y, 18, here ? 15 : 8); continue; }
             if (!p.slot && !chosen) { canvas.rect(x + 7, y + 13, 2, 2, here || k == last + 1 ? 15 : 5); continue; }
             canvas.rect(x + 2, y, 12, 18, lit ? 15 : 8);
             const int which = chosen ? pick_from_ - kSlots : simple_of(k);
@@ -141,6 +142,7 @@
             draw_song_hands(canvas);
             return;
         }
+        if (!p.slot && !picking()) { draw_empty_place(canvas, 81, "A: TON MORCEAU"); return; }
         const auto line = [&](int y, int k, const char *name) { const char l[2] = {char('A' + k), 0}; canvas.rect(0, y - 1, 9, 9, 15), canvas.text(2, y, l, 0), say(canvas, 13, y, name, 13); };
         line(81, 0, morceau_word()), line(91, 1, "FOIS");
         if (p.slot || picking()) {
@@ -165,7 +167,7 @@
                 say_mid(canvas, 64, 70, morceau_word(), 13);
             }
         }
-        if (told || !(p.slot || picking())) say_mid(canvas, 64, 110, told ? shown_ : "A: TON MORCEAU", told ? 15 : 9);
+        if (told) say_mid(canvas, 64, 110, shown_, 15);
     }
     void draw_simple_choice(enaga::Canvas &canvas) {   // VALUE turned: the 4 songs, a STEP or VALUE picks one
         canvas.rect(0, 12, 128, 106, 0);

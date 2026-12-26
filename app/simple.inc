@@ -152,7 +152,7 @@
         exact_turn_ = exact;
     }
     void filter_turn(int t, int delta) {
-        const bool rec = simple_writes(), moved = filter_moving(t);
+        const bool rec = simple_writes();
         const int was = rec ? filter_now(t) : filter_at(t);
         if (fast_ < 3) fast_ = 3;
         int at = was + delta * accel(filter_far(t, false) + filter_far(t, true));
@@ -169,7 +169,6 @@
             return;
         }
         filter_put(t, at);
-        if (moved) filter_still(t), show_text("$  EFFACEE");   // (as every knob, REC off)
     }
     bool simple_writes() const { return recording_ && song_clock_.running() && groove_.master_playhead() >= 0; }
     // Knob k's automation (4: the volume). KEY's GRAIN scatters them too (simple_follow): both together.
@@ -187,7 +186,7 @@
         if (simple_clr_knob_ == k) return;
         simple_clr_knob_ = k, simple_seen_ = 0;
         if (on_chain() || (mode_ != kPlaying && mode_ != kOverview)) return;
-        if (!simple_moving(k)) { show_text("PAS D'AUTOMATION"); return; }
+        if (!simple_moving(k)) { show_text("PAS D'AUTOMATION ICI"); return; }
         clearing("", "", [&]() { simple_still(k); });
     }
     void simple_follow(int t) {
@@ -292,6 +291,9 @@
         }
         if (simple_sound_page() && encoder < 4) { simple_push_ = -1, simple_sound_turn(encoder, delta); return; }
         if (mode_ != kPlaying && mode_ != kOverview && !simple_sound_page()) return;
+        const bool gone = !simple_writes() && simple_moving(encoder);
+        if (simple_writes() || gone) pass_begin(), pass_at_ = now_;
+        if (gone) end_touches(), simple_still(encoder);    // REC off, a knob that moved by itself is the hand's again (FUNC: both back)
         if (encoder == 4 && song_owner()) {                // (AMPLITUDE AUTO there in the whole app: nothing here)
         } else if (encoder == 4) {                         // the track's volume, never louder than as made
             mix_turn(kMixVolume, delta);
@@ -304,7 +306,6 @@
             simple_knob_ = encoder, simple_seen_ = now_ + 1300;
         } else {
             const int t = simple_target(encoder);
-            const bool moved = simple_moving(encoder);
             simple_push_ = -1;                             // (turned while pushed: only turned)
             int lo, hi;
             simple_range(encoder, &lo, &hi);
@@ -320,10 +321,9 @@
                 fast_ = by, full_ = full, exact_turn_ = false;
             }
             if (simple_grain(encoder) && simple_writes()) rec_param(kFx2, touch_[kFx1].value / 2);
-            else if (simple_grain(encoder) && moved) clear_moves(kFx2);
-            if (moved && !simple_writes() && !simple_moving(encoder)) show_text("$  EFFACEE");
             simple_knob_ = encoder, simple_seen_ = now_ + 1300;
         }
+        if (gone) show_text("$  EFFACEE");
     }
     static constexpr int kSimpleVolume = 80;
     // The journal: as the whole app's E lines, then the track, what the knob sets and where it is now, and how late the hand was followed (ms).
@@ -808,6 +808,7 @@
     int simple_trk_ = -1;                                  // the TRK pad down, since when
     uint32_t simple_trk_at_ = 0;
     void simple_watch() {                                  // (update(): the way out; the tape waiting for the music)
+        if (pass_ && !simple_writes() && now_ - pass_at_ > 1000) pass_end();
         if (simple_rec_ && now_ - simple_rec_ >= kLongMs) {
             simple_rec_ = 0;
             if (simple_song_plays("STOP, PUIS TIENS REC")) return;
@@ -824,8 +825,10 @@
             simple_push_ = -1;
             if (simple_sound_page()) simple_sound_set(k, k == 1 ? -kFineMax : k == 2 ? int(kFineMax) : 0);
             else if (mode_ == kPlaying || mode_ == kOverview) {
-                end_touches(), simple_still(k);
-                if (simple_filter(k)) filter_put(track_, 0); else target_clear(simple_target(k), true);
+                clearing("", "", [&]() {
+                    simple_still(k);
+                    if (simple_filter(k)) filter_put(track_, 0); else target_clear(simple_target(k), true);
+                });
                 simple_knob_ = k, simple_seen_ = now_ + 900;
             }
         }

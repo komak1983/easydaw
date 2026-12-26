@@ -614,6 +614,7 @@ public:
             groove_.adopt_autos(&left_.autos);
             groove_.adopt_loops(h.loops);
             groove_.own_autos();
+            if (simple()) groove_.set_auto_halves(2);  // (the child's: its 16 steps, all there is)
             __builtin_memcpy(&assigned_, h.assigned, sizeof h.assigned);
             groove_.set_lane_values(h.synth, h.strip);
             __builtin_memcpy(groove_.nudge_memory(), left_.nudges, Groove::nudge_bytes());
@@ -797,6 +798,7 @@ public:
             groove_.adopt_autos(load_bytes(kAutosFile, kept, sizeof *kept) ? kept : nullptr);
             autos_serial_ = groove_.auto_serial();
             groove_.own_autos();                       // (made on the blocks' lengths: its file now)
+            if (simple()) groove_.set_auto_halves(2);
             if (!groove_.has_autos()) autos_serial_ = groove_.auto_serial();   // (nothing to keep)
         }
         {   // (the tracks' on theirs; and all of them moving as recorded)
@@ -3665,6 +3667,7 @@ public:
     // into that block, whichever plays now. Two states of different blocks never follow each other as a change: the
     // first one of another block is that block as it was before being touched (history_start_), stepped over.
     void forget_history() {
+        pass_ = false;
         mutes_undo_ = kMutesNone;
         if (!history_) return;
         look_part_ = -1;
@@ -3727,6 +3730,7 @@ public:
         history_touched_ = now_;
     }
     void check_history(bool at_once = false) {
+        if (pass_) { if (!at_once) return; pass_end(); }
         if (!history_) return;
         if (at_once) end_try();
         else if (trying()) return;             // (an instrument only tried: no change)
@@ -3912,6 +3916,34 @@ public:
     struct ClrKept { Groove::Beside before, after; Shapes::Kept shapes, shapes_after; int clocks[2], clocks_after[2]; };   // (clocks: HORLOGE OUT, IN)
     // Something cleared (CLR, A-D held): `act` does it, one step of the undo list by itself, whole (what Song doesn't hold
     // too), then the box at the bottom says what went and how to get it back.
+    // The state as it is now on the undo list, with what Song doesn't hold: as it was (`clr_before_`) and as it is.
+    void keep_beside(const Shapes::Kept &shapes, const int *clocks) {
+        look_force_ = true;
+        check_history(true);
+        look_force_ = false;
+        if (!clr_kept_ || !history_) return;
+        const int now = slot_of(history_at_);
+        history_clr_[now] = true;
+        copy_bytes(&clr_kept_[now].before, &clr_before_, sizeof clr_before_);
+        groove_.save_beside(&clr_kept_[now].after, -1);
+        clr_kept_[now].shapes = shapes, clr_kept_[now].shapes_after = shapes_.kept();
+        for (int i = 0; i < 2; i++) clr_kept_[now].clocks[i] = clocks[i], clr_kept_[now].clocks_after[i] = clock_ms_[i];
+    }
+    // The simple mode: knobs recorded, from the first one turned to REC off, are one thing on the list (FUNC takes it all off).
+    bool pass_ = false;
+    uint32_t pass_at_ = 0;
+    void pass_begin() {
+        if (pass_ || !clr_kept_ || !history_) return;
+        check_history(true);
+        groove_.save_beside(&clr_before_, -1);
+        pass_ = true;
+    }
+    void pass_end() {
+        if (!pass_) return;
+        pass_ = false;
+        end_touches();
+        keep_beside(shapes_.kept(), clock_ms_);
+    }
     template <class Act> void clearing(const char *what, const char *more, Act act) {
         end_touches();                                 // (REC on: the hand no longer writes it)
         follow_block();
@@ -3920,17 +3952,7 @@ public:
         const Shapes::Kept shapes = shapes_.kept();
         const int clocks[2] = {clock_ms_[0], clock_ms_[1]};
         act();
-        look_force_ = true;
-        check_history(true);
-        look_force_ = false;
-        if (clr_kept_ && history_) {
-            const int now = slot_of(history_at_);
-            history_clr_[now] = true;
-            copy_bytes(&clr_kept_[now].before, &clr_before_, sizeof clr_before_);
-            groove_.save_beside(&clr_kept_[now].after, -1);
-            clr_kept_[now].shapes = shapes, clr_kept_[now].shapes_after = shapes_.kept();
-            for (int i = 0; i < 2; i++) clr_kept_[now].clocks[i] = clocks[i], clr_kept_[now].clocks_after[i] = clock_ms_[i];
-        }
+        keep_beside(shapes, clocks);
         said(what, more, true);
     }
     // HORLOGE OUT and IN: only if this CLR changed them.

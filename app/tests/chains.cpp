@@ -132,6 +132,14 @@ int main() {
             t.check("a pad on another track: six jobs later at most", late <= int(Groove::kLeadJobs) + 1);
         }
         t.check("then as quick", heard(1) == 0);
+        g.set_live_track(Groove::kAllAhead);            // (a passage of the song: later under the hand, and no more once it is over)
+        play(g, 40, [](size_t) {});
+        const int passage = heard(0), again = heard(1);
+        std::printf("  track %d, a pad during a passage: %d and %d jobs later (%.1f ms a job)\n", track, passage, again, double(kJobFrames) / 48.0);
+        t.check("a pad during a passage: six jobs later at most", passage <= int(Groove::kLeadJobs) + 1 && again <= int(Groove::kLeadJobs) + 1);
+        g.set_live_track(track);
+        play(g, 40, [](size_t) {});
+        t.check("the passage over: in its job again", heard(0) == 0);
     }
     // The tracks' automations on loops of their own that hold what the block has: the very same sound, live and ahead.
     for (int on = 0; on < 2; on++) {

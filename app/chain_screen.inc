@@ -78,6 +78,23 @@
         copy_bytes(out + n, " BPM", 5);
     }
     static const char *morceau_word() { return english() ? "SONG" : "MORCEAU"; }
+    static void loop_card(enaga::Canvas &c, int x, int y, int high, uint8_t g) {   // the end: round again (12 wide)
+        c.rect(x, y, 12, high, g);
+        y += high / 2 - 5;
+        c.rect(x + 3, y + 1, 7, 1, 0), c.rect(x + 9, y + 1, 1, 7, 0), c.rect(x + 2, y + 7, 8, 1, 0), c.rect(x + 2, y + 4, 1, 4, 0);
+        c.rect(x + 3, y + 6, 1, 3, 0), c.rect(x + 4, y + 5, 1, 5, 0);   // (the head of the arrow)
+    }
+    // A place with nothing: A to the right, a morceau; right after the last one, to the left, LOOP.
+    void draw_empty_place(enaga::Canvas &c, int y, const char *how) {
+        const bool end = chain_.is_end(chain_at_), round = end && chain_.loop, told = now_ < show_until_;
+        knob_line(c, y, 0, round ? "LOOP" : morceau_word(), round ? "" : "-");
+        if (told) say(c, 2, 110, shown_, 15);
+        else if (round) say(c, 2, y + 12, "LA SONG RECOMMENCE", 13), say(c, 2, 111, "CLR: L'OTER", 9);
+        else {
+            say(c, 2, y + 12, how, 9);
+            if (end) say(c, 2, y + 21, "  A GAUCHE: LOOP", 9);
+        }
+    }
     void draw_places(enaga::Canvas &c, int top, bool one_row) {
         const int first = one_row ? chain_at_ / 8 * 8 : chain_at_ / chain::kPage * chain::kPage;
         for (int k = 0; k < (one_row ? 8 : 16); k++) {
@@ -86,9 +103,7 @@
             const bool here = at == chain_at_, plays = chain_on_ && at == chain_place_, next = chain_on_ && at == (chain_jump_ >= 0 ? chain_jump_ : -2);
             if (here) c.rect(x, y - 1, 16, 25, 15), c.rect(x + 1, y, 14, 23, 0);
             if (!p.slot && !(picking() && here)) {
-                c.rect(x + 7, y + 8, 2, 2, here ? 15 : 5);
-                if (chain_.loop && at > 0 && chain_.places[at - 1].slot && chain_.next(at - 1, false) < 0)   // the end: round again
-                    c.rect(x + 4, y + 4, 8, 1, 9), c.rect(x + 4, y + 13, 8, 1, 9), c.rect(x + 11, y + 4, 1, 10, 9), c.rect(x + 2, y + 13, 4, 1, 9), c.rect(x + 3, y + 12, 1, 3, 9);
+                if (chain_.loop && chain_.is_end(at)) loop_card(c, x + 2, y + 1, 16, here ? 15 : 8); else c.rect(x + 7, y + 8, 2, 2, here ? 15 : 5);
                 continue;
             }
             const bool lit = plays || (next && (now_ / 250) % 2 == 0);
@@ -169,10 +184,8 @@
             else if (bring_from_ >= 0) c.rect(0, 108, 128, 11, 0), say(c, 2, 110, "COPIE...", 15);
             else knob_line(c, 110, 3, "SORTIE", kPassNames[p.pass]);
         } else {
-            knob_line(c, 80, 0, morceau_word(), "-");
-            if (!chain_.empty()) knob_line(c, 90, 1, "FIN", chain_.loop ? "EN BOUCLE" : "STOP");
-            say(c, 2, told ? 110 : 102, told ? shown_ : "A: QUEL MORCEAU", told ? 15 : 9);
-            if (!told) say(c, 2, 111, clip_morceau_ && clip_song_ >= 0 ? "FUNC+BAS: LE COLLER" : "OK: EN FAIRE UN", 9);
+            draw_empty_place(c, 80, "A: QUEL MORCEAU");
+            if (!told && !(chain_.loop && chain_.is_end(chain_at_))) say(c, 2, 111, clip_morceau_ && clip_song_ >= 0 ? "FUNC+BAS: LE COLLER" : "OK: EN FAIRE UN", 9);
         }
         draw_song_tabs(c);
     }
@@ -559,7 +572,7 @@
         const char letter[2] = {k == chain::kLoud ? 'V' : char('A' + k), 0};
         c.rect(0, y, 9, 8, 15), c.text(2, y, letter, 0);
         if (chain_.places[at].slot) {
-            say(c, 12, y, lane_name(l, at), lit ? 15 : 9);
+            say(c, 12, y, k == chain::kLoud && l < kTrackCount * chain::kKnobs ? "VOLUME, MUET" : lane_name(l, at), lit ? 15 : 9);
             int v = 0;
             const bool some = song_moves_now(l, at, &v);
             char text[16];
@@ -574,7 +587,11 @@
             if (!chain_.places[p].slot) continue;
             if (p == at) c.rect(from, y + 9, to - from - 1, 9, 4);
             const chain::Line *const n = chain_.tracks.line(l, p);
-            c.rect(from, y + 13, to - from - 1, 1, 6);
+            const int wide = to - from - 1, owner = l / chain::kKnobs;
+            int8_t heard[kAutoWide];                   // (the volume's line of a track: where it is cut, at the bottom)
+            const bool cuts = k == chain::kLoud && owner < kTrackCount && wide <= int(sizeof heard) && (chain_.places[p].mutes >> owner & 1u || chain_.tracks.has_cuts(p, uint8_t(1u << owner)));
+            if (cuts) song_curve(owner, kSongExtra, p, heard, wide);
+            c.rect(from, y + 13, wide, 1, 6);
             if (n) {
                 const chain::Aim &a = n->aim;
                 const int far = k == chain::kLoud ? 100 : within(int(a.high) - int(a.low), 1, 127);
@@ -591,16 +608,15 @@
                     c.rect(x, y + 13 - (h > 0 ? h : 0), 1, (h < 0 ? -h : h) + 1, lit ? 15 : 11);
                 }
             }
+            for (int x = 0; cuts && x < wide; x++) {
+                const bool off = heard[x] == 0;
+                if (off) c.rect(from + x, y + 9, 1, 8, p == at ? 4 : 2), c.rect(from + x, y + 17, 1, 1, 15);
+                if (off != (x > 0 && heard[x - 1] == 0)) c.rect(from + x, y + 13, 1, 5, 15);
+            }
             if (chain_on_ && p == chain_place_) {
                 const chain::Playing &now = decks_.playing();
                 const uint32_t in = place_in(now, decks_.own(song_clock_.state().position));
                 if (now.ticks && in < now.ticks) c.rect(from + int(uint64_t(in) * uint32_t(to - from - 1) / now.ticks), y + 9, 1, 9, 15);
             }
         }
-        if (lane_owner() < kTrackCount && k == 0)      // the track's cuts, over its first line: a dash where it is silent
-            for (int i = 0; i < shown; i++) {
-                const int p = first + i, from = i * 128 / shown, to = (i + 1) * 128 / shown;
-                if (!chain_.places[p].slot || !chain_.tracks.has_cuts(p, uint8_t(1u << lane_owner()))) continue;
-                c.rect(from, y + 17, to - from - 1, 1, 15);
-            }
     }

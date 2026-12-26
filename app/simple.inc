@@ -784,7 +784,8 @@
         if (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D && simple_clr_with()) return;
         if (key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps && simple_clr_) {   // CLR held + a STEP: its settings, the note stays
             simple_clr_used_ = true;
-            if (on_chain() || mode_ != kPlaying || track_ == kVoice3) return;
+            if (on_chain()) { if (!choosing_song() && !ready_on_) chain_at_ = key - ENAGA_KEY_STEP1, chain_clr_step(); return; }   // (the place's; its morceau stays)
+            if (mode_ != kPlaying || track_ == kVoice3) return;
             hold_step(key), simple_held();
             if (step_held_ >= 0) step_since_ = now_ - kLongMs, take_note(), clr_step();
             return;
@@ -887,8 +888,8 @@
             "CLR TENU + BOUTON:", "  ENLEVE SON $", nullptr};
         static const char *const kSoundS[] = {"INSTRUMENT (F8)", "HAUT/BAS: UN PAR UN", "PAD: L'ECOUTER", "OK: LE CHOISIR", "TRK1, UN PAD: SON SON", "  HAUT/BAS: UN AUTRE", "  {}: LA FAMILLE", "  TRK1: TOUT LE KIT", "KEY: SON ENREGISTRE", "  A ENVERS  B DEBUT", "  C FIN  D HAUTEUR", nullptr};
         static const char *const kSongsS[] = {"MORCEAUX (F4)", "FLECHES: CHOISIR", "OK: OUVRIR", "STEP: OUVRIR AUSSI", "  (COPIE: CHOISIR)", "VALUE: SON ICONE", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+{}: DOUBLER", "CLR: EFFACER", "SOUS ECRAN &:SONG", nullptr};
-        static const char *const kSongS[] = {"SONG (F4)", "DES MORCEAUX DE SUITE", "STEP: UNE PLACE", "A: QUEL MORCEAU ICI", "B: COMBIEN DE FOIS", "OK: OUVRE SA COPIE", "CLR: OTE LA PLACE", "VALUE: SONG 1 A 4", "QUAND LA SONG JOUE:",
-            "  TRK: COUPE, REMET", "  A-D: GLOBAL", "  TRK TENU: SES A-D", "  ET VALUE SON VOLUME", "  ET SES NOTES (PADS)", nullptr};
+        static const char *const kSongS[] = {"SONG (F4)", "DES MORCEAUX DE SUITE", "STEP: UNE PLACE", "A: QUEL MORCEAU ICI", "A LA FIN, A GAUCHE:", "  LOOP, SANS FIN", "B: COMBIEN DE FOIS", "C: SON ENTREE", "D: SA SORTIE", "STEP TENU + C, D:", "  LEUR DUREE", "OK: OUVRE SA COPIE", "CLR: OTE LA PLACE", "CLR TENU + STEP:", "  PLACE PAR DEFAUT", "VALUE: SONG 1 A 4", "QUAND LA SONG JOUE:",
+            "  TRK: COUPE, REMET", "  PLAY: TOUT SE JOUE", "  A-D: GLOBAL", "  TRK TENU: SES A-D", "  ET VALUE SON VOLUME", "  ET SES NOTES (PADS)", nullptr};
         if (help_back_ == kSongs) return songs_page_ == 2 ? kSongS : kSongsS;
         if (help_back_ == kOverview) return kGlobalS;
         if (help_back_ == kTrack) return kSoundS;

@@ -64,7 +64,8 @@ struct Cut {
     uint8_t place = 0, what = 0;                       // (the track; 128: cut)
     uint16_t at = 0;
 };
-// What the hand does over the song without REC: heard, not kept; it goes as another morceau begins (Decks).
+// What the hand does over the song without REC: heard, not kept. The settings go as another morceau begins; a track cut stays cut (simon, 26 Dec:
+// what the hand did comes first), until it is given back (Decks).
 struct Live {
     uint64_t on = 0;                                   // (a bit a lane)
     uint8_t cut = 0, given = 0;                        // (a bit a track)
@@ -109,6 +110,17 @@ struct Tracks {
         clear_cuts(place, 127);
     }
     void clear_cuts(int place, uint8_t tracks) { for (int i = 0; i < cut_count; i++) if (cuts[i].place == place && (tracks >> (cuts[i].what & 127) & 1u)) cuts[i--] = cuts[--cut_count]; }
+    // One track's from `from` to `to` (in kCutTicks) into the place, taken away: the hand holds it as they pass. The last of them: 1 cut, 0 heard; -1: none.
+    int take_cuts(int place, int track, int from, int to) {
+        int said = -1, when = -1;
+        for (int i = 0; i < cut_count; i++) {
+            const Cut c = cuts[i];
+            if (c.place != place || (c.what & 127) != track || c.at < from || c.at > to) continue;
+            if (int(c.at) >= when) when = c.at, said = c.what >> 7;
+            cuts[i--] = cuts[--cut_count];
+        }
+        return said;
+    }
     bool has_cuts(int place, uint8_t tracks = 127) const { for (int i = 0; i < cut_count; i++) if (cuts[i].place == place && (tracks >> (cuts[i].what & 127) & 1u)) return true; return false; }
     bool any() const { return count || cut_count; }
     bool any(int place) const { return used[place] || has_cuts(place); }
@@ -214,6 +226,8 @@ struct Chain {
         tracks.look();
     }
     int plays(int copy) const { int n = 0; for (const Place &p : places) n += p.slot == copy; return n; }   // (how many places)
+    // The end: the free place right after the last one, where the LOOP card is laid (loop).
+    bool is_end(int at) const { return at > 0 && at < kPlaces && !places[at].slot && places[at - 1].slot && next(at - 1, false) < 0; }
     // The place played after `from` (-1: the first one), the empty ones left out; -1: the end. Round: from the end to the start.
     int next(int from, bool round) const {
         for (int k = 1; k <= kPlaces; k++) {

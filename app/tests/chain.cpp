@@ -144,6 +144,24 @@ void decks(Checks &t) {
 // A song that left with its echoes and notes going, rinsed, then heard again with nothing to play: silent.
 void rinsed(Checks &t) {
     enaga::clock::stop();
+    {   // a track's cuts: what is to come gone, what was before stays; and where the LOOP card goes
+        auto k = std::make_unique<chain::Tracks>();
+        k->cut(1, true, 3, 0), k->cut(1, false, 3, 600), k->cut(1, true, 3, 1200), k->cut(2, true, 3, 1200), k->cut(1, true, 4, 1200);
+        uint8_t off, on;
+        k->cuts_at(3, 5000, &off, &on);
+        t.check("cuts: the last one of each", off == 6 && on == 0);
+        const int said = k->take_cuts(3, 1, 1, 100), none = k->take_cuts(3, 1, 1, 100);
+        k->cuts_at(3, 600, &off, &on);
+        t.check("cuts: one track's, taken as they pass", said == 0 && none == -1 && k->cut_count == 4 && off == 2 && on == 0 && k->has_cuts(4, 2));
+        auto s = std::make_unique<chain::Chain>();
+        t.check("the end: none in an empty song", !s->is_end(0) && !s->is_end(1));
+        s->places[0].slot = s->places[1].slot = s->places[4].slot = 1;
+        t.check("the end: right after the last one", s->is_end(5) && !s->is_end(2) && !s->is_end(6) && !s->is_end(4));
+        t.check("round: from the last one to the first", s->next(4, true) == 0 && s->next(4, false) == -1);
+        s->places[1].slot = s->places[4].slot = 0;
+        t.check("round: one alone", s->next(0, true) == 0 && s->is_end(1));
+    }
+
     auto g = std::make_unique<Groove>();
     g->init();
     for (int k = 0; k < kTrackCount; k++) g->clear_track(k);

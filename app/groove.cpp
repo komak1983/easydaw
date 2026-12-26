@@ -2635,7 +2635,8 @@ void Groove::strum_note(int track, Strum &s) {
     s.left[row] = uint8_t(s.left[row] & ~(1u << page));
     s.count--;
     arp_page_ = page - kPageMax;
-    if (s.step < 0 && (s.gone >> row & 1u)) arp_gate_ = ENAGA_SAMPLE_RATE / 10;   // (its pad let go already: a short note)
+    if (s.step == kSongStep) arp_gate_ = s.gate[row];
+    else if (s.step < 0 && (s.gone >> row & 1u)) arp_gate_ = ENAGA_SAMPLE_RATE / 10;   // (its pad let go already: a short note)
     s.gone = uint8_t(s.gone & ~(1u << row));
     start_varied(track, row, s.velocity[row], s.step, vary_at(track, s.step));
     arp_page_ = kAnyPage;
@@ -2806,11 +2807,12 @@ void Groove::run_later(uint32_t frames) {
             more = true;
             e.frames -= int32_t(frames);
             if (e.frames > 0) continue;
+            if (e.step == kSongStep) arp_shift_ = e.shift, arp_page_ = e.page;
             if (e.step < 0 && kind(track) != kBass && e.gate > 0) arp_gate_ = e.gate;   // a pad's echo: a note of its own length
             repeat_ = true, left_out_ = false;
             for (int r = 0; r < kRows; r++)
                 if (e.rows & (1u << r)) start(track, r, e.velocity, e.step);
-            arp_gate_ = 0, repeat_ = false;
+            arp_gate_ = 0, arp_shift_ = 0, arp_page_ = kAnyPage, repeat_ = false;
             if (kind(track) == kBass && !left_out_) set_bass_gate(track, e.gate);
             e.velocity *= e.factor;
             e.frames = --e.left > 0 && e.velocity > 0.02f ? e.frames + e.every : -1;
@@ -3177,7 +3179,7 @@ EASYDAW_STEP_CODE void Groove::send_midi(int track, int row, int step, float vel
         midi_late_[midi_late_count_++] = {uint8_t(track), uint8_t(row), int16_t(step), starting_at_, velocity, arp_gate_, -2, arp_shift_, page, note_long_, false, 0};
     else {                                             // (the track open: in its job already; a pad's: now)
         const int32_t in = int32_t(starting_at_ - playing_);
-        wire_timed_ = chains_ && step >= 0, wire_half_ = wire_timed_ && in > 0 ? uint32_t(in) : 0;
+        wire_timed_ = chains_ && (step >= 0 || step == kSongStep), wire_half_ = wire_timed_ && in > 0 ? uint32_t(in) : 0;
         midi_on(track, row, step, velocity, page);     // (CANAL OUT: off, nothing)
         wire_timed_ = false, wire_half_ = 0;
     }
@@ -3308,7 +3310,7 @@ EASYDAW_STEP_CODE void Groove::start_key(int track, int row, int page, float vel
     velocity *= note_force(track, row, step, page);
     int voice = voice_for(m, code);
     const bool pad = kind(track) == kPad;
-    if (pad && !repeat_ && arp_gate_ <= 0) {
+    if (pad && !repeat_ && (arp_gate_ <= 0 || step == kSongStep)) {
         // One breath from note to note: the note goes on in the voice of the one before when that one, alone on its track, is over or
         // about to be. Any note still held keeps its own voice, so a chord is never robbed.
         int alone = -1, others = 0;
@@ -3496,6 +3498,7 @@ EASYDAW_STEP_CODE void Groove::start_voice(int track, int row, float velocity, i
             shape.loop = true;
             shape.seam = 0.003f;
             shape.gate = int32_t(span / enaga::dsp::semitones(semitones));
+            if (step == kSongStep && arp_gate_ < shape.gate) shape.gate = arp_gate_;   // (its pad let go then)
             shape.release = 0.01f + tail;
         } else {                                // played once: DUREE, how much of it
             const float keep = enaga::dsp::clamp(units * 0.0625f, 0.0f, 1.0f);
@@ -3614,7 +3617,7 @@ EASYDAW_STEP_CODE void Groove::start_voice(int track, int row, float velocity, i
         loop_row_[pick] = int8_t(ghost ? -1 : row);    // (a ghost: nobody's loop)
         loop_step_[pick] = int8_t(step);
         loop_turn_[pick] = this_turn_;
-        loop_held_[pick] = step < 0;
+        loop_held_[pick] = step < 0 && step != kSongStep;
         loop_velocity_[pick] = loop_base;
         loop_ratio_[pick] = tape_free_ ? loop_ratio / tape_rate_ : loop_ratio;
         tape_loops_ = uint8_t(tape_loops_ & ~(1u << pick));
@@ -3954,6 +3957,8 @@ EASYDAW_STEP_CODE void Groove::start_stem(int row, int step, bool on) {
         }
     fresh.on = true;
     p.now = int8_t(pick), p.step = int16_t(step), p.held = step < 0;
+    if (step == kSongStep) stem_song_ = uint8_t(stem_song_ | 1u << row), stem_to_[row] = halves_ + uint32_t(arp_gate_) / kHalfFrames;
+    else stem_song_ = uint8_t(stem_song_ & ~(1u << row));
 }
 
 // It ends (a short fade); past its song, what rings goes on.
@@ -4492,7 +4497,7 @@ EASYDAW_STEP_CODE void Groove::play_steps(int track, uint32_t rows, int i, int j
         if (on(r)) note_row = r;
     if (note_row < 0 && bass_row_[m] >= 0 && !(rows & (1u << bass_row_[m]))) return;   // another row's note goes on
     bass_step_[m] = i;                                  // this step's movements, for the note sounding now
-    if (bass_from_pad_[m]) return;
+    if (bass_from_pad_[m] || song_holds(m, halves_)) return;
     if (ghosts && note_row < 0) { start_ghosts(track, ghosts, beat * swung, i); return; }
     if (note_row >= 0) {
         float velocity = accent_of(note_row);
@@ -5187,7 +5192,7 @@ void Groove::play_filed(int track, uint32_t at) {
     for (int i = 0; i < count; i++) {
         const FiledNote s = filed_[i];
         if (s.track != track || int32_t(s.at - at) > 0) { filed_[kept++] = s; continue; }
-        if (s.step >= 0 && kind(track) == kBass && m >= 0 && bass_from_pad_[m]) continue;   // (a pad held since: it wins)
+        if (s.step != -1 && kind(track) == kBass && m >= 0 && (bass_from_pad_[m] || (s.step >= 0 && song_holds(m, s.at)))) continue;   // (a pad held since: it wins; then a note of the song's)
         arp_gate_ = s.gate, arp_shift_ = s.shift, arp_page_ = s.page, note_long_ = s.longer, repeat_ = s.repeat, shade_ = s.shade, left_out_ = false;
         start(track, s.row, s.velocity, s.step);
         if (s.bass_gate != -2 && m >= 0 && !left_out_) bass_gate_left_[m] = s.bass_gate;
@@ -6328,9 +6333,10 @@ void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, 
         if (!running) midi_all_off();                  // (stopped: no note left hanging on the other machine)
         if (!running) {                                // (nor a step's note still to start)
             int kept = 0;
-            for (int i = 0; i < filed_count_; i++) if (filed_[i].step < 0) filed_[kept++] = filed_[i];
+            for (int i = 0; i < filed_count_; i++) if (filed_[i].step < 0 && filed_[i].step != kSongStep) filed_[kept++] = filed_[i];
             filed_count_ = kept;
-            for (int m = 0; m < kMelodicCount; m++) strums_[m][0] = Strum();   // (nor a chord's last ones)
+            for (int m = 0; m < kMelodicCount; m++) strums_[m][0] = strums_[m][2] = Strum(), bass_song_to_[m] = bass_song_from_[m];   // (nor a chord's last ones)
+            notes_next_ = -1;
         }
         if (!running && stems_any_)
             for (int r = 0; r < kRows; r++)
@@ -6434,6 +6440,8 @@ void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, 
         }
     for (int r = 0; r < kRows; r++)
         if (joins_[r] != joins_heard_[r] && join_loop(r)) joins_heard_[r] = joins_[r];
+    for (int r = 0; stem_song_ && r < kRows; r++)
+        if (stem_song_ >> r & 1u && int32_t(halves_ - stem_to_[r]) >= 0) stem_song_ = uint8_t(stem_song_ & ~(1u << r)), stop_stem(r);
     if (running) warm_steps(ticks, tick_count);        // the next step's code, read ahead
     if (own_seen_ != own_serial_) look_own();
 
@@ -6476,6 +6484,7 @@ void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, 
                 click_step_ = (tick % (beat * 4) == 0 ? 2000.0f : 1400.0f) / float(ENAGA_SAMPLE_RATE);
             }
         }
+        if (song_notes_) song_tick(uint32_t(tick), ticks[k].frame);   // (before the steps: a bass gives way)
         const uint32_t in_bar = uint32_t(tick % kBarTicks), bar_no = uint32_t(tick / kBarTicks);   // (once a tick)
         // Blocks: the ones that are on play one after the other, each as long as its longest line; where the one playing
         // ends, the next one on takes the live place (one on: it goes round; the one playing just turned off: it is left at its end). PLAY: the first one on starts.
@@ -6578,6 +6587,84 @@ void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, 
     for (int v = 0; v < kVoiceTracks; v++) mix_order_[k++] = int8_t(kVoiceTrack[v]);
     for (int t : kMelodic) if (kind(t) != kBass) mix_order_[k++] = int8_t(t);
     for (int t : kMelodic) if (kind(t) == kBass) mix_order_[k++] = int8_t(t);
+}
+
+// The notes played over the song that start at this tick (their moment kept to an eighth of a tick), filed as the steps' are. Not the steps' accents,
+// mutes or VARIATION: what the pads did, with the settings as they are now.
+EASYDAW_STEP_CODE void Groove::song_tick(uint32_t tick, uint32_t frame) {
+    const chain::Notes &all = *song_notes_;
+    int place = notes_place_;
+    int32_t at = int32_t(tick) - notes_from_;
+    if (at < 0) {
+        if (notes_prev_place_ < 0) return;
+        place = notes_prev_place_, at = int32_t(tick) - notes_prev_from_;
+        if (at < 0) return;
+    }
+    const uint32_t key = chain::Note::key_of(place, uint32_t(at), 0, 0, 0);
+    if (notes_next_ < 0 || notes_seen_ != all.serial() || tick != notes_tick_ + 1 || place != notes_in_) notes_next_ = all.find(key), notes_seen_ = all.serial();
+    notes_tick_ = tick, notes_in_ = place;
+    const int count = all.count();
+    if (notes_next_ >= count || all.all()[notes_next_].key >> 9 != key >> 9) return;
+    const float one = step_frames(kDrums, 0) * float(last_stretch_[kDrums][0]) * (1.0f / float(uint32_t(enaga::clock::sixteenth_ticks) * kSteps));   // (a tick, in frames)
+    const bool filing = filing_;
+    const uint32_t from = filing_at_;
+    while (notes_next_ < count && all.all()[notes_next_].key >> 9 == key >> 9) {
+        const chain::Note n = all.all()[notes_next_++];
+        if (chains_) filing_ = true, filing_at_ = halves_ + (frame + uint32_t(float(n.frac()) * 0.125f * one)) / kHalfFrames;
+        song_note(n, one);
+    }
+    filing_ = filing, filing_at_ = from;
+}
+EASYDAW_STEP_CODE void Groove::song_note(const chain::Note &n, float tick_frames) {
+    const int t = n.track(), r = n.row(), m = melodic_slot(t);
+    if (t >= kTrackCount || paused(t)) return;
+    const float velocity = pad_level(n.velocity);
+    int32_t gate = int32_t(float(n.length) * tick_frames);
+    gate = gate < int32_t(kHalfFrames) ? int32_t(kHalfFrames) : gate;
+    int page = 0, shift = n.shift;
+    if (paged(t)) {                                     // its octave, and what a MIDI note has over it
+        page = shift >= 0 ? (shift + 6) / 12 : -((6 - shift) / 12);
+        page = page > kPageMax ? kPageMax : page < -kPageMax ? -kPageMax : page;
+        shift -= 12 * page;
+        const int mode = arp_mode(value(t, 0, kFx2, -1));
+        if (mode > 0) {                                 // ARPEGE: in the round, or the sweep, as long as it was held
+            const int v = strip_at(t, kArpSpeed, master_head_);
+            if (strumming(v)) {
+                Strum &s = strums_[m][2];
+                strum_add(s, mode, v);
+                s.step = kSongStep, s.velocity[r] = velocity, s.gate[r] = gate;
+                s.left[r] = uint8_t(s.left[r] | 1u << (page + kPageMax));
+                s.count = 0;
+                for (uint8_t l : s.left) for (uint32_t b = l; b; b &= b - 1) s.count++;
+                return;                                 // (run_later: those of this moment together)
+            }
+            Arp &a = arp_seq_[m];
+            const bool going = a.frames >= 0 && a.count > 0;
+            if (!going) for (int32_t &l : a.row_left) l = 0;
+            int32_t &left = a.row_left[note_code(r, page)];
+            if (left >= 0) left = gate;                 // (a pad holds it: until let go)
+            arp_rows(a);
+            a.mode = mode, a.velocity = velocity;
+            if (!going || silent(t)) a.step = kPadArpStep;   // (the round of a track cut: these notes sound)
+            if (going) return;
+            a.at = 0, a.again = false, a.frames = 0;
+            run_arp(t, a);
+            return;
+        }
+    }
+    if (kind(t) == kBass) {                             // one note at a time: the pads' first, then these, then the steps'
+        if (bass_from_pad_[m]) return;
+        bass_step_[m] = -1;
+        bass_song_from_[m] = chains_ ? filing_at_ : halves_, bass_song_to_[m] = bass_song_from_[m] + uint32_t(gate) / kHalfFrames;
+    }
+    arp_gate_ = gate, arp_shift_ = shift, arp_page_ = paged(t) ? page : kAnyPage;
+    start(t, r, velocity, kSongStep);
+    arp_gate_ = 0, arp_shift_ = 0, arp_page_ = kAnyPage;
+    if (kind(t) == kBass) set_bass_gate(t, gate);
+    if (strip_at(t, kEchoRepeats, master_head_) <= 0 || t == kVoice3) return;
+    start_echo(t, 1u << r, kSongStep, velocity, t == kDrums ? -1 : gate);
+    Echo &e = echoes_[t][(echo_next_[t] + 3) & 3];
+    e.shift = int8_t(shift), e.page = int8_t(paged(t) ? page : kAnyPage);
 }
 
 void Groove::render_sends(float *left, float *right, uint32_t frames) {

@@ -179,6 +179,138 @@ private:
         count = uint16_t(last);
     }
 };
+// The notes played over the song (simon, 26 Dec): one long track along it, each note with the track it plays on. They sound over the morceaux's own
+// notes, never in their place, and a track cut cuts the morceau's alone. A note belongs to its place: once, somewhere along all its rounds.
+struct Note {
+    uint32_t key = 0;                                  // in the order they play: place (6 bits), tick into it (17), eighths of a tick (3), track (3), line (3)
+    uint8_t velocity = 100;
+    int8_t shift = 0;                                  // semitones over its line's own note: the octave it was played in, a MIDI note exact
+    uint16_t length = 1;                               // in ticks
+    static constexpr uint32_t key_of(int place, uint32_t at, int frac, int track, int row) {
+        return uint32_t(place) << 26 | (at > 0x1ffffu ? 0x1ffffu : at) << 9 | uint32_t(frac & 7) << 6 | uint32_t(track & 7) << 3 | uint32_t(row & 7);
+    }
+    int place() const { return int(key >> 26); }
+    uint32_t at() const { return key >> 9 & 0x1ffffu; }
+    int frac() const { return int(key >> 6 & 7u); }
+    int track() const { return int(key >> 3 & 7u); }
+    int row() const { return int(key & 7u); }
+    bool operator==(const Note &o) const = default;
+};
+static_assert(sizeof(Note) == 8);
+// All of them, in order. Two copies: the sound reads one while the other is written, then they change places (the sound interrupts the main
+// context, never the other way round).
+class Notes {
+public:
+    static constexpr int kMost = 2048;
+    static constexpr uint32_t kMagic = 0x3154544Eu;    // "NTT1": after the lines in AUTOS.BIN, then how many, then the notes
+    int count() const { return count_[live_]; }
+    const Note *all() const { return notes_[live_]; }
+    uint32_t serial() const { return serial_; }        // one more at each change
+    int find(uint32_t key) const {                     // the first one from there on
+        const Note *const n = all();
+        int a = 0, b = count();
+        while (a < b) { const int m = (a + b) / 2; if (n[m].key < key) a = m + 1; else b = m; }
+        return a;
+    }
+    int first(int place, uint32_t at = 0) const { return find(Note::key_of(place, at, 0, 0, 0)); }
+    int end(int place) const { return place + 1 >= kPlaces ? count() : first(place + 1); }
+    bool any(int place) const { return end(place) > first(place); }
+    int add(const Note &x) {                           // where it is now; the same line at the same moment: in its place; -1: no room
+        const int at = find(x.key), n = count();
+        const Note *const from = all();
+        const bool same = at < n && from[at].key == x.key;
+        if (!same && n >= kMost) return -1;
+        Note *const to = other();
+        for (int i = 0; i < at; i++) to[i] = from[i];
+        to[at] = x;
+        for (int i = at + (same ? 1 : 0), k = at + 1; i < n; i++, k++) to[k] = from[i];
+        turn(n + (same ? 0 : 1));
+        return at;
+    }
+    int put(int i, const Note &x) {                    // that one becomes x, wherever it goes in the order; its place there
+        if (all()[i].key == x.key) { all_()[i] = x; serial_ = serial_ + 1; return i; }
+        take(i);
+        return add(x);
+    }
+    void take(int i) { drop([=](const Note &, int k) { return k == i; }); }
+    template <typename F> int drop(F gone) {           // those it says; how many
+        Note *const to = other();
+        const Note *const from = all();
+        const int n = count();
+        int kept = 0;
+        for (int i = 0; i < n; i++) if (!gone(from[i], i)) to[kept++] = from[i];
+        if (kept != n) turn(kept);
+        return n - kept;
+    }
+    void clear() { if (count()) turn(0); }
+    void clear(int place) { if (any(place)) drop([=](const Note &x, int) { return x.place() == place; }); }
+    void move(int from, int by) {                      // the places from there on, one further or one nearer (Tracks::move)
+        if (!count()) return;
+        Note *const to = other();
+        const Note *const was = all();
+        const int n = count();
+        int kept = 0;
+        for (int i = 0; i < n; i++) {
+            const int p = was[i].place();
+            if (p >= from && p + by >= kPlaces) continue;
+            to[kept] = was[i];
+            if (p >= from) to[kept].key = (was[i].key & 0x3ffffffu) | uint32_t(p + by) << 26;
+            kept++;
+        }
+        turn(kept);
+    }
+    void copy(const Notes &o) {
+        const int n = o.count();
+        if (n == 0 && count() == 0) return;
+        Note *const to = other();
+        for (int i = 0; i < n; i++) to[i] = o.all()[i];
+        turn(n);
+    }
+    void swap(Notes &o) {
+        Note *const mine = other(), *const its = o.other();
+        const int n = count(), m = o.count();
+        for (int i = 0; i < n; i++) its[i] = all()[i];
+        for (int i = 0; i < m; i++) mine[i] = o.all()[i];
+        turn(m), o.turn(n);
+    }
+    static constexpr uint32_t most_bytes() { return 8 + kMost * uint32_t(sizeof(Note)); }
+    uint32_t write(uint8_t *to) const {
+        const uint32_t head[2] = {kMagic, uint32_t(count())};
+        __builtin_memcpy(to, head, 8);
+        __builtin_memcpy(to + 8, all(), uint32_t(count()) * sizeof(Note));
+        return 8 + uint32_t(count()) * uint32_t(sizeof(Note));
+    }
+    bool read(const uint8_t *from, uint32_t bytes) {   // false: none there, or not right: nothing kept
+        uint32_t head[2] = {};
+        if (bytes >= 8) __builtin_memcpy(head, from, 8);
+        bool right = bytes >= 8 && head[0] == kMagic && head[1] <= uint32_t(kMost) && bytes == 8 + head[1] * sizeof(Note);
+        Note *const to = other();
+        const int n = right ? int(head[1]) : 0;
+        if (n) __builtin_memcpy(to, from + 8, uint32_t(n) * sizeof(Note));
+        for (int i = 0; i < n && right; i++) {
+            if (to[i].track() >= kTracks || (i && to[i].key <= to[i - 1].key)) right = false;
+            if (to[i].length < 1) to[i].length = 1;
+            if (to[i].velocity < 1 || to[i].velocity > 127) to[i].velocity = 100;
+            if (to[i].shift < -60 || to[i].shift > 60) to[i].shift = 0;
+        }
+        turn(right ? n : 0);
+        return right;
+    }
+
+private:
+    Note *other() { return notes_[1 - live_]; }
+    Note *all_() { return notes_[live_]; }
+    void turn(int n) {
+        const int to = 1 - live_;
+        count_[to] = n;
+        __asm__ __volatile__("" ::: "memory");
+        live_ = to;
+        serial_ = serial_ + 1;
+    }
+    Note notes_[2][kMost];
+    volatile int count_[2] = {}, live_ = 0;
+    volatile uint32_t serial_ = 0;
+};
 // One of the song's copies: what it was made from (its number in F4; 0: made here), its name and icon, its tempo and bars as last heard.
 struct Copy {
     uint8_t from = 0, icon = 0, tempo = 0, rounds = 0;
@@ -194,6 +326,7 @@ struct Chain {
     Copy copies[kCopies];
     int8_t autos[kLanes][kPlaces][kPoints];
     Tracks tracks;                                     // (a file of its own, only when there are any: up to here, SONG.BIN)
+    Notes *notes = nullptr;                            // (those played over it, in the same file: they follow its places too)
     static constexpr uint32_t bytes() { return uint32_t(offsetof(Chain, tracks)); }
     Chain() { clear(); }
     void clear() {
@@ -203,7 +336,7 @@ struct Chain {
         for (auto &lane : autos) for (auto &place : lane) for (int8_t &v : place) v = kNone;
         clear_tracks();
     }
-    void clear_tracks() { tracks.magic = Tracks::kMagic, tracks.clear(); }
+    void clear_tracks() { tracks.magic = Tracks::kMagic, tracks.clear(); if (notes) notes->clear(); }
     bool empty() const { return count() == 0; }
     int count() const { int n = 0; for (const Place &p : places) n += p.slot != 0; return n; }
     // What a file may hold that isn't right: brought back in range.
@@ -264,13 +397,16 @@ struct Chain {
     void put_in(int at) {                              // room for one at `at` (the last falls off)
         for (int p = kPlaces - 1; p > at; p--) carry(p - 1, p);
         tracks.move(at, 1);
+        if (notes) notes->move(at, 1);
         places[at] = Place();
         for (auto &lane : autos) for (int8_t &v : lane[at]) v = kNone;
     }
     void take_out(int at) {                            // the others come one nearer
         tracks.clear(at);
+        if (notes) notes->clear(at);
         for (int p = at; p + 1 < kPlaces; p++) carry(p + 1, p);
         tracks.move(at + 1, -1);
+        if (notes) notes->move(at + 1, -1);
         places[kPlaces - 1] = Place();
         for (auto &lane : autos) for (int8_t &v : lane[kPlaces - 1]) v = kNone;
     }
@@ -278,7 +414,7 @@ struct Chain {
         places[to] = places[from];
         for (auto &lane : autos) for (int k = 0; k < kPoints; k++) lane[to][k] = lane[from][k];
     }
-    void take_away_settings(int at) { places[at] = Place(), clear_autos(at); }
+    void take_away_settings(int at) { places[at] = Place(), clear_autos(at); if (notes) notes->clear(at); }
 };
 
 // A lane in a place, `x` (0 to 1) along it: a straight line between two points side by side, else the last one (`held`: before the

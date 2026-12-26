@@ -2284,6 +2284,7 @@ private:
     };
     FiledNote filed_[kFiledNotes];
     int filed_count_ = 0;
+    static constexpr int kSongStep = -3;               // a note played over the song: a step of its own, with the settings, like a pad's
     uint32_t filing_at_ = 0, halves_ = 4 * (kLeadJobs + 1) * (kJobFrames / kHalfFrames), part_from_ = 0;   // (halves_: 64s sequenced so far, from a whole number of rings, so that playing_ never goes under 0; part_from_: where the part being mixed starts)
     bool filing_ = false;
     void play_filed(int track, uint32_t at);
@@ -2343,6 +2344,14 @@ private:
     // Its tracks' lines (simon: two levels): the song's value instead of the setting's own and of its movements, which stay as they are and
     // come back with the line gone. `along` the place, 0 to 1; no tracks: none. drop_line: that one, at once (a hand on the setting).
     void song_lines(const chain::Tracks *lines, int place, float along, const chain::Live *live = nullptr);
+    // The notes played over the song (chain::Notes): those of its place, counted from tick `from` of this groove's clock; nullptr: none.
+    void set_song_notes(const chain::Notes *notes, int place, int32_t from) {
+        if (notes == song_notes_ && place == notes_place_ && from == notes_from_) return;
+        if (notes == song_notes_) notes_prev_place_ = notes_place_, notes_prev_from_ = notes_from_;   // (the job a place begins in still holds ticks of the one before)
+        else notes_prev_place_ = -1;
+        song_notes_ = notes, notes_place_ = place, notes_from_ = from, notes_next_ = -1;
+    }
+    uint32_t hits(int track) const { return track_hits_[track]; }   // the notes it has started (tests)
     bool line_moves(int track, int kind, int what) const { return line_at(track, kind, what) >= 0; }
     bool song_line(int l) const { return song_on_ >> l & 1u; }
     // A note setting as the song has it: v, the morceau's, with what the song adds or takes off.
@@ -2571,6 +2580,7 @@ private:
         int left = 0, step = 0;
         uint32_t rows = 0;
         float velocity = 0.0f, factor = 0.0f;
+        int8_t shift = 0, page = 0;                    // (a note of the song's: Groove::song_note)
     };
     Echo echoes_[kTrackCount][4];
     uint8_t echo_next_[kTrackCount] = {};
@@ -2995,10 +3005,22 @@ private:
         bool down = false;                            // this sweep goes down
         uint32_t seed = 0x2545f49u;                   // HASARD
         float velocity[kRows] = {};
+        int32_t gate[kRows] = {};                     // (the song's notes: how long each)
     };
     static constexpr int32_t kStrumRest = 7200;       // (0.15 s)
-    Strum strums_[kMelodicCount][2];                  // the steps' chord, the pads'
+    Strum strums_[kMelodicCount][3];                  // the steps' chord, the pads', the song's own notes'
     void strum_add(Strum &s, int mode, int v);        // before a chord's (or a pad's) notes join: which way, how tight
+    // The notes played over the song, as the pads would play them now.
+    const chain::Notes *song_notes_ = nullptr;
+    int notes_place_ = 0, notes_prev_place_ = -1, notes_in_ = -1, notes_next_ = -1;   // (next: where in them; -1: to be found again)
+    int32_t notes_from_ = 0, notes_prev_from_ = 0;
+    uint32_t notes_seen_ = 0, notes_tick_ = 0;
+    uint32_t bass_song_from_[kMelodicCount] = {}, bass_song_to_[kMelodicCount] = {};   // (in halves: a bass has one note at a time, the song's first)
+    uint8_t stem_song_ = 0;                            // (the LOOPER's long sounds they started: a bit a pad)
+    uint32_t stem_to_[kRows] = {};
+    bool song_holds(int m, uint32_t at) const { return int32_t(at - bass_song_from_[m]) >= 0 && int32_t(bass_song_to_[m] - at) > 0; }
+    void song_tick(uint32_t tick, uint32_t frame);
+    void song_note(const chain::Note &n, float tick_frames);
     void strum_note(int track, Strum &s);             // the next note of the sweep
     static void arp_rows(Arp &a);                     // the round: the rows still in (row_left), low to high
     void arp_hold(int track, int row, bool down, float velocity);   // a pad pressed or let go, ARPEGE on
@@ -3054,6 +3076,10 @@ private:
     // A note's pitch: on a step, as the step has it (the octave it was put in is a HAUTEUR movement there); played
     // on a pad (step -1), in the octave the black buttons chose.
     int pitch(int track, int row, int step, int page = kAnyPage) const {
+        if (step == kSongStep) {                       // (played over the song: as it was played, whatever OCTAVE says now)
+            page = paged(track) && page != kAnyPage ? page : 0;
+            return value(track, row, kPitch, step, page) + 12 * page + (paged(track) ? 0 : arp_shift_);   // (start_key adds its own)
+        }
         if (step >= 0 && paged(track)) page = the_page(track, row, step, page);
         else page = step < 0 ? octave_[track] : 0;
         return value(track, row, kPitch, step, page) + 12 * page + (step < 0 ? live_shift_[track][row] : 0);

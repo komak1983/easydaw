@@ -96,6 +96,7 @@
     }
     void chain_open(int which) {                       // a song, as last kept
         chain_store();
+        chain_.notes = &song_notes_;
         chain_song_ = which;
         if (!order_give(which)) chain_.clear();
         chain_.mend();
@@ -277,7 +278,7 @@
         if (from >= 0 && from != origin(pick_at_)) bring(from, pick_at_);   // (gone and come back: nothing)
     }
     void watch_pick() { if (pick_from_ >= 0 && (now_ - pick_when_ >= kPickMs || !on_chain() || pick_at_ != chain_at_)) pick_settle(); }
-    void chain_edit() { chain_was_ = chain_, chain_can_undo_ = true, chain_can_redo_ = false, cuts_undo_ = kCutsNone; chain_edited(); }   // (before a change that FUNC + CLR takes back)
+    void chain_edit() { chain_was_ = chain_, notes_was_.copy(song_notes_), chain_can_undo_ = true, chain_can_redo_ = false, cuts_undo_ = kCutsNone; chain_edited(); }   // (before a change that FUNC + CLR takes back)
     void chain_edited() { chain_unsaved_ = true, chain_changed_ = now_; }
     void chain_store() {                               // onto the card (stopped; else at STOP), and what F4 gives back from RAM
         if (!chain_unsaved_ || chain_song_ < 0) return;
@@ -567,7 +568,7 @@
     }
     void chain_go(int a, bool heard) {                 // all is there: the music starts
         chain_heard_ = heard, chain_first_ = a;
-        chain_on_ = true, chain_held_ = false, chain_enter_ = false;
+        chain_on_ = true, chain_held_ = false, chain_enter_ = false, notes_taken_ = false, note_seen_ = 0;
         chain_place_ = a, chain_next_ = ready_b_, chain_jump_ = -1, chain_armed_ = 0;
         in_place_ = -1, chain_rest_at_ = 0;
         chain_changes_ = decks_.changes();
@@ -588,6 +589,7 @@
     }
     // STOP, or the song's end.
     void chain_ended() {
+        notes_up_all(), notes_taken_ = false;
         if (!chain_on_) return;
         chain_on_ = chain_heard_ = chain_held_ = chain_enter_ = false;
         chain_jump_ = chain_place_ = -1;
@@ -764,7 +766,7 @@
         chain_next_ = -1;
     }
     uint32_t chain_changes_ = 0;
-    void chain_passed() {                              // the next one has taken over (watch_decks)
+    void chain_passed(bool same = false) {                              // the next one has taken over (watch_decks)
         chain_changes_ = decks_.changes();
         if (!chain_on_) return;
         const int was = chain_place_;
@@ -772,6 +774,7 @@
         if (chain_jump_ == chain_place_) chain_jump_ = -1;
         if (!chain_heard_ && chain_at_ == was && chain_step_ < 0) chain_at_ = chain_place_;   // (the screen follows, unless the hand is elsewhere)
         lanes_go_on(chain_place_ > was);
+        notes_passed(same);
         chain_offset_ = chain::tempo_at(decks_.playing(), decks_.own(song_clock_.state().position));
         morceau_seen();
         if (chain_enter_) chain_enter_ = false, chain_down();
@@ -923,6 +926,11 @@
     // What STEP, passage and grid do not decide alone: true if the key was the song's.
     bool chain_key(int key, bool down) {
         if (down) pick_settle();
+        if (chain_view_ == kChainAutos && !song_lines_ && !func_ && (key == ENAGA_KEY_SELECT_LEFT || key == ENAGA_KEY_SELECT_RIGHT)) {   // F7's two tabs
+            if (down) notes_tab_ = !notes_tab_, note_key_ = kNoNote, note_bar_ = 0, note_seen_ = 0, note_step_ = -1;
+            return true;
+        }
+        if (notes_here() && notes_key(key, down)) return true;
         if (choosing_song() && key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) { if (down) song_pick(key - ENAGA_KEY_STEP1), songs_until_ = 0; return true; }
         if (key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) { chain_place_key(key - ENAGA_KEY_STEP1, down); return true; }
         if (key == ENAGA_KEY_PUSH_VALUE && !func_) { if (down) songs_until_ = 0, write_chain(); return true; }
@@ -1032,6 +1040,9 @@
         if (by < 0 ? !chain_can_undo_ : !chain_can_redo_) { show_text(by < 0 ? "RIEN A ANNULER" : "RIEN A REFAIRE"); return; }
         if (!same_playing()) { show_text("STOP D'ABORD"); return; }
         chain_undone_ = chain_, chain_ = chain_was_, chain_was_ = chain_undone_;
+        song_notes_.swap(notes_was_);
+        note_key_ = kNoNote;
+        for (auto &rows : note_hand_) for (NoteHand &h : rows) h.on = false;
         for (SongHand &h : song_hand_) h.point = -1, h.until = 0;
         tempo_go_.point = -1, tempo_go_.until = 0;
         chain_can_undo_ = by > 0, chain_can_redo_ = by < 0;
@@ -1064,6 +1075,7 @@
         if (!on_chain() || !key_held_[ENAGA_KEY_CLR]) { chain_clr_down_ = false; return; }
         if (!chain_clr_down_ || chain_clr_used_ || now_ - chain_clr_since_ < kClrLongMs) return;
         chain_clr_used_ = true, ask_bank_ = -1;
+        if (notes_here()) { if (song_notes_.any(chain_at_)) ask(kAskPlaceNotes); else show_text("PAS DE NOTE ICI"); return; }
         if (chain_view_ == kChainAutos) { if (song_lines_ == 1 ? chain_.any_auto(chain_at_) : chain_lanes_any()) ask(kAskPlaceAutos); else show_text("PAS D'AUTOMATION ICI"); }
         else if (chain_view_ == kChainPass) ask(kAskPassage);
         else if (!chain_.empty()) ask(kAskChain);
@@ -1132,6 +1144,7 @@
         if (line) said(name, "$  OTEE ICI", true); else said(name, "COMME LE MORCEAU", false);
     }
     void chain_clr_once() {
+        if (notes_here()) { notes_clr(); return; }
         if (!place().slot && chain_view_ == kChainGrid && chain_.loop && chain_.is_end(chain_at_)) { chain_round(false); show_text("LOOP OTEE"); return; }
         if (!place().slot) { show_text("PLACE VIDE"); return; }
         if (chain_view_ == kChainPass) {
@@ -1156,7 +1169,8 @@
         said("PLACE OTEE", "LE MORCEAU RESTE", true);
     }
     void chain_answer(int what) {                      // OK to what CLR asked
-        if (what == kAskPassage) {
+        if (what == kAskNoteBar || what == kAskPlaceNotes) notes_answer(what);
+        else if (what == kAskPassage) {
             chain_edit();
             const chain::Place made;
             chain::Place &p = place();
@@ -1198,7 +1212,7 @@
             place().mutes ^= bit;
             return;
         }
-        if (chain_view_ == kChainAutos) {              // whose lines: its A-D (again: GLOBAL's)
+        if (chain_view_ == kChainAutos && !notes_here()) {   // whose lines: its A-D (again: GLOBAL's)
             lane_track_ = lane_track_ == t && !song_lines_ ? -1 : t, chain_turned_ = 0;
             if (song_lines_) song_lines_ = 1;
             return;
@@ -1220,6 +1234,7 @@
             show_text(cut >> t & 1u ? "COUPEE" : "ON ENTEND");
             return;
         }
+        if (notes_here() && !song_plays()) { track_ = t, note_key_ = kNoNote; return; }   // (whose notes the STEPs lay)
         if (!song_plays()) { show_text("STEP TENU+TRK: COUPE"); return; }
         song_cut(t, !groove_.silent(t));
     }
@@ -1329,6 +1344,7 @@
     // REC on that page: from now on the hand is kept with the song. What it held already, too.
     void song_rec(bool on) {
         recording_ = on;
+        notes_up_all(), notes_taken_ = false;
         rec_lanes_ = 0, rec_cuts_ = 0;
         if (on && song_plays() && on_chain()) {
             chain::Live &live = decks_.live();
@@ -1387,6 +1403,7 @@
             chain_step_used_ = true;
             if (clr_turned_ != encoder) {
                 clr_turned_ = encoder;
+                if (notes_here()) { clr_turned_at_ = now_; return; }   // (nothing of the settings is seen there)
                 if (chain_view_ == kChainAutos && song_lines_) { if (encoder < 4 || song_lines_ == 1) chain_knob_ = encoder; const int was = song_lines_; song_lines_ = 2, song_lines_clr(), song_lines_ = was, clr_turned_at_ = now_; return; }
                 const int owner = song_owner_held() >= 0 ? song_owner_held() : chain_view_ == kChainAutos ? lane_owner() : song_plays() ? int(chain::kGlobal) : -1;
                 if (owner >= 0 && place().slot) song_held_used_ = true, chain_knob_ = encoder, chain_lane_off(owner * chain::kKnobs + encoder);
@@ -1405,6 +1422,7 @@
             if (song_plays()) song_turn(song_owner_held(), encoder, delta); else show_text("PLAY D'ABORD");
             return;
         }
+        if (notes_here() && encoder < 4) { note_turn(encoder, delta); return; }
         if (chain_view_ == kChainAutos && song_lines_) {
             if (song_plays() && chain_at_ != chain_place_) { show_text("UNE AUTRE PLACE JOUE"); return; }
             if (song_lines_ == 2 && encoder == 4) { song_draw_turn(delta); return; }
@@ -1758,4 +1776,5 @@
         lanes_at_ = 0;
         if (!open_at(chain_at_)) make_ready(chain_at_, -1, kThenNothing);
     }
+#include "song_notes.inc"
 #include "chain_screen.inc"

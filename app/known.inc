@@ -17,6 +17,7 @@
     // due: changed while the music played, for the card at STOP.
     struct Order { uint8_t *head = nullptr, *lines = nullptr; uint32_t lines_bytes = 0; bool there = false, lines_known = false; };
     Order orders_[kAllChains];
+    static constexpr uint32_t kLinesMost = chain::Tracks::most_bytes() + chain::Notes::most_bytes();   // (then the notes played over it)
     uint32_t orders_due_ = 0;
 
     void song_known(int which) {
@@ -113,7 +114,7 @@
             }
             Order &o = orders_[look_at_];
             look_head_ = !o.head;
-            const uint32_t bytes = look_head_ ? chain::Chain::bytes() : chain::Tracks::most_bytes();
+            const uint32_t bytes = look_head_ ? chain::Chain::bytes() : kLinesMost;
             uint8_t *const to = new (std::nothrow) uint8_t[bytes];
             if (!to) { look_at_++; break; }                // (no room: read off the card when it is opened)
             look_to_ = to, look_waits_ = true;
@@ -175,10 +176,13 @@
         copies_out();
         if (!o.head) o.head = new (std::nothrow) uint8_t[chain::Chain::bytes()];
         if (o.head) copy_bytes(o.head, &chain_, chain::Chain::bytes());
-        const bool any = chain_.tracks.any();
-        if (any && !o.lines) o.lines = new (std::nothrow) uint8_t[chain::Tracks::most_bytes()];
+        const bool any = chain_.tracks.any() || song_notes_.count();
+        if (any && !o.lines) o.lines = new (std::nothrow) uint8_t[kLinesMost];
         o.lines_bytes = any && o.lines ? chain_.tracks.file_bytes() : 0;
-        if (o.lines_bytes) copy_bytes(o.lines, &chain_.tracks, o.lines_bytes);
+        if (o.lines_bytes) {
+            copy_bytes(o.lines, &chain_.tracks, o.lines_bytes);
+            if (song_notes_.count()) o.lines_bytes += song_notes_.write(o.lines + o.lines_bytes);
+        }
         o.lines_known = !any || o.lines;
     }
     bool order_give(int which) {                           // into chain_; false: nothing there
@@ -186,11 +190,18 @@
         if (o.head) copy_bytes(&chain_, o.head, chain::Chain::bytes());
         else if ((orders_known_ && !o.there) || !load_chain(which, &chain_, chain::Chain::bytes())) return false;
         if (chain_.magic != chain::Chain::kMagic) return false;
-        int32_t got = 0;
-        if (o.lines_known) { if (o.lines_bytes) copy_bytes(&chain_.tracks, o.lines, o.lines_bytes), got = int32_t(o.lines_bytes); }
-        else got = load_chain_file(which, "AUTOS.BIN", &chain_.tracks, chain::Tracks::most_bytes());
-        const chain::Tracks &t = chain_.tracks;
-        if (got < int32_t(offsetof(chain::Tracks, lines)) || t.magic != chain::Tracks::kMagic || t.count > chain::kLines || got != int32_t(t.file_bytes())) chain_.clear_tracks();
+        const uint8_t *from = o.lines;
+        int32_t got = o.lines_known ? int32_t(o.lines_bytes) : load_chain_file(which, "AUTOS.BIN", file_, kLinesMost);
+        if (!o.lines_known) from = file_;
+        chain::Tracks &t = chain_.tracks;
+        constexpr int32_t head = offsetof(chain::Tracks, lines);
+        chain_.clear_tracks();
+        if (got >= head) copy_bytes(&t, from, uint32_t(head));
+        if (const int32_t lines = int32_t(t.file_bytes()); got < head || t.magic != chain::Tracks::kMagic || t.count > chain::kLines || got < lines) chain_.clear_tracks();
+        else {
+            copy_bytes(&t, from, uint32_t(lines));
+            song_notes_.read(from + lines, uint32_t(got - lines));
+        }
         return true;
     }
     bool order_write(int which) {                          // its files, from RAM: SONG.BIN last

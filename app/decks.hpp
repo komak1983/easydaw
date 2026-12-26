@@ -87,7 +87,7 @@ public:
         playing_[0] = playing_[1] = chain::Playing();
         for (chain::Live &v : live_) v.on = 0, v.cut = 0, v.given = 0;
         carry_lanes_ = 0;
-        for (Groove &g : groove) g.set_over(chain::Over()), g.song_lines(nullptr, 0, 0.0f);
+        for (Groove &g : groove) g.set_over(chain::Over()), g.song_lines(nullptr, 0, 0.0f), g.set_song_notes(nullptr, 0, 0);
     }
     // Stopped: the other one is the one heard from the next job on (render_pending until on_air says so).
     void put_on_air(int which) { restart(); turn_to_ = which; }
@@ -183,6 +183,7 @@ private:
             const chain::Live &hand = live_[on_air_];
             if (!p.hold && !(p.last && place_in(p, at) >= p.ticks)) o.mutes = uint8_t((o.mutes | hand.cut) & ~hand.given), o.given = uint8_t((o.given | hand.given) & ~hand.cut);
             groove[on_air_].set_over(o);
+            groove[on_air_].set_song_notes(p.hold ? nullptr : p.chain->notes, p.place, p.from);   // (gone down into: the morceau alone)
             if (p.hold) groove[on_air_].song_lines(nullptr, 0, 0.0f);   // (gone down into: the morceau's own)
             else groove[on_air_].song_lines(&p.chain->tracks, p.place, chain::along(p, at), &hand);
         }
@@ -252,6 +253,7 @@ private:
         groove[leaving_].ring_again();
         groove[leaving_].set_over(chain::Over());
         groove[leaving_].song_lines(nullptr, 0, 0.0f);
+        groove[leaving_].set_song_notes(nullptr, 0, 0);
         fence();
         rinsed_ = 0;
         dirty_ = true;

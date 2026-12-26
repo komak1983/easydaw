@@ -122,7 +122,7 @@
             }
             enter_sign(c, x + 2, y + 18, p.enter, here ? 15 : 9), exit_sign(c, x + 9, y + 18, p.pass, here ? 15 : 9);
             if (p.mutes || p.blocks) c.pixel(x + 13, y + 1, 0), c.pixel(x + 12, y + 1, 0), c.pixel(x + 13, y + 2, 0);   // (some of it is cut here: a corner off)
-            if (chain_.any_auto(at)) c.rect(x + 2, y + 23, 12, 1, 6);
+            if (chain_.any_auto(at) || song_notes_.any(at)) c.rect(x + 2, y + 23, 12, 1, 6);
         }
     }
     void draw_chain(enaga::Canvas &c) {
@@ -140,7 +140,7 @@
         const int top = thin_ ? 13 : 17;
         c.rect(0, thin_ ? kThin : 16, 128, 128 - (thin_ ? kThin : 16), 0);
         if (chain_view_ == kChainPass && place().slot) { draw_passage(c, top); return; }
-        if (chain_view_ == kChainAutos) { if (song_lines_) draw_song_lines(c, top); else draw_song_autos(c, top); return; }
+        if (chain_view_ == kChainAutos) { if (song_lines_) draw_song_lines(c, top); else if (notes_tab_) draw_song_notes(c, top); else draw_song_autos(c, top); return; }
         if (chain_step_ >= 0 && place().slot && (chain_step_used_ || now_ - chain_step_since_ >= kLongMs)) { draw_place(c, top); return; }
         if (choosing_song()) { draw_song_choice(c, top); return; }
         if (song_plays()) { draw_song_play(c, top); return; }
@@ -365,6 +365,12 @@
         }
     }
     Band chain_band() const {                          // the help on top (band())
+        if (notes_here()) {
+            if (chain_clr_on()) return {"STEP, ^_:LA MESURE", "TENU:TOUTE LA PLACE"};
+            if (note_step_ >= 0) return {"A-D:REGLE LA NOTE", "OCT:SON OCTAVE"};
+            if (recording_) return {"TRK TENU+PAD:PISTE", "AUTRE TRK:REMPLACE"};
+            return note_at() >= 0 ? Band{"{}:AUTRE CLR:OTE", "A-D:REGLE LA NOTE"} : Band{"STEP:POSE {}:NOTES", "TRK:PISTE ^_:MESURE"};
+        }
         if (chain_clr_on()) return {chain_view_ == kChainAutos ? "BOUTON:OTE SON $" : "STEP:SES REGLAGES", chain_view_ == kChainAutos ? "TENU:LES 5 ICI" : chain_view_ == kChainPass ? "TENU:PASSAGE DEFAUT" : "TENU:VIDE LA SONG"};
         if (chain_view_ == kChainPass && chain_.places[chain_at_].slot) return {"PLAY:ECOUTE TRK:COUPE", "{}:FIN/DEBUT ^_:AUTRE"};
         if (chain_view_ == kChainAutos && song_lines_) return song_lines_ == 1 ? Band{"OK:OUVRE {}:PLACE", "TRK:SA LIGNE F7:SORT"} : Band{"REC+PLAY:VALUE TRACE", "CLR*OTE OK:RETOUR"};
@@ -452,7 +458,7 @@
         const int all = last + 1 < 4 ? 4 : last + 1, first = all <= 16 ? 0 : within(shown_at - 7, 0, all - 16), shown = all <= 16 ? all : 16;
         for (int k = 0; k < chain::kKnobs; k++) draw_lane(c, owner * chain::kKnobs + k, 25 + k * 19, first, shown, shown_at, k == chain_knob_);
         const bool told = now_ < show_until_;
-        say(c, 2, 120, told ? shown_ : lane_track_ >= 0 ? "TRK: GLOBAL  CLR:OTE" : "TRK: UNE PISTE", told ? 15 : 9);
+        if (told) say(c, 2, 120, shown_, 15); else draw_two_tabs(c, 0);
     }
     // F7 held: one place's own, as the AUTOMATIONS of a morceau. A curve along the place, all its rounds: a line at each of them.
     void song_curve(int owner, int row, int at, int8_t *out, int wide) const {

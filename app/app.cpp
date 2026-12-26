@@ -932,7 +932,7 @@ public:
         decks_.rinse_some();
         const float t = decks_.take_tempo();
         if (t > 0.0f) enaga::clock::set_tempo(t);
-        if (chain_on_ && decks_.on_air() == deck_at() && decks_.changes() != chain_changes_) chain_passed();   // (the next place, the same copy: no other groove)
+        if (chain_on_ && decks_.on_air() == deck_at() && decks_.changes() != chain_changes_) chain_passed(true);   // (the next place, the same copy: no other groove)
         if (decks_.on_air() == deck_at() || filling_ || !desk_[1]) return;
         // (the sound in between: the song read, compared, copied, some 700 KB of slow memory just as the new one begins)
         end_touches();
@@ -5622,7 +5622,7 @@ public:
             return;
         }
         pad_track_[row] = track_;
-        if (on_chain()) { held_[row].active = false; if (track_ != kVoice3 || !groove_.loop_turning(row)) groove_.hit(track_, row, velocity); return; }   // (played over the song, never recorded)
+        if (on_chain()) { held_[row].active = false; if (track_ != kVoice3 || !groove_.loop_turning(row)) groove_.hit(track_, row, velocity), note_down(track_, row, velocity, 0); return; }   // (played over the song; REC: kept there, never in the morceau)
         if (track_ == kVoice3 && song_clock_.running() && groove_.loop_turning(row)) { held_[row].active = false; return; }   // going round already: only chosen, never out of time
         played_ = {track_, row, velocity, now_, 0};   // the last note played: a STEP tapped next keeps its touch
         groove_.hit(track_, row, velocity);
@@ -5648,6 +5648,7 @@ public:
                 if (row < 0) continue;
                 midi_row_[t][n] = 0;
                 groove_.release(t, row);
+                note_up(t, row);
                 if (held_[row].active && held_[row].track == t) record_held(row);
                 continue;
             }
@@ -5670,6 +5671,7 @@ public:
             if (shift != 0) groove_.hit_shifted(t, row, velocity, shift);
             else groove_.hit(t, row, velocity);
             held_[row].active = false;
+            if (on_chain()) { note_down(t, row, velocity, shift); continue; }
             if (recording_ && song_clock_.running()) {
                 const bool notes = t != kDrums && t != kVoice && t != kVoice3;   // its exact note on the step
                 const int m = notes ? groove_.midi_pitch(t, row, n) : 0;
@@ -5720,6 +5722,7 @@ public:
         up_held_[row] = false;
         pad_down_[row] = false;
         groove_.release(pad_track_[row], row);
+        note_up(pad_track_[row], row);
         record_held(row);
         if (played_.track == pad_track_[row] && played_.row == row && !played_.ms) played_.ms = now_ - played_.from + 1;
     }
@@ -6662,6 +6665,7 @@ public:
         watch_shapes();
         watch_chain();
         watch_chain_clr();
+        watch_notes(), watch_note_heard();
         watch_lanes();
         watch_keeper();
         watch_box();
@@ -8778,7 +8782,9 @@ private:
             "VALUE: SON ICONE", "VALUE*NOM", "  STEP, PADS: LETTRES", "  OCTAVE+: CHIFFRES", "  }: ESPACE", "  CLR: EFFACE", "  OK: GARDER", "REC: EXPORTER", "  UN WAV PAR PISTE", "  + LE MIX", "SOUS ECRAN &:PRISES", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  TRK+STOP: MUET", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE*NOM", "  DOSSIER + TRK7:", "  DANS LE LOOPER", nullptr};
         static const char *const kChainH[] = {"SONG (F4)", "DES MORCEAUX DE SUITE", "STEP: UNE PLACE", "A: QUEL MORCEAU ICI", "  (SA COPIE A ELLE)", "A LA FIN, A GAUCHE:", "  LOOP, SANS FIN", "B: COMBIEN DE FOIS", "C: SON ENTREE", "D: SA SORTIE", "OK: ENTRER DEDANS", "  F4: REMONTER",
             "OK SUR VIDE: NOUVEAU", "VALUE: SONG 1 A 16", "  VALUE*SON NOM", "QUAND LA SONG JOUE:", "  TRK: COUPE, REMET", "  PLAY: TOUT SE JOUE", "  A-D: GLOBAL", "  TRK TENU: SES A-D", "  ET VALUE SON VOLUME", "  ET SES NOTES (PADS)", "  REC: TOUT EST GARDE", "A L'ARRET, REC=EXPORT", "  UN WAV STEREO", "  DANS PRISES", "STEP TENU: TRK, PADS", "  COUPE PISTES, BLOCS", "  C, D: LONGUEURS",
-            "B-D POUSSE: PASSAGE", "  PLAY: L'ECOUTER", "  {}: FIN OU DEBUT", "  HAUT/BAS: UN AUTRE", "F7: AUTOMATIONS", "  TRK: SA PISTE", "F7=CELLES D'UNE PLACE", "  OK: OUVRE UNE LIGNE", "  REC+PLAY, VALUE:", "  REDESSINE SON $", "CLR*OTE LA PLACE", "CLR=VIDE LA SONG", "  $  : LES 5 ICI", "CLR TENU + STEP:", "  PLACE PAR DEFAUT", "  + BOUTON: SON $", nullptr};
+            "B-D POUSSE: PASSAGE", "  PLAY: L'ECOUTER", "  {}: FIN OU DEBUT", "  HAUT/BAS: UN AUTRE", "F7: AUTOMATIONS", "  TRK: SA PISTE", "F7=CELLES D'UNE PLACE", "  OK: OUVRE UNE LIGNE", "  REC+PLAY, VALUE:", "  REDESSINE SON $", "F7, &: LES NOTES", "  JOUEES PAR-DESSUS", "CLR*OTE LA PLACE", "CLR=VIDE LA SONG", "  $  : LES 5 ICI", "CLR TENU + STEP:", "  PLACE PAR DEFAUT", "  + BOUTON: SON $", nullptr};
+        static const char *const kNotesH[] = {"NOTES (SONG, F7)", "PAR-DESSUS LE MORCEAU", "  JAMAIS A SA PLACE", "TRK COUPE: LE MORCEAU", "  SE TAIT, PAS ELLES", "REC+PLAY, TRK TENU", "  + PAD: ON LES GARDE", "  MEME TRK: AJOUTE", "  AUTRE TRK: REMPLACE", "    LA MESURE", "{}: UNE NOTE", "  A: HAUT  B: DUREE", "  C: FORCE D: TEMPS", "HAUT/BAS: LA MESURE", "TRK: QUELLE PISTE", "PAD: QUELLE LIGNE", "OCTAVE: SON OCTAVE", "STEP: POSE, OTE",
+            "STEP TENU: A-D", "  OCTAVE: LA DEPLACE", "CLR*OTE LA NOTE", "  + STEP: CE PAS", "  + BAS: LA MESURE", "CLR=OTE TOUTES ICI", nullptr};
         static const char *const kChainF[] = {"FUNC (SONG)", "HAUT: COPIE LA PLACE", "BAS: LA COLLE", "  (OU LE MORCEAU PRIS", "  DANS UNE LISTE)", "{} &: DOUBLE A COTE", "VALUE: TEMPO", "CLR: ANNULER", "OK: REFAIRE", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: SES REGLAGES",
             "CLR: EFFACER", "CRAYON: RETOUR", nullptr};
@@ -8796,7 +8802,7 @@ private:
         else if (help_back_ == kSounds || step_held_ >= 0) func = nullptr;
         if (help_back_ == kTrack) lines = is_voice(track_) ? kTrackVoiceH : kTrackH;
         else if (help_back_ == kOverview) lines = autos_ ? kAutosH : kOverH;
-        else if (help_back_ == kSongs) lines = songs_page_ == 2 ? kChainH : kSongsH;
+        else if (help_back_ == kSongs) lines = songs_page_ == 2 ? (chain_view_ == kChainAutos && notes_tab_ && !song_lines_ ? kNotesH : kChainH) : kSongsH;
         else if (help_back_ == kSounds) lines = kSoundsH;
         else if (step_held_ >= 0) lines = kStepH;
         else if (help_bank_ >= 0) lines = kGroupH;
@@ -8808,7 +8814,7 @@ private:
     }
     // The help's lines, one list (simon): the screen's, then (a title) FUNC's, then the keys of every screen. Its
     // title apart. -1: none.
-    static constexpr int kHelpAll = 72;
+    static constexpr int kHelpAll = 96;
     int help_line(int i, const char **text) {
         const char *const *main, *const *func;
         help_lists(&main, &func);
@@ -9320,7 +9326,7 @@ private:
         ask(mode_ == kSounds ? kAskSound : songs_page_ == 1 ? kAskLive : kAskSlot);
     }
     // Asked first: what would clear a lot at once. The question stays on screen; OK does it, any other key not.
-    enum Ask : int { kAskNone, kAskTrack, kAskSlot, kAskSound, kAskLive, kAskLoop, kAskRescue, kAskFour, kAskPad, kAskExport, kAskSong, kAskScope, kAskStrip, kAskOwn, kAskKit, kAskPassage, kAskPlaceAutos, kAskChain, kAskAutos };
+    enum Ask : int { kAskNone, kAskTrack, kAskSlot, kAskSound, kAskLive, kAskLoop, kAskRescue, kAskFour, kAskPad, kAskExport, kAskSong, kAskScope, kAskStrip, kAskOwn, kAskKit, kAskPassage, kAskPlaceAutos, kAskChain, kAskNoteBar, kAskPlaceNotes, kAskAutos };
     void ask(int what) {
         asking_ = what, ask_bank_ = clr_bank_, ask_track_ = track_, ask_mode_ = mode_;
         note_until_ = 0;
@@ -9414,6 +9420,8 @@ private:
         case kAskPassage: q = "PASSAGE PAR DEFAUT ?", more = "(ET SES PISTES)"; break;
         case kAskPlaceAutos: q = "OTER LES $  ICI ?", more = song_lines_ == 1 ? "(TOUTE LA PLACE)" : "(TOUTE LA LIGNE)"; break;
         case kAskAutos: q = ask_row_ < 0 ? "VIDER LES 8 LIGNES ?" : "VIDER CETTE LIGNE ?", autos_asked(gives), more = gives; break;
+        case kAskNoteBar: q = "REMPLACER LA MESURE?", more = "(D'UNE AUTRE PISTE)"; break;
+        case kAskPlaceNotes: q = "OTER LES NOTES ICI ?", more = "(TOUTE LA PLACE)"; break;
         case kAskChain: q = "VIDER LA SONG ?", more = "LES MORCEAUX RESTENT"; break;
         default: break;
         }
@@ -10941,7 +10949,8 @@ private:
             }
         }
         if (on_chain()) {                         // its places: lit; the one chosen bright; red, the one playing; blinking, the one asked
-            for (int k = 0; k < chain::kPage; k++) {
+            if (notes_here()) notes_lights();     // (F7, NOTES: its bar's 16 steps)
+            else for (int k = 0; k < chain::kPage; k++) {
                 const int at = chain_at_ / chain::kPage * chain::kPage + k;
                 const bool plays = chain_on_ && at == chain_place_, asked = chain_on_ && at == chain_jump_ && (now_ / 250) % 2 == 0;
                 enaga::step_led(k + 1, plays || chain_step_ == at ? 10 : 0, chain_step_ == at ? 5 : asked || at == chain_at_ ? 10 : chain_.places[at].slot && !plays ? 4 : 0);
@@ -11435,6 +11444,7 @@ private:
     bool func_ = false;                                       // F1 (FUNC) held
     uint32_t show_until_ = 0, tuned_until_ = 0;   // (the second: a pad's note moved, said until then)
     // The songs (72 KB of lines each), last of all: amid the rest they moved what the sound reads, and it waited more for its memory.
+    chain::Notes song_notes_, notes_was_;             // (the notes played over the song; before the last change)
     chain::Chain chain_, chain_was_, chain_undone_;    // (chain_was_: FUNC + CLR)
     Kits kits_;                                        // the import's folders and files (kit.inc): the same
 };

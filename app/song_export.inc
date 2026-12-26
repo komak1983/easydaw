@@ -10,6 +10,7 @@
     int export_song_at_ = 0;                           // the place shown before
     uint32_t export_song_from_ = 0;                    // (CHANSON: when it began, and at which byte)
     uint32_t export_song_byte_ = 0;
+    uint32_t export_left_ = 0, export_left_at_ = 0;
     bool goes_round() const { return chain_.loop && !export_song_; }
 
     void ask_song_export() {
@@ -42,7 +43,7 @@
         begin_live(true);
         if (export_state_ != 1) return;
         audio_off_ = true;
-        export_song_ = true;
+        export_song_ = true, export_left_ = 0xffffffffu;
         show_until_ = now_;                            // (CHARGE %)
         exporting_ = kExporting;
         enaga::system::set_busy(true);
@@ -100,7 +101,10 @@
             if (export_.status().state < 0) { song_export_end(false); return; }
             if (export_state_ == 1 && export_bytes_ >= export_max_) export_state_ = 2;
         }
-        if (export_state_ != 3 || export_.status().buffered > 16384) return;   // (what is left goes as the file is closed: not all at once)
+        if (export_state_ != 3) return;
+        const uint32_t left = export_.status().buffered;   // (what is left goes as the file is closed: once the card takes no more by itself, less than one of its pieces)
+        if (left != export_left_) { export_left_ = left, export_left_at_ = now_; return; }
+        if (now_ - export_left_at_ < 150) return;
         watch_export();
         export_done_until_ = now_;                     // (the page says it, not the box)
         song_export_end(export_ok_);

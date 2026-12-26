@@ -253,6 +253,20 @@ void lines(Checks &t) {
     t.check("lines: a fixed one in place of it", g->strip_now(kPad, Groove::kLofi) == 44);
     t.check("lines: what is set stays", g->param(kBass, 0, kFilter) == 77 && g->mix(kBass, kMixPan) == -20 && g->strip_get(kDrums, Groove::kFreq) == 99);
     t.check("lines: on any step", g->synth_at(kPad, 0, 1, 5) == 77 && g->strip_at(kDrums, Groove::kFreq, 9) == 57 && g->strip_at(kDrums, Groove::kFreq, 2) == 67);
+    g->set_master(kMasterDub, 120);                    // DUB: a line from before its bar stops at the half, as it did; one made now goes on to the bar
+    run(3, &c->tracks, 0.1f);
+    const int before = g->master_played(kMasterDub);
+    c->tracks.line(global + 1, 1)->aim.how = Aim::kFar;
+    run(3, &c->tracks, 0.1f);
+    const int now = g->master_played(kMasterDub);
+    for (int8_t &v : c->tracks.line(global + 1, 1)->points) v = 127;
+    run(3, &c->tracks, 0.1f);
+    const int end = g->master_played(kMasterDub);
+    g->set_master(kMasterDub, 0);
+    run(3, &c->tracks, 0.1f);
+    t.check("lines: DUB up to a bar", before == 127 && now == 158 && end == Dub::kMost && g->master_played(kMasterDub) == Dub::kMost && g->master(kMasterDub) == 0);
+    c->tracks.line(global + 1, 1)->aim.how = 0;
+    for (int8_t &v : c->tracks.line(global + 1, 1)->points) v = 30;
     run(3, &c->tracks, 0.9f);
     t.check("lines: never past the setting's end", g->step_value(kBass, 0, kFilter, 0) == 100);
     chain::Live live;

@@ -42,7 +42,8 @@ constexpr int kLinePoints = 128, kLines = 512, kCuts = 512;
 constexpr uint32_t kCutTicks = 6;                      // (a cut's place in its place, in 64ths: 16 rounds of 16 bars fit)
 struct Aim {
     enum : uint8_t { kNegated = 1, kFolded = 2, kStairs = 4,   // shown the other way round (its sign, or 127 less); no glide between two points
-                     kFixed = 8, kPercent = 16 };      // a value in place of the morceau's (a choice); a percentage, 0 is 100 %
+                     kFixed = 8, kPercent = 16,        // a value in place of the morceau's (a choice); a percentage, 0 is 100 %
+                     kFar = 32 };                      // DUB up to a bar: 127 is its whole way (one kept without it: a half at most, as made)
     uint8_t kind = 0, what = 0;                        // (kind 0: nothing)
     int8_t target = -1;
     uint8_t how = 0;
@@ -50,6 +51,8 @@ struct Aim {
     uint8_t spare[2] = {};
     bool same(const Aim &o) const { return kind == o.kind && what == o.what; }
     bool fixed() const { return how & kFixed; }
+    static constexpr int kFarMost = 159;               // (Dub::kMost)
+    int by(int v) const { return how & kFar ? (v * kFarMost + (v < 0 ? -63 : 63)) / 127 : v; }   // what a point adds
 };
 struct Line {
     uint8_t place = 0, lane = 0;

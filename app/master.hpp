@@ -194,8 +194,8 @@ private:
     float was_l_ = 0.0f, was_r_ = 0.0f;
 };
 
-// DUB (simon: one knob, played like an instrument): the knob is the repeat's time, 0 off, then free over 127 from a
-// 32nd to a half, the beat's times on the way (a 16th, an 8th, a dotted 8th, a quarter, a dotted quarter, a half:
+// DUB (simon: one knob, played like an instrument): the knob is the repeat's time, 0 off, then free from a
+// 32nd to a half (127) and on to a bar (159; simon, 26 Dec), the beat's times on the way (a 16th, an 8th, a dotted 8th, a quarter, a dotted quarter, a half:
 // named on the screen when passed, never held there). Each turn, by hand or recorded, wakes it: the whole mix
 // sent in at half, the repeats almost endless while it is played; left alone, the sending stops within a beat and the
 // repeats die away over a bar and a half. A new time glides the tape there (the pitch bends: a scratch). Through Enaga's
@@ -206,29 +206,57 @@ public:
     static constexpr float kLevel = 0.5957f;            // -4.5 dB
     static constexpr float kSparkle = 1500.0f;          // Hz: the colour is over it
     // The beat's times on the knob (0: off): where each sits, its 16ths and its name. Between, the time glides evenly.
-    static constexpr int kMarks = 8;
-    static constexpr int kMarkAt[kMarks] = {0, 1, 24, 48, 72, 88, 108, 127};
-    static constexpr float kMarkSteps[kMarks] = {0.5f, 0.5f, 1.0f, 2.0f, 3.0f, 4.0f, 6.0f, 8.0f};
-    static float steps_of(int v) {
+    // Up to 127 nothing ever moves: songs hold these values in many places, and each one turned to wakes it.
+    static constexpr int kMarks = 8, kAllMarks = 10, kMost = 159;   // (kMarks: up to a half, TPS DELAI's too)
+    static constexpr int kMarkAt[kAllMarks] = {0, 1, 24, 48, 72, 88, 108, 127, 143, kMost};
+    static constexpr float kMarkSteps[kAllMarks] = {0.5f, 0.5f, 1.0f, 2.0f, 3.0f, 4.0f, 6.0f, 8.0f, 12.0f, 16.0f};
+    static float steps_of(int v, int marks = kAllMarks) {
         if (v <= 1) return 0.5f;
         int i = 2;
-        while (i < kMarks - 1 && v > kMarkAt[i]) i++;
+        while (i < marks - 1 && v > kMarkAt[i]) i++;
         const float f = float(v - kMarkAt[i - 1]) / float(kMarkAt[i] - kMarkAt[i - 1]);
         return kMarkSteps[i - 1] + (kMarkSteps[i] - kMarkSteps[i - 1]) * f;
     }
+    // A song keeps a byte: past 127, under 0 (128 is -1; -128 is no movement).
+    static constexpr int byte_of(int v) { return v > 127 ? 127 - v : v; }
+    static constexpr int from_byte(int b) { return b < 0 && b != -128 ? 127 - b : b; }
+    // What goes in and how much comes back, t seconds after the last turn (b: a beat). Up to a half: all of it for a beat, then
+    // less over a beat; the repeats nearly endless for that beat, then shorter and shorter over a bar and a half until none
+    // (simon). Past it, longer little by little: on a bar, a whole bar goes in, and it dies away over three.
+    struct Course { float send, feedback; bool rings; };
+    static Course course(float steps, float t, float b) {
+        const float more = steps > 8.0f ? (steps - 8.0f) * 0.125f : 0.0f, held = 3.0f * more * b, u = t > held ? t - held : 0.0f, dies = 6.0f * b * (1.0f + more);
+        return {u < b ? 0.5f : u < 2.0f * b ? 0.5f * (2.0f - u / b) : 0.0f, u < b ? 0.95f : u < b + dies ? 0.95f * (1.0f - (u - b) / dies) : 0.0f,
+                more > 0.0f ? u < b + dies : u < 7.0f * b};
+    }
+    static float seconds_of(float steps, float beat) {  // (5.3 s: a bar at 46 BPM; a half stays under 2.05 s, as it was)
+        const float s = 0.25f * steps * beat, most = steps > 8.0f ? 5.3f : 2.05f;
+        return s < 0.02f ? 0.02f : s > most ? most : s;
+    }
+    // Its memory holds at least 2.9 s of silence when it wakes (the tail before), and behind that what it played long ago: a repeat longer
+    // than that is reached as the time goes by, `up` frames since it woke, so nothing old ever comes back.
+    static float reach_of(float steps, float beat, uint32_t up) {
+        const float s = seconds_of(steps, beat), most = 2.9f + float(up) * (1.0f / float(ENAGA_SAMPLE_RATE));
+        return s < most ? s : most;
+    }
+    static uint32_t tail_of(float steps, float beat) {  // frames, once nothing comes back any more: the last repeats, through the tape
+        const float s = seconds_of(steps, beat) + 0.9f;
+        return uint32_t((s > 3.0f ? s : 3.0f) * float(ENAGA_SAMPLE_RATE));
+    }
     bool init();
     void rinse();                                       // what it holds, gone (Groove::rinse)
-    // Adds the delayed mix to left, right (choice 0-127, the knob; beat: a quarter, in seconds). Free while asleep.
+    // Adds the delayed mix to left, right (choice 0-kMost, the knob; beat: a quarter, in seconds). Free while asleep.
     void process(float *left, float *right, uint32_t frames, int choice, float beat);
     bool asleep() const { return !awake_ && tail_ == 0; }
+    float long_repeat() const { return asleep() || steps_ <= 8.0f ? 0.0f : seconds_of(steps_, beat_); }   // (over a half: its seconds)
 
 private:
     enaga::dsp::StereoDelay delay_;
     enaga::dsp::Tape tape_;
-    uint32_t tail_ = 0, since_ = 0;                     // frames since the knob last moved
+    uint32_t tail_ = 0, since_ = 0, up_ = 0;            // frames since the knob last moved; since it woke
     int choice_ = -1;                                   // (-1: not seen yet: a song opened doesn't wake it)
-    float steps_ = 3.0f;
-    bool awake_ = false;
+    float steps_ = 3.0f, beat_ = 0.5f;
+    bool awake_ = false, wet_ = false;                  // (wet_: something in its memory)
     float dub_ = 0.0f;                                  // the send gliding (a step in it clicked)
     float held_[2] = {};                                // the colour's lows
     float low_[2][2] = {};                              // the send's lows (two one-poles a side): cut, so no repeat swells the bass

@@ -2538,12 +2538,12 @@ public:
         near_text(out, v, Groove::kArpMarkAt, kNames, Groove::kArpMarks);
     }
 
-    // DUB (simon: one knob, 127 steps): OFF, or a beat's time by its name (a dot = dotted), always the nearest (simon, on the
+    // DUB (simon: one knob, 127 steps to a half, 32 more to a bar): OFF, or a beat's time by its name (a dot = dotted), always the nearest (simon, on the
     // unit: no numbers in between): after an arrow, up or down to it, and underlined on it.
-    static void dub_text(char *out, int v) {
-        static const char *const kNames[Dub::kMarks] = {"OFF", "1/32", "1/16", "1/8", "1/8.", "1/4", "1/4.", "1/2"};
-        if (v <= 0) { for (int i = 0; i < 4; i++) out[i] = kNames[0][i]; return; }
-        near_text(out, v, Dub::kMarkAt + 1, kNames + 1, Dub::kMarks - 1);
+    static void dub_text(char *out, int v, int marks = Dub::kAllMarks) {
+        const char *const names[Dub::kAllMarks] = {"OFF", "1/32", "1/16", "1/8", "1/8.", "1/4", "1/4.", "1/2", "1/2.", tr("1 MES")};
+        if (v <= 0) { for (int i = 0; i < 4; i++) out[i] = names[0][i]; return; }
+        near_text(out, v, Dub::kMarkAt + 1, names + 1, marks - 1);
     }
     static void near_text(char *out, int v, const int *at, const char *const *names, int count) {
         int best = 0;
@@ -2557,7 +2557,7 @@ public:
 
     // TPS DELAI: as DUB; an older song's whole steps, until turned, in steps.
     static void echo_text(char *out, int v) {
-        if (v <= kEchoWhole) { dub_text(out, v); return; }
+        if (v <= kEchoWhole) { dub_text(out, v, Dub::kMarks); return; }
         int i = 0;
         v -= kEchoWhole;
         if (v >= 10) out[i++] = char('0' + v / 10);
@@ -7627,7 +7627,8 @@ private:
     // STOP: the echoes and the reverbs still sound, and a file holds the main context for longer than the sound computed ahead: they
     // were cut (simon, 25 Dec: a big jump at STOP). Nothing goes to the card, the journal neither, before kQuietMs and their end,
     // kQuietMost at most. PLAY before that: all of it at the next STOP. Another song, the app left: at once (keep_song).
-    static constexpr uint32_t kQuietMs = 1000, kQuietMost = 4000;
+    // DUB on a time over a half dies away over three bars: until its end, kQuietDub at most.
+    static constexpr uint32_t kQuietMs = 1000, kQuietMost = 4000, kQuietDub = 12000;
     void keep_later(bool played) {
         quiet_played_ = quiet_played_ || played;
         if (quiet_from_ == 0) quiet_from_ = now_ ? now_ : 1;
@@ -7637,7 +7638,7 @@ private:
         if (quiet_from_ == 0) return;
         if (song_clock_.running()) { quiet_from_ = 0; return; }
         const uint32_t since = now_ - quiet_from_;
-        if (since < kQuietMs || (since < kQuietMost && !groove_.sends_silent())) {
+        if (since < kQuietMs || (since < kQuietMost && !groove_.sends_silent()) || (since < kQuietDub && groove_.dub_repeat() > 0.0f)) {
             if (quiet_played_ && now_ >= show_until_ && copy_state_ == kNoCopy && export_state_ == 0) show_text("SAUVE...");
             return;
         }
@@ -7739,7 +7740,7 @@ private:
     static constexpr uint32_t kHandMs = 700;
     struct Back {
         static constexpr int kMost = 192;              // (kHandMs of steps at the fastest tempo, the 8 rows)
-        struct Was { int16_t step; int8_t row, value, block; };
+        struct Was { int16_t step, value; int8_t row, block; };   // (value: DUB goes past 127)
         bool held;                                     // let go, nothing recorded there: the value stays a while
         int16_t count, passed;                         // the steps written since the last notch; those reached (the others: keep_ahead's)
         Was was[kMost];
@@ -7748,7 +7749,7 @@ private:
             return false;
         }
         void add(int step, int row, int value, int block) {
-            if (step >= 0 && count < kMost && !has(step, row, block)) was[count++] = {int16_t(step), int8_t(row), int8_t(value), int8_t(block)};
+            if (step >= 0 && count < kMost && !has(step, row, block)) was[count++] = {int16_t(step), int16_t(value), int8_t(row), int8_t(block)};
         }
         // A notch: what was written until now is the hand's for good, but the step to come (`at`: the step now, by row).
         template <class F> void notch(F at) {

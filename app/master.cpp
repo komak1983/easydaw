@@ -436,14 +436,16 @@ void HalfReverb::process(const float *in_l, const float *in_r, float *out_l, flo
     was_l_ = was[0], was_r_ = was[1];
 }
 
+constexpr float kDubMemory = 5.4f;                      // s
 void Dub::rinse() {
-    delay_.init(2.1f, kRate);                           // (as long as before: its memory again)
+    if (wet_) delay_.init(kDubMemory, kRate);           // (as long as before: its memory again)
+    wet_ = false;
     tail_ = since_ = 0, choice_ = -1, awake_ = false, dub_ = 0.0f, held_[0] = held_[1] = 0.0f;
     for (auto &side : low_) side[0] = side[1] = 0.0f;
 }
 
 bool Dub::init() {
-    delay_.init(2.1f, kRate);
+    delay_.init(kDubMemory, kRate);
     tape_.init(kRate);
     tape_.set(8.0f, 0.7f, 0.35f, 6000.0f);
     return true;
@@ -481,33 +483,35 @@ void play_tape(enaga_tape &t, const float *in_l, const float *in_r, float *out_l
 }
 
 void Dub::process(float *left, float *right, uint32_t frames, int choice, float beat) {
-    choice = choice < 0 ? 0 : choice > 127 ? 127 : choice;
+    choice = choice < 0 ? 0 : choice > kMost ? kMost : choice;
     if (choice != choice_) {                             // turned (or a recorded turn): awake, from now
-        if (choice_ >= 0 && choice > 0) since_ = 0, awake_ = true;
+        if (choice_ >= 0 && choice > 0) up_ = asleep() ? 0 : up_, since_ = 0, awake_ = true;
         if (choice > 0) steps_ = steps_of(choice);
         choice_ = choice;
     }
     using namespace enaga::dsp;
-    // Played: sent at half for a beat after the last turn, then less over a beat; the repeats nearly endless for that
-    // beat, then shorter and shorter over a bar and a half until none (simon). Turned to 0: nothing more goes in.
+    // Played: what goes in, what comes back (course). Turned to 0: nothing more goes in.
     const float t = float(since_) * (1.0f / kRate), b = beat > 0.05f ? beat : 0.05f;
-    const float send_to = choice_ == 0 ? 0.0f : t < b ? 0.5f : t < 2.0f * b ? 0.5f * (2.0f - t / b) : 0.0f;
-    const float feedback = t < b ? 0.95f : t < 7.0f * b ? 0.95f * (1.0f - (t - b) / (6.0f * b)) : 0.0f;   // (a bar and a half: simon)
+    const Course now = course(steps_, t, b);
+    const float send_to = choice_ == 0 ? 0.0f : now.send, feedback = now.feedback;
+    beat_ = beat;
     if (awake_) {
-        tail_ = 3u * uint32_t(kRate);                    // (after: the last repeats, through the tape)
+        tail_ = tail_of(steps_, beat);
         since_ = since_ < 0x40000000u ? since_ + frames : since_;
-        awake_ = t < 7.0f * b;
+        up_ = up_ < 0x40000000u ? up_ + frames : up_;
+        awake_ = now.rings;
     } else if (tail_ == 0) {
         dub_ = 0.0f;
         return;
     } else {
         tail_ = tail_ > frames ? tail_ - frames : 0;
     }
+    wet_ = true;
     const float from = dub_;
     dub_ += (send_to - dub_) * eased(0.2f, frames);                     // (the send glided: no step)
     if (send_to == 0.0f && dub_ < 0.002f) dub_ = 0.0f;
     // The time in steps at the tempo; the delay glides there by itself: that is the cassette.
-    delay_.set(clamp(0.25f * steps_ * beat, 0.02f, 2.05f), awake_ ? feedback : 0.0f, 0.45f, false);
+    delay_.set(reach_of(steps_, beat, up_), awake_ ? feedback : 0.0f, 0.45f, false);
     // What goes into the echo without its lows (12 dB an octave under about 180 Hz, simon: a big echo on the bass is
     // only mud); every repeat comes from it, so none brings them back.
     float send_l[kRenderFrames], send_r[kRenderFrames];

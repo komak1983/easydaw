@@ -2739,6 +2739,29 @@ void every_check(Checks &t) {
         h.clear_pads(kBass);
         t.check("PERSO: a track's pads back on the song's", moved && !h.pads_moved(kBass) && h.note(kBass, 2) == bass && h.note(kPad, 7) == high - 12);
     }
+    {   // (simon, 26 Dec) DUB up to a bar: set, drawn, saved and read again; up to a half, the bytes are those of before
+        Groove g, h;
+        g.init(), h.init();
+        bool same = true;
+        for (int v = 0; v <= Dub::kMost; v++) g.set_master(kMasterDub, v), same = same && g.master(kMasterDub) == v;
+        t.check("dub: every value kept", same && (g.set_master(kMasterDub, 999), g.master(kMasterDub) == Dub::kMost));
+        g.set_auto_halves(16);
+        for (int st = 0; st < 128; st++) g.record_master_movement(kMasterDub, st, st + 32);
+        const Groove::Autos kept = g.autos();
+        h.adopt_autos(&kept);
+        for (int st = 0; st < 128; st++) same = same && g.master_movement(kMasterDub, st) == st + 32 && h.master_movement(kMasterDub, st) == st + 32;
+        t.check("dub: its automation up to a bar, read again from the card", same);
+        auto file = std::make_unique<Song>();
+        int tempo = 0;
+        g.set_master(kMasterDub, 150);
+        g.save_to(*file, 120);
+        h.load_from(*file, &tempo);
+        t.check("dub: in the song's file", h.master(kMasterDub) == 150);
+        g.set_master(kMasterDub, 119);
+        g.save_to(*file, 120);
+        h.load_from(*file, &tempo);
+        t.check("dub: a song from before, its own value", h.master(kMasterDub) == 119);
+    }
     {   // GLOBAL's automations on a loop of their own (VALUE in GLOBAL): longer than the block, over the blocks
         Groove g;
         g.init();

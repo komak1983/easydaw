@@ -578,9 +578,9 @@ int Groove::note(int track, int row) const {
 }
 
 int Groove::master_value(int p) const {
-    if ((master_hand_on_ >> p) & 1u) return master_hand_[p];
+    if ((master_hand_on_ >> p) & 1u) return master_of(p, master_hand_[p]);
     const int m = moved_now(kColMaster + p);
-    return m != kNoMovement ? m : master_[p];
+    return master_of(p, m != kNoMovement ? m : master_[p]);
 }
 
 // ---- The tracks' movements on loops of their own (Loops).
@@ -857,6 +857,9 @@ bool Groove::lane_moves(const Pattern *p, int t, int lane) const {
 }
 
 // ---- How much the automations move (set_dose).
+// DUB (0 to Dub::kMost) as its middle is worked out, within a byte.
+constexpr int kDubMiddle = 32;
+static int dub_middle(int byte) { return Dub::from_byte(byte) - kDubMiddle; }
 __attribute__((noinline)) int Groove::closer(int lane, int m, bool before) const {
     const bool own = lane_slot_[lane] != kNotOwn || (autos_.halves && uint32_t(lane - kColMaster) < uint32_t(kMasterAll));
     const Middles &all = middles_[own ? int(kOwnMiddles) : int(before ? col_block_was_ : col_block_)];
@@ -865,6 +868,8 @@ __attribute__((noinline)) int Groove::closer(int lane, int m, bool before) const
     const Middle &c = all.m[slot - 1];
     if (m == kNoMovement) m = c.base;                  // (the steps it leaves to the setting move with it)
     if (c.how & kMiddleChoice) return 2 * dose_ >= kDoseAll ? m : int(c.at);
+    const bool dub = lane == kColMaster + kMasterDub;
+    if (dub) m = dub_middle(m);
     if (c.how & kMiddleFold) m = unfold(m);
     const int d = m - c.at, dose = dose_;
     int v;
@@ -875,7 +880,7 @@ __attribute__((noinline)) int Groove::closer(int lane, int m, bool before) const
         const int x = near + (((near * (256 - near)) >> 8) * (2 * (dose - kDoseAll)) >> 8), out = ((x < 256 ? x : 256) * end + 128) >> 8;
         v = d < 0 ? c.at - out : c.at + out;
     }
-    return (c.how & kMiddleFold) ? unfold(v) : v;
+    return dub ? Dub::byte_of(v + kDubMiddle) : (c.how & kMiddleFold) ? unfold(v) : v;
 }
 // One lane's middle in a block (row), or on its own loop: its mean, step by step, and how far it goes on either side.
 void Groove::settle_lane(int row, int t, int lane, int id) {
@@ -900,6 +905,7 @@ void Groove::settle_lane(int row, int t, int lane, int id) {
     case kLoopStrip: base = strip_get(t, k), choice = strip_choice(k); break;
     default: base = param(t, k / 16, k % 16), choice = k % 16 == kReverse || (t == kVoice && k % 16 == kFx1) || (t == kVoice3 && k % 16 == kFx2);
     }
+    const bool dub = song && k == kMasterDub;
     if (kind == kLoopStrip && t == kDrums)
         for (const int p : {int(kEcho), int(kReverb), int(kFilter), int(kFx1), int(kFx2)}) if (kit_move(p) == k) base = kit_[p];   // (kept there)
     const bool fold = (c.how & kMiddleFold) != 0;
@@ -912,6 +918,7 @@ void Groove::settle_lane(int row, int t, int lane, int id) {
         any = any || m != kNoMovement;
         if (m == kNoMovement) m = base;
         if (fold) m = unfold(m);
+        if (dub) m = dub_middle(m);
         sum += m, low = m < low ? m : low, high = m > high ? m : high;
         if (++times[m + 128] > times[most]) most = m + 128;
     }
@@ -1046,7 +1053,7 @@ void Groove::adopt_autos(const Autos *kept) {
         for (int p = 0; p < kMasterAll; p++) {
             int8_t &m = autos_.mv[st][p];
             if (m == kNoMovement) continue;
-            m = clamp_master(p, m);
+            m = clamp_master(p, master_of(p, m));
             auto_any_ |= 1u << p;
         }
     auto_apart_ = 0;
@@ -2143,10 +2150,10 @@ bool Groove::load_from(Song &song, int *tempo, int block) {
     }
     for (int p = 0; p < kMasterCount; p++) {
         if (other && (p == kMasterScale || p == kMasterKey)) block_tone_[block][p == kMasterKey] = clamp_master(p, song.master[p]);
-        else set_master(p, song.master[p]);
+        else set_master(p, master_of(p, song.master[p]));
         for (int st = 0; st < kMaxSteps; st++) {
             const int m = song.master_movements[p][st];
-            to->master_movement_[p][st] = m == kNoMovement ? int8_t(kNoMovement) : clamp_master(p, m);
+            to->master_movement_[p][st] = m == kNoMovement ? int8_t(kNoMovement) : clamp_master(p, master_of(p, m));
         }
     }
     __builtin_memcpy(perso_[other ? block : live_], song.pads, sizeof song.pads);   // GAMME PERSO
@@ -4050,6 +4057,10 @@ EASYDAW_SMALL_CODE int Groove::line_value(int l, int own) const {
     const chain::Aim &a = song_aim_[l];
     if (a.fixed()) return song_val_[l];
     const auto turned = [&](int v) { return a.how & chain::Aim::kFolded ? unfold(v) : a.how & chain::Aim::kNegated ? -v : v; };   // (as shown, or back)
+    if (a.kind == kKnobMaster && a.what == kMasterDub) {
+        const int was = Dub::from_byte(own), most = a.how & chain::Aim::kFar ? Dub::kMost : was > a.high ? was : int(a.high), v = was + a.by(song_val_[l]);
+        return Dub::byte_of(v < a.low ? a.low : v > most ? most : v);
+    }
     const int v = turned(own) + song_val_[l];
     return turned(v < a.low ? a.low : v > a.high ? a.high : v);
 }
@@ -6547,21 +6558,21 @@ bool Groove::rinse(int step) {
         for (uint32_t &t : voice_blur_tail_) t = 0;
         return true;
     case 2: echo_fx_.rinse(); return true;
-    case 3: dub_fx_.rinse(); return true;
+    case 3: dub_fx_.rinse(); return true;            // (nothing, when the chip plays it)
     case 4: reverb_fx_.init(), verb_set_ = -1; return true;
     case 5:
         for (enaga::dsp::Tape &t : lofi_) t.init(0.5f * float(ENAGA_SAMPLE_RATE));
         return true;
-    case 6: chip_dub_.rinse(); return true;
-    case 7:
+    case 6:
         chip_reverb_.rinse();
         for (ChipBlur &b : chip_blur_) b.rinse();
         return true;
-    case 8:
+    case 7:
         __builtin_memset(grind_ring_, 0, sizeof grind_ring_);
         grinder_ = Grinder(), master_fx_ = MasterFx(), safety_ = SafetyCut(), color_ = Color(), mastering_ = Mastering();
         return true;
     default:
+        if (step < 8 + ChipDub::kRinses) { chip_dub_.rinse(step - 8); return true; }
         comb_ = Comb(), limiter_ = Limiter();
         drums_tail_ = verb_tail_ = verb_heard_ = echo_tail_ = 0;
         return false;

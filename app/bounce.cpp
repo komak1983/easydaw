@@ -148,7 +148,7 @@ bool Bounce::begin(Groove &g, float tempo, const Plan &plan, const char *folder,
     busy_ = -1, files_ = 0;
     add_text(folder_, 0, sizeof folder_, folder);
     info_ = BounceInfo();
-    for (int p = 0; p < kMasterAll; p++) info_.masters[p] = int8_t(g.master(p));
+    for (int p = 0; p < kMasterAll; p++) info_.masters[p] = g.master_byte(p);
     info_.volume = uint8_t(g.volume()), info_.swing = uint8_t(g.swing());
     stems_ = new (std::nothrow) Stems;
     bool ok = stems_ && stems_->init(plan.tracks);

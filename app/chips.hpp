@@ -10,6 +10,7 @@
 #include <cstdint>
 
 #include "block.hpp"
+#include "master.hpp"
 
 namespace easydaw {
 namespace chips {
@@ -84,14 +85,17 @@ class ChipDub {
 public:
     bool init();
     void process(float *left, float *right, uint32_t frames, int choice, float beat);
-    void rinse();
+    static constexpr int kRinses = 5;
+    void rinse(int part);                                // what it holds, gone: kRinses calls, 0 first
+    bool asleep() const { return !awake_ && tail_ == 0; }
+    float long_repeat() const { return asleep() || steps_ <= 8.0f ? 0.0f : Dub::seconds_of(steps_, beat_); }   // (over a half: its seconds)
 private:
     ChipQueue queue_;
     void ask();                                          // a slot is full
-    uint32_t at_ = 0, tail_ = 0, since_ = 0, wow_ = 0, flutter_ = 0;
+    uint32_t at_ = 0, tail_ = 0, since_ = 0, up_ = 0, wow_ = 0, flutter_ = 0;
     int choice_ = -1;
     float steps_ = 3.0f, beat_ = 0.5f, feedback_ = 0.0f, dub_ = 0.0f, low_[2][2] = {}, time_ = -1.0f, lateness_ = 0.0f, was_[2] = {}, held_[2] = {};
-    bool awake_ = false;
+    bool awake_ = false, wet_ = false, rinsing_ = false;   // (wet_: something in its ring)
 };
 
 // FLOU, the blur of voice `slot` (0-2), on the second chip: put back right behind the voice, before the track's effects.

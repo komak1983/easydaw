@@ -212,7 +212,8 @@
     void auto_curve(int code, int8_t *out, int wide) const {
         const int steps = auto_steps(code), row = code >> 10 == kAutoParam || code >> 10 == kAutoSynth ? auto_row(code) : 0;
         for (int x = 0; x < wide; x++) {
-            const int v = row < 0 ? 0 : auto_value(code, row, x * steps / wide);
+            int v = row < 0 ? 0 : auto_value(code, row, x * steps / wide);
+            if (code == auto_code(kAutoSong, kMasterDub)) v = v * 127 / Dub::kMost;   // (its whole way in a byte)
             out[x] = int8_t(v < -127 ? -127 : v > 127 ? 127 : v);
         }
     }

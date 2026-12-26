@@ -444,6 +444,10 @@ DSP getting in each other's way in the main RAM. On one unit (25 Dec 2026): both
 - **Only effects added to the sound.** What goes there comes back later (here 5.3 ms, FLOU 10.7): fine for a reverb, repeats, a
   blur beside the dry voice; not for a filter. Always the same lateness, never "when it is ready". A delay can read its line earlier by as much,
   so its repeats stay on time (DUB).
+- **A long delay costs memory, not time.** DUB goes up to a bar (5.3 s): a ring of 131072 frames a song (1 MB, main RAM), its place on 17 bits, the
+  delay sent as 16.16 less a base of 0, 1 or 2 times 32768 frames. Same load as a half note in the emulator (everything on). The megabyte is
+  emptied a quarter at a time (mode song, `ChipDub::rinse`), and a repeat longer than the silence known to be in it is reached as the time goes by
+  (`Dub::reach_of`), so nothing old comes back. Past 127 the byte kept in a song is negative (`Dub::byte_of`): an older version reads it as off.
 - **Ask for work well before it is needed.** FLOU first had 5.3 ms like the others, but four jobs of a voice are computed in a row: the DSP
   waited for the chip, and the song cost more than before (56.5 to 64.1 %). Count the waits (`Report`), not only the load.
 - **The caches.** The PRU sees the RAM, not the DSP's L2: write a block back before asking for it (L2WIBAR), drop the block to read
@@ -469,7 +473,7 @@ DSP getting in each other's way in the main RAM. On one unit (25 Dec 2026): both
 - **Two songs at once** (mode song: the one that left rings on, `Groove::ring_out`): every effect is there twice, a set for each groove
   (`ChipQueue::set`), so nothing is handed over at the bar; `rinse()` clears a set the chip has finished with. The second groove is made
   after the chips wake: `ChipQueue::init` tells them its memory itself (left out, the chip read from a wild address). Two reverbs take about
-  86 % of the first chip and all the shared RAM; two DUBs and six FLOUs about 56 % of the second (977 of its 1024 words, worked out from one set
+  86 % of the first chip and all the shared RAM; two DUBs and six FLOUs about 56 % of the second (982 of its 1024 words, worked out from one set
   measured in the emulator): no room left for a delay.
 - **A chip that doesn't answer** within 3 ms is stopped and given up until the next start: the groove goes back to its own effects.
   Cut in the middle of a loaded song in the emulator: no block lost. The journal's `U` line says it (`EVEIL`: 1 woken, 2 no answer, 3 left asleep; `ECHEC`: where `start()` stopped, chips.hpp; `MUET`: 1 the reverb, 2 DUB, 3-5 a voice's FLOU;

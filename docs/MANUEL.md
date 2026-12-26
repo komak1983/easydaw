@@ -692,6 +692,8 @@ Pendant qu'elle joue, l'écran montre les pistes et ce que règlent les boutons 
 
 **Sans `REC`**, rien n'est gardé : les réglages reviennent comme le morceau dès qu'un autre morceau arrive, et tout, coupures comprises, à `STOP`.
 
+**À savoir** : quand un morceau passe au suivant, un pad peut répondre un peu plus tard que d'habitude, 27 millièmes de seconde au plus, pendant une demi-seconde environ. `CHANSON` (le pad 8 du `LOOPER`) ne joue pas pendant la song.
+
 ### Entrer dans un morceau
 
 `OK` ouvre le morceau de la place sur `GLOBAL`, avec ses blocs ; `F7` descend aux pistes et aux mesures, pour l'éditer comme d'habitude ; `F4` remonte à la song. Pendant la lecture, il tourne en boucle tant qu'on y est, puis la song reprend à la fin de son tour. On peut aussi y enregistrer (voix, batterie, LOOPER) : si on remonte pendant une prise, la song attend qu'elle soit finie. On y entend le morceau avec ses propres réglages, sans ceux de la song. En haut, `S3` dit qu'on est dans la 3e place : plein quand la song avance, en contour quand le morceau tourne en boucle ou que la musique est arrêtée. `OK` sur une place vide commence un nouveau morceau, au tempo du précédent.
@@ -954,7 +956,7 @@ Pas touchés : `ETIREMENT`, `TRANSPOSE` et `MODE` des sons enregistrés (`F8`, o
 | `TRK` | partout : sa piste seule (solo), le menu reste ouvert ; tenu encore : les mutes d'avant |
 | `A`-`D` | 4 réglages affichés : celui de ce bouton par défaut, sur tous les écrans (rien si on tourne un bouton en même temps) ; les 4 d'un coup : `CLR` tenu. `A` dans MIDI, NOTES : les pads retouchés de la piste aussi |
 | `STEP` | l'édition de ce pas ([voir plus haut](#step-tenu--chaque-note-à-part)) |
-| `REC` | sur une piste : un son au micro (batterie : puis toucher un pad ; voix : la voix) |
+| `REC` | sur une piste : un son au micro (batterie : puis toucher un pad ; voix : la voix) ; page `SONG`, musique arrêtée : exporter toute la song |
 | `F7` | toutes les [automations](#lécran-automations-f7-tenu) du morceau |
 | `F8` | les sons enregistrés du morceau |
 | `F3` | le manuel de l'écran où l'on est |
@@ -1009,7 +1011,7 @@ Pas touchés : `ETIREMENT`, `TRANSPOSE` et `MODE` des sons enregistrés (`F8`, o
 | Touche | Appui court | Tenue | Avec `FUNC` |
 |---|---|---|---|
 | `FUNC` | les raccourcis `FUNC` de l'écran | + une touche : son raccourci | |
-| `REC` | enregistrer les pads et les boutons ; `F4` : exporter le morceau | un son au micro | enregistrer ce qui sort (`PLAY` lance, `STOP` finit) |
+| `REC` | enregistrer les pads et les boutons ; `F4` : exporter le morceau | un son au micro ; page `SONG`, à l'arrêt : exporter la song | enregistrer ce qui sort (`PLAY` lance, `STOP` finit) |
 | `F3` | le bandeau d'aide, allumé ou éteint | le manuel de l'écran | |
 | `F4` | les morceaux ; onglet `SONG` : les enchaîner ; onglet `PRISES` : enregistrements et exports | musique arrêtée : le [mode simple](#le-mode-simple-pour-un-enfant) | |
 | `PLAY` | lancer ; en lecture : tout ce qui est coupé revient (`FUNC + CLR` : comme avant) | | tapé en rythme : le tempo |

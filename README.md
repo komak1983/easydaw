@@ -20,7 +20,7 @@ A groovebox that is **simple to start and deep to explore**, for the **Sonicware
 - **7 tracks**: drums, three instruments (bass, piano, pad... your choice), and three tracks for recorded sounds, including an 8-track looper.
 - **A 16-step sequencer**, with up to 4 blocks per song (a block is a group of 1 to 4 bars).
 - **Effects** on every track, **MIDI** in and out, **64 songs** on the card.
-- **Sets**: songs follow each other without a gap, each coming in and going out its own way, with the set's own automations.
+- **Sets**: songs follow each other without a gap, each coming in and going out its own way, with the set's own automations. You play over it, keep those notes, and export the set as one WAV.
 - **A simple mode** for a child, with 32 songs of their own.
 - **Made for the stage**: during playback nothing is written to the card, unless you are recording straight to it; everything is saved at `STOP` or when you change songs.
 

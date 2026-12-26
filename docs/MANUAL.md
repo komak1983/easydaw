@@ -692,6 +692,8 @@ While it plays, the screen shows the tracks and what the knobs set:
 
 **Without `REC`**, nothing is kept: the settings are as the song again when another song comes, and everything, cuts included, at `STOP`.
 
+**Good to know**: when one song passes to the next, a pad may answer a little later than usual, by 27 thousandths of a second at most, for about half a second. The `LOOPER`'s `SONG` (pad 8) doesn't play during the set.
+
 ### Going into a song
 
 `OK` opens the place's song on `GLOBAL`, with its blocks; `F7` goes down to the tracks and bars, to edit it as usual; `F4` goes back up to the set. During playback it loops as long as you are in it, then the set goes on at the end of its round. You can record there too (voice, drums, LOOPER): go back up during a take, and the set waits until it is over. You hear the song with its own settings there, without the set's. At the top, `S3` says this is the 3rd place: full while the set goes on, an outline while the song loops or the music is stopped. `OK` on an empty place starts a new song, at the tempo of the one before.
@@ -954,7 +956,7 @@ Not touched: `TIME STRETCH`, `PITCH SHIFT` and `MODE` of the recorded sounds (`F
 | `TRK` | everywhere: its track alone (solo), the menu stays open; held again: the mutes from before |
 | `A`-`D` | 4 settings shown: that knob's one to its default, on every screen (nothing if you are turning a knob at the same time); all 4 at once: `CLR` held. `A` in MIDI, NOTES: the track's moved pads too |
 | `STEP` | editing that step ([see above](#step-held-each-note-on-its-own)) |
-| `REC` | on a track: a sound from the microphone (drums: then touch a pad; voices: the voice) |
+| `REC` | on a track: a sound from the microphone (drums: then touch a pad; voices: the voice); `SET` page, music stopped: export the whole set |
 | `F7` | all the song's [automations](#the-automations-screen-f7-held) |
 | `F8` | the song's recorded sounds |
 | `F3` | the manual for the current screen |
@@ -1009,7 +1011,7 @@ Not touched: `TIME STRETCH`, `PITCH SHIFT` and `MODE` of the recorded sounds (`F
 | Key | Tapped | Held | With `FUNC` |
 |---|---|---|---|
 | `FUNC` | the screen's `FUNC` shortcuts | + a key: its shortcut | |
-| `REC` | record the pads and knobs; `F4`: export the song | a sound from the microphone | record what comes out (`PLAY` starts, `STOP` ends) |
+| `REC` | record the pads and knobs; `F4`: export the song | a sound from the microphone; `SET` page, stopped: export the set | record what comes out (`PLAY` starts, `STOP` ends) |
 | `F3` | the help band, on or off | the manual for the screen | |
 | `F4` | the songs; `SET` tab: play them in a row; `TAKES` tab: recordings and exports | music stopped: [simple mode](#simple-mode-for-a-child) | |
 | `PLAY` | start; during playback: everything muted comes back (`FUNC + CLR`: as before) | | tapped in time: the tempo |

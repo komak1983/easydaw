@@ -20,7 +20,7 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 - **7 pistes** : une batterie, trois instruments (basse, piano, nappe... au choix), et trois pistes pour les sons enregistrés, dont un looper de 8 pistes.
 - **Un séquenceur** de 16 pas, jusqu'à 4 blocs par morceau (un bloc est un groupe de 1 à 4 mesures).
 - **Des effets** sur chaque piste, du **MIDI** en entrée et en sortie, **64 morceaux** sur la carte.
-- **Des songs** : les morceaux se suivent sans trou, avec leurs entrées, leurs sorties et leurs propres automations.
+- **Des songs** : les morceaux se suivent sans trou, avec leurs entrées, leurs sorties et leurs propres automations. On joue par-dessus, on garde ces notes, et la song s'exporte en un seul WAV.
 - **Un mode simple** pour un enfant, avec ses 32 morceaux à lui.
 - **Pensée pour la scène** : pendant la lecture, rien ne s'écrit sur la carte, sauf si on enregistre directement dessus ; tout est gardé au `STOP` ou quand on change de morceau.
 

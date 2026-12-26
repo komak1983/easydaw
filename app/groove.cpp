@@ -3353,6 +3353,16 @@ EASYDAW_STEP_CODE void Groove::start_key(int track, int row, int page, float vel
         const int over = sounding + 1 - own, over_all = all + 1 - every;
         const bool hand = step == -1 && !repeat_;
         int gone = 0;
+        // While this track is played by hand, what was recorded on it comes last (simon, 26 Dec): over kBehind notes in all, its own
+        // go at once, the oldest first, and one that finds no room isn't begun. The hand's notes keep the whole cap. (Computed when due,
+        // a track with his notes over its own took audio() past its block: three blocks silent.)
+        const bool behind = !hand && !repeat_ && (arp_gate_ <= 0 || step == kSongStep);
+        const int crowd = touched_[track] > 0 && (hand || behind) ? sounding + 1 - (cap - kBehind) : 0;
+        if (crowd > 0) {
+            int by_hand = 0;
+            for (int r = 0; r < kKeyVoices; r++) by_hand += on(m, r) && (live_keys_[m] >> r & 1u);
+            if (behind && by_hand >= cap - kBehind) { send_midi(track, row, step, velocity, page); return; }   // (the other machine has its own voices)
+        }
         if (repeat_ && (over > 0 || over_all > 0) && sounding < cap && all < kMelodicBudget) lean_echoes_[track] = lean_echoes_[track] + 1;
         if (repeat_ && (over > 0 || over_all > 0 || !repeat_room(track, row, code))) { send_midi(track, row, step, velocity, page); return; }
         const int full = sounding + 1 - cap, full_all = all + 1 - kMelodicBudget;   // (lean_ takes tails only, never a held note)
@@ -3362,7 +3372,8 @@ EASYDAW_STEP_CODE void Groove::start_key(int track, int row, int page, float vel
         // A sequencer's note never takes a live one still held: with the cap full of those, it isn't played.
         for (int pass = 0; pass < (step == -1 ? 4 : 3); pass++) {
             const bool held_ok = pass & 1, live_ok = pass >= 2;
-            while ((held_ok ? full : over) > gone) {
+            const int most = held_ok ? full : over;
+            while ((!live_ok && crowd > most ? crowd : most) > gone) {
                 int pick = -1;
                 for (int r = 0; r < kKeyVoices; r++)
                     if ((r != voice || voice_note_[m][r] != code) && on(m, r) && (held_ok || !held(m, r)) && live(m, r) == live_ok &&

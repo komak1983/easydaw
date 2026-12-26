@@ -143,7 +143,7 @@
         if (chain_view_ == kChainAutos) { if (song_lines_) draw_song_lines(c, top); else if (notes_tab_) draw_song_notes(c, top); else draw_song_autos(c, top); return; }
         if (chain_step_ >= 0 && place().slot && (chain_step_used_ || now_ - chain_step_since_ >= kLongMs)) { draw_place(c, top); return; }
         if (choosing_song()) { draw_song_choice(c, top); return; }
-        if (song_plays()) { draw_song_play(c, top); return; }
+        if (song_plays()) { draw_song_play(c); return; }
         chain_name(song, chain_song_);
         put_text(c, 2, top + 1, song, 15);
         {
@@ -190,17 +190,6 @@
         if (tempos_[which] < kTempoMin) return;
         label(out + at, "", tempos_[which], false);
         copy_bytes(out + text_length(out), " BPM", 5);
-    }
-    // The tracks as they sound: crossed out, cut; bright, the one held or chosen.
-    void draw_song_tracks(enaga::Canvas &c, int y) {
-        for (int i = 0; i < kTrackCount; i++) {
-            const int t = kTrackOrder[i], x = 1 + i * 18;
-            const bool off = groove_.silent(t), on = song_held_ >= 0 ? song_held_ == i : song_track_ == t && song_plays();
-            c.rect(x, y, 17, 13, on ? 15 : off ? 2 : 8);
-            icon(c, x + 3, y + 1, track_icon(groove_.kind(t)), kIconSize, off && !on ? 6 : 0);
-            if (off) c.rect(x, y + 6, 17, 1, on ? 0 : 15);
-            if (t == track_) c.rect(x, y + 14, 17, 1, 15);   // (the one the pads play)
-        }
     }
     static void short_name(char *out, const char *name, int most) {   // "NOTE PEIGNE": "NOTE P."
         int n = text_length(name);
@@ -267,55 +256,141 @@
         add_text(out, n, " = "), out[n] = 0;
         label(out + n, "", song_played(owner, t), as_owner(owner, [&] { return target_signed(t); }));
     }
-    // While it plays: its tracks, the 4 settings under the hand (GLOBAL's, or those of the track held or chosen: said, always, with its volume), what was turned last.
-    void draw_song_hands(enaga::Canvas &c) {
-        char text[40];
-        draw_song_tracks(c, 56);
-        const int owner = song_owner_now();
-        const bool global = owner == int(chain::kGlobal);
-        draw_song_knobs(c, 73, owner);
-        c.rect(0, 97, 128, 10, global ? 4 : 15);
-        if (global) {
-            say(c, 2, 98, "GLOBAL", 15);
-            if (const int much = song_amplitude(chain_place_); much != 100) auto_mark(c, 44, 98, 15), percent_text(text, much), c.text(57, 98, text, 15);   // (AMPLITUDE AUTO)
+    // What a track plays in the bar under its head, a column of the screen a byte (its FORCE, 0 none): looked at again a track or two a frame, not
+    // the seven (simon's passages: nothing more to read there), and at once when its bar changes.
+    static constexpr int kSeenWide = 48;
+    uint8_t seen_[kTrackCount][kSeenWide] = {};
+    int seen_bar_[kTrackCount] = {}, seen_next_ = 0;
+    uint32_t seen_changes_ = 0;
+    static void seen_cell(int k, int per, int *x, int *w) { *x = k * kSeenWide / per, *w = (k + 1) * kSeenWide / per - *x; }
+    int bar_seen(int t) const { const int at = groove_.playhead(t, 0); return at < 0 ? 0 : at / groove_.steps_per_bar(t, 0); }
+    void see_track(int t) {
+        uint8_t *const out = seen_[t];
+        for (int k = 0; k < kSeenWide; k++) out[k] = 0;
+        for (int r = 0; r < kRows; r++) {
+            const int per = groove_.steps_per_bar(t, r), all = groove_.length(t, r), at = groove_.playhead(t, r), first = at >= 0 ? at / per * per : 0;
+            for (int k = 0; k < per && first + k < all; k++) {
+                if (!groove_.step(t, r, first + k)) continue;
+                const int f = groove_.value_at(t, r, kVelocity, first + k);
+                const uint8_t g = uint8_t(7 + (f < 0 ? 0 : f > 127 ? 8 : f * 8 / 127));
+                int x, w;
+                seen_cell(k, per, &x, &w);
+                for (int c = 0; c < (w > 2 ? w - 1 : w); c++) if (g > out[x + c]) out[x + c] = g;
+            }
         }
-        else {
-            for (int i = 0; i < kTrackCount; i++) if (kTrackOrder[i] == owner) text[0] = char('1' + i), text[1] = 0;
-            c.text(2, 98, text, 0), say(c, 14, 98, kTrackNames[owner], 0);
-        }
-        int v = 0;
-        const int loud = owner * chain::kKnobs + chain::kLoud;
-        label(text, "V ", 100 + (song_moves_now(loud, chain_place_, &v) ? v : 0), false);
-        const int n = text_length(text);
-        text[n] = '%', text[n + 1] = 0;
-        put_text(c, 126 - 6 * (n + 1), 98, text, global ? 15 : 0);
-        const bool turned = song_last_ >= 0 && now_ - song_last_at_ < kSeenSongMs && song_last_ / chain::kKnobs == owner;
-        if (now_ < show_until_) say(c, 2, 109, shown_, 15);
-        else if (turned) song_says(text, song_last_), put_text(c, 2, 109, text, 15);
-        else say(c, 2, 109, !global ? recording_ ? "REC       F7:GLOBAL" : "F7:GLOBAL TRK:COUPE" : recording_ ? "REC: TOUT EST GARDE" : "TRK:COUPE TENU:A-D", recording_ ? 15 : 9);
+        seen_bar_[t] = bar_seen(t);
     }
-    // It plays: where it is and what comes, its places, and the hands'.
-    void draw_song_play(enaga::Canvas &c, int top) {
+    void see_tracks() {
+        if (seen_changes_ != decks_.changes()) {       // (another morceau: nothing of the one before)
+            seen_changes_ = decks_.changes();
+            for (int &b : seen_bar_) b = -1;
+        }
+        int left = 2;
+        for (int t = 0; t < kTrackCount && left > 0; t++) if (seen_bar_[t] != bar_seen(t)) see_track(t), render_pending(), left--;
+        if (left == 2) see_track(seen_next_), seen_next_ = (seen_next_ + 1) % kTrackCount;
+    }
+    // Its 7 tracks and GLOBAL, as GLOBAL's screen has them (simon, 26 Dec): the line chosen lit; cut, grey and MUET; what the song does to it at the right.
+    void draw_song_rows(enaga::Canvas &c, int top) {
+        see_tracks();
+        const int owner = song_owner_now();
+        for (int i = 0; i <= kTrackCount; i++) {
+            const int t = i < kTrackCount ? int(kTrackOrder[i]) : int(chain::kGlobal), y = top + i * 8;
+            const bool here = owner == t, off = i < kTrackCount && groove_.silent(t);
+            if (here) c.rect(0, y, 128, 8, 4), c.rect(0, y, 48, 8, 15);
+            const uint8_t ink = here ? 0 : off ? 5 : 12;
+            char text[12];
+            int v = 0;
+            const uint64_t moves = chain_.tracks.used[chain_place_] | decks_.live().on;
+            const bool octave = i < kTrackCount && t == track_ && t != kDrums && groove_.octave(t) != 0;   // (the pads', on the track they play)
+            if (off) say_right(c, 127, y, "MUET", 15);
+            else if (song_moves_now(t * chain::kKnobs + chain::kLoud, chain_place_, &v) && v) percent_text(text, 100 + v), put_text(c, 127 - 6 * text_length(text), y, text, 15);
+            else if (i == kTrackCount && song_amplitude(chain_place_) != 100) percent_text(text, song_amplitude(chain_place_)), auto_mark(c, 124 - 6 * text_length(text) - 11, y, 15), put_text(c, 127 - 6 * text_length(text), y, text, 15);   // (AMPLITUDE AUTO)
+            else if (!octave && moves >> (t * chain::kKnobs) & ((1u << chain::kKnobs) - 1u)) auto_mark(c, 116, y, 15);
+            if (i == kTrackCount) { say(c, 3, y, "GLOBAL", ink); continue; }
+            const char number[2] = {char('1' + i), 0};
+            c.text(2, y, number, ink);
+            const char *const name = tr(kTrackNames[t]);
+            const int all = text_length(name);
+            copy_bytes(text, name, uint32_t(all <= 6 ? all + 1 : 4));
+            if (all > 6) text[4] = '.', text[5] = 0;
+            put_text(c, 11, y, text, ink);
+            const float m = groove_.take_meter(t);
+            float &level = overview_level_[t];
+            level = m > level ? m : level * 0.85f;
+            const float db = level > 1e-4f ? 20.0f * enaga::dsp::log10(level) : -80.0f;   // -48 dB to 0
+            const int h = db <= -48.0f ? 0 : db >= 0.0f ? 7 : int((db + 48.0f) * (7.0f / 48.0f) + 0.5f);
+            c.rect(50, y, 2, 7, 3);
+            if (h > 0) c.rect(50, y + 7 - h, 2, h, 15);
+            const int per = groove_.steps_per_bar(t, 0), at = groove_.playhead(t, 0);
+            int x, w;
+            if (at >= 0) seen_cell(at % per, per, &x, &w), c.rect(54 + x, y, w, 7, 6);
+            const uint8_t *const seen = seen_[t];
+            for (int k = 0; k < kSeenWide;) {
+                int n = 1;
+                while (k + n < kSeenWide && seen[k + n] == seen[k]) n++;
+                if (seen[k]) c.rect(54 + k, y + 1, n, 5, off ? uint8_t(4) : seen[k]);
+                k += n;
+            }
+            if (octave) {                              // (left of MUET, or of what else is said there)
+                const int o = groove_.octave(t), w = off || song_moves_now(t * chain::kKnobs + chain::kLoud, chain_place_, &v) ? 27 : 0;
+                const char oct[3] = {o < 0 ? '-' : '+', char('0' + (o < 0 ? -o : o)), 0};
+                c.rect(114 - w, y, 14, 8, 15), put_text(c, 115 - w, y, oct, 0);
+            }
+        }
+    }
+    // It plays (simon, 26 Dec): its place large, what comes and in how long, what OK does; its tracks; the line's 4 settings. What was turned last, or
+    // what was just done, takes the row of the two knobs that are not in hand.
+    void draw_song_play(enaga::Canvas &c) {
         const chain::Playing &now = decks_.playing();
-        const uint32_t in = place_in(now, decks_.own(song_clock_.state().position));
+        const uint32_t in = place_in(now, decks_.own(song_clock_.state().position)), all = now.ticks ? now.ticks : 1, done = in < all ? in : all - 1;
         const chain::Place &h = chain_.places[chain_place_];
+        const bool band = !thin_ && !simple();
+        const int y = band ? 16 : 12, high = band ? 16 : 17;
         char text[40];
-        int n = 0;
-        add_text(text, n, tr("JOUE")), text[n++] = ' ', place_text(text + n, h);
-        put_text(c, 2, top + 1, text, 15);
-        const int next = chain_jump_ >= 0 ? chain_jump_ : chain_.next(chain_place_, chain_.loop);
-        n = 0;
-        add_text(text, n, tr("ENSUITE")), text[n++] = ' ';
-        if (next >= 0 && chain_.places[next].slot) place_text(text + n, chain_.places[next]); else add_text(text, n, tr("FIN")), text[n] = 0;
-        put_text(c, 127 - 6 * text_length(text), top + 1, text, 9);
-        const uint32_t round = h.times ? chain_ticks(groove_, chain_place_) / h.times : 1;
-        const int bar = top + 10;
-        c.rect(2, bar, 124, 2, 4);
-        if (now.ticks) c.rect(2, bar, int(uint64_t(in > now.ticks ? now.ticks : in) * 124 / now.ticks), 2, 15);
-        for (uint32_t t = round; round && t < now.ticks; t += round) c.rect(2 + int(uint64_t(t) * 124 / now.ticks), bar - 1, 1, 4, 15);
-        draw_places(c, 29, true);
-        draw_song_hands(c);
-        draw_song_tabs(c);
+        const auto place_name = [&](char *out, int at) {
+            if (!simple()) { place_text(out, chain_.places[at]); return; }
+            const int which = simple_of(at);
+            simple_number(out, which + 1);
+        };
+        place_name(text, chain_place_);
+        int wide = 12 * text_length(text) + 5;
+        c.rect(0, y, wide + (simple() ? 9 : 0), high, 15), c.text(3, y + 1, text, 0, 2);
+        if (simple()) simple_drawing(c, simple_of(chain_place_), wide, y + 5, 0), wide += 9;
+        const int next = chain_jump_ >= 0 ? chain_jump_ : chain_.next(chain_place_, chain_.loop), left = wide + 5;
+        const bool some = next >= 0 && chain_.places[next].slot;
+        if (some) place_name(text, next); else copy_bytes(text, tr("FIN"), uint32_t(text_length(tr("FIN"))) + 1);
+        const char *const then = tr("ENSUITE");
+        int x = left;
+        if (left + 6 * (text_length(then) + 1 + text_length(text)) <= 98) c.text(x, y, then, 9), x += 6 * (text_length(then) + 1);
+        else c.rect(x, y + 3, 5, 1, 9), c.rect(x + 3, y + 1, 1, 5, 9), c.rect(x + 4, y + 2, 1, 3, 9), x += 9;   // (no room: an arrow)
+        put_text(c, x, y, text, chain_jump_ >= 0 && (now_ / 250) % 2 ? 4 : 15);
+        const int s = int(float(all - done) * 60.0f / (4.0f * float(enaga::clock::sixteenth_ticks) * clock_tempo()) + 0.5f);
+        label(text, "", s / 60, false);
+        int n = text_length(text);
+        text[n++] = ':', text[n++] = char('0' + s % 60 / 10), text[n++] = char('0' + s % 10), text[n] = 0;
+        put_text(c, 127 - 6 * n, y, text, 15);
+        c.rect(left - 1, y + 8, 14, 9, 15), c.text(left, y + 9, "OK", 0);
+        if (chain_at_ == chain_place_) say(c, left + 16, y + 9, left + 16 + 6 * 12 <= 128 ? "ENTRE DEDANS" : "ENTRE", 15);
+        else if (chain_.places[chain_at_].slot) {      // (another chosen: that one, at the next round)
+            n = 0;
+            if (left < 40) add_text(text, n, tr("ENTRE EN")), text[n++] = ' ';
+            place_name(text + n, chain_at_);
+            put_text(c, left + 16, y + 9, text, 15);
+        } else say(c, left + 16, y + 9, "PLACE VIDE", 9);
+        if (!band) {
+            c.rect(0, 30, 128, 2, 4), c.rect(0, 30, int(uint64_t(done) * 128 / all), 2, 15);
+            for (int k = 1; k < h.times; k++) c.rect(k * 128 / h.times, 30, 1, 2, 8);
+        }
+        draw_song_rows(c, 33);
+        const int owner = song_owner_now();
+        draw_song_knobs(c, 98, owner);
+        const bool turned = song_last_ >= 0 && now_ - song_last_at_ < kSeenSongMs && song_last_ / chain::kKnobs == owner, told = now_ < show_until_;
+        if (told || turned) {
+            const int at = !told && song_last_ % chain::kKnobs >= 2 && song_last_ % chain::kKnobs < 4 ? 97 : 108;
+            c.rect(0, at, 128, at == 97 ? 11 : 10, 0);
+            if (told) say(c, 2, at + 1, shown_, 15); else song_says(text, song_last_), put_text(c, 2, at + 1, text, 15);
+        }
+        if (!simple()) draw_song_tabs(c);
     }
     // VALUE turned: the 16 songs, as the list of morceaux; a STEP picks one.
     void draw_song_choice(enaga::Canvas &c, int top) {
@@ -383,9 +458,8 @@
         if (chain_view_ == kChainAutos && song_lines_) return song_lines_ == 1 ? Band{"VALUE:AMPLITUDE $", "TRK:SA LIGNE F7:SORT"} : Band{"REC+PLAY:VALUE TRACE", "CLR*OTE OK:RETOUR"};
         if (chain_view_ == kChainAutos) return lane_track_ >= 0 ? Band{"REC PUIS A-D", "F7:GLOBAL"} : Band{"REC PUIS A-D", "TRK:SA PISTE F7:SORT"};
         if (chain_step_ >= 0 && chain_.places[chain_at_].slot) return {"TRK:PISTE PADS:BLOCS", "C,D:LONGUEURS"};
-        if (song_held_ >= 0) return {"A-D:SES REGLAGES", "VALUE:SON VOLUME"};
-        if (song_track_ >= 0 && song_plays()) return {"A-D:SES REGLAGES", "F7:GLOBAL TRK:COUPE"};
-        if (chain_on_) return {"TRK:COUPE TENU:A-D", "OK:ENTRE STEP:SAUTE"};
+        if (song_held_ >= 0) return {"A-D:SES REGLAGES", "LACHER:SOLO"};
+        if (chain_on_) return {"^_:LIGNE TRK:COUPE", "OK:ENTRE STEP:SAUTE"};
         if (choosing_song()) return {"STEP:OUVRE CETTE SONG", "VALUE*SON NOM"};
         return {"STEP:PLACE A:MORCEAU", "C*PASSAGE VALUE:SONG"};
     }

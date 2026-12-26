@@ -86,7 +86,7 @@
         note_key_ = n.key, chain_at_ = n.place(), note_bar_ = int(n.at() / kBarTicks), note_seen_ = now_, note_knob_ = -1;
         if (any_pad_down() >= 0) return;
         track_ = n.track(), selected_[track_] = n.row();
-        if (track_ != kDrums && note_octave(n) != groove_.octave(track_)) groove_.set_octave(track_, note_octave(n));
+        if (track_ != kDrums && note_octave(n) != groove_.octave(track_)) song_octave_set(track_, note_octave(n));
     }
     void note_next(int by) {                           // the one before, the next one, all along the song
         const int n = song_notes_.count();
@@ -252,7 +252,7 @@
                 note_hear(n);
                 return true;
             }
-            groove_.set_octave(track_, groove_.octave(track_) + (key == ENAGA_KEY_OCTAVE_RIGHT ? 1 : -1));
+            song_octave_set(track_, groove_.octave(track_) + (key == ENAGA_KEY_OCTAVE_RIGHT ? 1 : -1));
             show_value("OCTAVE", groove_.octave(track_), true);
             note_key_ = kNoNote;
             return true;

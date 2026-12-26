@@ -471,11 +471,11 @@ Let go of the `STEP`: done. `CLR` while you hold it (or the other way round) cle
 
 ### Muting a track
 
-- In `GLOBAL`, touching a `TRK` mutes it (or brings it back), during a solo too.
-- **Solo**, the same on every screen, a menu open or not (except a set's grid and the list of takes, where `TRK` does something else): holding a `TRK` alone (the screen says `LET GO: SOLO`), then letting go = **SOLO**: all the other tracks are muted, and that one is heard, even if it was muted. So a solo is simply a mute of the others. Holding that `TRK` again takes it off: the mutes from before the solo come back, as they were. Holding another `TRK`: you hear only that one. To hear one more track during a solo, unmute it as usual (`TRK` + `PLAY`, or touch its `TRK` in `GLOBAL`). Nothing else shows it but the muted tracks: crossed out in `GLOBAL`, white `TRK`s, empty squares at the top of the screen.
-- **Holding a `TRK` to play never solos it**: once a pad, a knob or another key is used while it is held, letting go changes no track, however long it was held.
+- In `GLOBAL`, and in a set that plays, touching a `TRK` then letting go mutes the track (or brings it back), during a solo too. Everything is decided as you let go.
+- **Solo**, the same on every screen, a menu open or not (except a stopped set and the list of takes, where `TRK` does something else): holding a `TRK` alone (the screen says `LET GO: SOLO`), then letting go = **SOLO**: all the other tracks are muted, and that one is heard, even if it was muted. So a solo is simply a mute of the others. Holding that `TRK` again takes it off: the mutes from before the solo come back, as they were. Holding another `TRK`: you hear only that one. To hear one more track during a solo, unmute it as usual (`TRK` + `PLAY`, or touch its `TRK` in `GLOBAL`). Nothing else shows it but the muted tracks: crossed out in `GLOBAL`, white `TRK`s, empty squares at the top of the screen.
+- **Holding a `TRK` to play never solos it**: once a pad, a knob or another key is used while it is held, letting go changes no track, however long it was held. In `GLOBAL` and in a set that plays, a knob or a pad then chooses that track, as `▲ / ▼` do. A knob already turning as you touch the `TRK` keeps what it sets, and the `TRK` mutes all the same.
 - In a menu, the solo does not close it: you adjust the track while hearing it alone.
-- **From any screen**: `TRK` held + `STOP` mutes that track, `TRK` + `PLAY` brings it back (you stay where you are). In a set that plays, the same as `TRK` alone: the set cuts the track, the song does not change; stopped, on a set's grid, there is nothing to mute. As long as a `TRK` is held, `STOP` never stops the music: where `TRK` does something else (a `STEP` held in a set, a passage's window, the keyboard for names), it does nothing.
+- **From any screen**: `TRK` held + `STOP` mutes that track, `TRK` + `PLAY` brings it back (you stay where you are). In a set that plays, the same as `TRK` touched: the set cuts the track, the song does not change; stopped, on a set's grid, there is nothing to mute. As long as a `TRK` is held, `STOP` never stops the music: where `TRK` does something else (a `STEP` held in a set, a passage's window, the keyboard for names), it does nothing.
 - `PLAY` alone during playback brings everything back, muted tracks and paused notes, and ends the solo. `FUNC + CLR` gives back the mutes, the pauses and the solo from before, `FUNC + OK` brings everything back again; no longer once a track has been muted or unmuted by hand.
 - Mute and solo are played live, they are not recorded, and `FUNC + CLR` only gives back those that `PLAY` took off; the pads always play. The song keeps its muted tracks, not the solo.
 - A track muted, or silenced by a solo, ends its notes on `CHAN OUT` at once: nothing stays held on the connected instrument. A note held on a pad goes on.
@@ -674,19 +674,22 @@ On the `GLOBAL` line, `VALUE` sets how far **all the automations** move, the son
 
 `PLAY` starts from the chosen place. `STEP` jumps to another place, at the end of the current round. `STOP` stops and writes everything to the card; `STOP` again goes back to the start. Before the first start, the songs are loaded into memory (`LOADING %`). The length of the whole set is on the screen, in minutes and seconds (with `LOOP`: one round's).
 
-While it plays, the screen shows the tracks and what the knobs set:
+While it plays, the screen is `GLOBAL`'s, and so are the gestures. Large, the place playing; beside it, the next one and the time left; below, the 7 tracks and `GLOBAL`, a bar at a time:
 
-![The set playing: its places, the tracks, and what the knobs set](img/en/set.png) ![A passage's window: the end of a song on the left, the start of the next one on the right](img/en/passage.png)
+![The set playing: the place on air, the tracks, and the 4 settings of the line chosen](img/en/set.png) ![A passage's window: the end of a song on the left, the start of the next one on the right](img/en/passage.png)
 
 | Gesture | What it does |
 |---|---|
-| `TRK` | cuts the track, brings it back |
-| `A` to `D` | the 4 settings of `GLOBAL` |
-| `VALUE` | the volume of the whole set |
-| `TRK` held + `A` to `D` | that track's 4 settings |
-| `TRK` held + `VALUE` | its volume |
-| `TRK` held + a pad | play that track over the set, even when cut; then the pads alone (a line under its icon) |
-| `TRK` let go after that | **the track stays chosen**: `A` to `D` and `VALUE` set its own, nothing held. The strip under the knobs always says which one, or `GLOBAL` |
+| `TRK` | cuts the track, brings it back, as you let go |
+| `TRK` held alone, then let go | solos that track; again: the cuts from before |
+| `▲ / ▼` | choose the line: a track, or `GLOBAL` |
+| `TRK` held + `A` to `D`, `VALUE` or a pad | chooses that track in one go, and sets it or plays it: no cut and no solo as you let go. It stays chosen |
+| `A` to `D` | the line's 4 settings |
+| `VALUE` | the volume of the track chosen; on `GLOBAL`, the whole set's |
+| the lower pads | play the track chosen over the set, even when cut |
+| `OCTAVE − / +` | the octave of that track's pads (not the drums), written on its line. It stays from place to place until `STOP`; the songs keep their own |
+| `◀ / ▶` | choose another place; `STEP`: go there at the next round |
+| `OK` | go into the place chosen; the screen names it if it is not the one playing |
 | `F7` | a track is chosen: `A` to `D` and `VALUE` are `GLOBAL`'s again, the screen stays. Already on `GLOBAL`: [the automations](#the-sets-automations) |
 | `F7` held + `VALUE` | turn the songs' automations down; `VALUE` pressed: none, again: as before ([below](#turning-the-songs-automations-down)) |
 | `REC` | records all of it in the set, on the track chosen as on `GLOBAL`, [the notes](#the-sets-notes) too; `REC` again: done |
@@ -761,7 +764,7 @@ A song keeps its own automations under the set: if its filter already moves, it 
 
 **One long track of notes, along the whole set.** It plays **on top of** the songs' notes: it never replaces them, and the songs don't change. To stop hearing the song's notes under it, cut its track (`TRK`): the cut silences the song, not the set's notes.
 
-- **Recording**: `REC`, `PLAY`, then `TRK` held + a pad: these notes and the next ones, on the pads alone, are kept at the exact moment you play them. Each note keeps its track, its instrument and its settings. A MIDI keyboard works too.
+- **Recording**: `REC`, `PLAY`, then choose the track (`▲ / ▼`, or `TRK` held + a pad) and play the pads: these notes are kept at the exact moment you play them. Each note keeps its track, its instrument and its settings. A MIDI keyboard works too.
 - **Again at the same spot**: with the same `TRK`, the notes are added (an octave, a chord). With another `TRK`, they replace the bar: only one track plays at a time.
 - **`FUNC + CLR`** removes the last take, and that one only; `FUNC + OK` puts it back.
 - **Repeats**: a note is at one spot of the place. With `X` at 4, it is heard once, in the round where you played it. With `LOOP`, it comes back at each round of the set.
@@ -866,8 +869,8 @@ Turning the unit off doesn't leave it: the app opens again in simple mode.
 - **Short `REC`**, then `PLAY`: what they play on the pads is recorded. So are the knobs they turn: [see below](#knobs-that-move-by-themselves).
 - **`F8`**: another kit or another instrument, with `▲ / ▼`, then `OK`.
 - **One drum sound only**: `TRK 1`, `F8`, then tap a pad: the list shows every sound of every kit. `▲ / ▼` takes another one, heard at once; `◀ / ▶` jumps to the next family. The other pads don't change. `TRK 1` goes back to the kits; choosing another kit changes all 8 sounds.
-- **`OCTAVE`** moves the pads up or down an octave (not the drums nor the `LOOPER`). All the notes stay on the same screen: a note cut at the bottom is higher, cut at the top it is lower, a little more with each octave. A `STEP` already filled removes its note, whatever its octave.
-- **`F7`**: the whole song. There, `A` to `D` set the whole song; `▼ / ▲` choose a track, and then they set that one (`F7`: the whole song again; `F7` again closes it). A `TRK` mutes its track or brings it back. On every screen, `TRK` held + `STOP` mutes it too, `TRK` + `PLAY` brings it back; `TRK` held alone, then let go, plays it without the others (SOLO; not if a pad was played meanwhile), and holding it again brings them back. While it plays, `PLAY` alone brings back every muted track; `FUNC` + `CLR` mutes them again.
+- **`OCTAVE`** moves the pads up or down an octave (not the drums nor the `LOOPER`), with `F7` open and during a set too. All the notes stay on the same screen: a note cut at the bottom is higher, cut at the top it is lower, a little more with each octave. A `STEP` already filled removes its note, whatever its octave.
+- **`F7`**: the whole song. There, `A` to `D` set the whole song; `▼ / ▲` choose a track, and then they set that one (`F7`: the whole song again; `F7` again closes it). A `TRK` mutes its track or brings it back; held with a knob or a pad, it chooses it. On every screen, `TRK` held + `STOP` mutes it too, `TRK` + `PLAY` brings it back; `TRK` held alone, then let go, plays it without the others (SOLO; not if a pad was played meanwhile), and holding it again brings them back. While it plays, `PLAY` alone brings back every muted track; `FUNC` + `CLR` mutes them again.
 - **The speed**: `FUNC` + `VALUE` turned, or `FUNC` + `PLAY` tapped in time, from 80 to 180 (except on the `SET` page).
 - **Undo**: `FUNC` + `CLR`; `FUNC` + `OK` redoes. `FUNC` tapped alone changes nothing.
 - **Clearing**: `CLR`, a short press, clears the chosen line. `CLR` held clears all the notes on the screen, after a question (`OK`: yes, any other key: no). `CLR` held + a pad clears its notes only, after the same question. `CLR` held + a `STEP` puts that step's note back as it started, without removing it.
@@ -919,7 +922,7 @@ The built-in microphone only works with headphones plugged in; without them the 
 - **Copying, to make a variation**: `FUNC` + `▲` copies the chosen song, the arrows or a `STEP` choose an empty place (nothing opens), `FUNC` + `▼` pastes. `FUNC` + `▶` does it all at once, onto the next empty place. A copy never goes over another song: the screen says `PLACE TAKEN`. While it plays, the copy is written at `STOP`.
 - **Deleting**: with the music stopped, `CLR`, then `OK` to the question. The chosen song goes; the copies a set plays stay. `FUNC` + `CLR` doesn't bring it back.
 - **Their 4 sets**: `F4`, then the key under `SET`. `VALUE` shows the 4, `STEP 1` to `4` opens one. A `STEP` key chooses a place, `A` puts a song in it, `B` says how many times it plays (1 to 4). `PLAY` plays the set from the chosen place. `CLR` takes the place out.
-- **While it plays**: `TRK` cuts a track and brings it back, `A` to `D` change the whole sound, `TRK` held + `A` to `D` or `VALUE` change that track, `TRK` held + a pad plays it (then the pads alone). It stays chosen once `TRK` is let go: the knobs set its own, the strip says which one; `F7` gives them back to the whole sound. A track that is cut stays cut over the next songs; `PLAY` brings them all back. Nothing is recorded: the settings are back at the next song, and everything at `STOP`.
+- **While it plays**: `TRK` cuts a track and brings it back, `TRK` held alone plays it without the others, `▲ / ▼` choose a track or `GLOBAL`: `A` to `D`, `VALUE` and the pads are then its own. `TRK` held + a knob or a pad chooses it too. `F7` gives the knobs back to the whole sound. A track that is cut stays cut over the next songs; `PLAY` brings them all back. Nothing is recorded: the settings are back at the next song, and everything at `STOP`.
 - **Round and round**: on the empty place right after the last one, `A` to the left puts the `LOOP` card, the set starts again without stopping. `CLR` takes it out.
 - **Transitions**, stopped: `C` says how the place starts (`CLEAN`, `FILTER` opening, `FADE`), `D` how it ends (`CLEAN`, `TAIL`, `FILTER`, `DUB`, `FADE`), as in [your set](#the-passage-from-one-song-to-the-next). `STEP` held + `C` or `D` sets how long they last: 1, 2, 4, 8 bars or the whole place. `CLR` held + a `STEP` puts the place back to its defaults, its song stays.
 - **The set plays copies**: their songs do not change. `OK` opens a place's copy: at the top, `S3` reminds them that this is the 3rd place of the set.
@@ -1046,8 +1049,8 @@ Not touched: `TIME STRETCH`, `PITCH SHIFT` and `MODE` of the recorded sounds (`F
 | `VALUE` | turned: the track's volume (the `GLOBAL` line: the depth of the automations; `F4`: the song's drawing); pressed: the mix (`F4`: the song's name) | | turned: the tempo |
 | `A` `B` `C` `D` | turned: 4 settings; pressed: open that group | that setting to its default | put the last setting turned there; held: the starting one |
 | `STEP 1-16` | add or remove the note; `F4`: open a song; `SET`: choose a place | set that note alone | |
-| `OCTAVE − / +` | the pads' octave and the page; drums: steps 17 to 64 | | |
-| `TRK 1-7` (upper row) | choose the track; again: its menus, one after the other (`OK` leaves them); `GLOBAL`: mute or not | solo once let go, everywhere, if nothing else was used (held again: the mutes from before) | |
+| `OCTAVE − / +` | the pads' octave and the page, in `GLOBAL` and in a set that plays too; drums: steps 17 to 64 | | |
+| `TRK 1-7` (upper row) | choose the track; again: its menus, one after the other (`OK` leaves them); `GLOBAL`, a set that plays: mute or not; held + a knob or a pad: choose it | solo once let go, everywhere, if nothing else was used (held again: the mutes from before) | |
 | The 8 pads (lower row) | play | + another key: [two-key gestures](#holding-one-key-and-touching-another) | |
 
 ---

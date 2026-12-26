@@ -670,7 +670,7 @@ Sur la ligne `GLOBAL`, `VALUE` règle l'ampleur de **toutes les automations**, c
 
 ### Jouer la song
 
-`PLAY` part de la place choisie. `STEP` saute à une autre place, à la fin du tour en cours. `STOP` arrête et écrit tout sur la carte ; `STOP` encore revient au début. Avant le premier départ, les morceaux se chargent en mémoire (`CHARGE %`).
+`PLAY` part de la place choisie. `STEP` saute à une autre place, à la fin du tour en cours. `STOP` arrête et écrit tout sur la carte ; `STOP` encore revient au début. Avant le premier départ, les morceaux se chargent en mémoire (`CHARGE %`). La durée de toute la song est écrite sur l'écran, en minutes et secondes (avec `LOOP` : celle d'un tour).
 
 Pendant qu'elle joue, l'écran montre les pistes et ce que règlent les boutons :
 
@@ -684,7 +684,7 @@ Pendant qu'elle joue, l'écran montre les pistes et ce que règlent les boutons 
 | `TRK` tenu + `A` à `D` | les 4 réglages de cette piste |
 | `TRK` tenu + `VALUE` | son volume |
 | `TRK` tenu + un pad | jouer cette piste par-dessus la song, même coupée ; ensuite, les pads seuls (un trait sous son icône) |
-| `REC` | enregistre tout ça dans la song ; `REC` encore : fin |
+| `REC` | enregistre tout ça dans la song, [les notes](#les-notes-de-la-song) aussi ; `REC` encore : fin |
 
 **La song ne garde qu'un écart**, jamais le réglage du morceau. L'écran dit les deux : `BRILLANT +20 = 84`, 20 de plus que le morceau, donc 84. Les volumes sont en pour cent, 100 % : comme le morceau. Un réglage à choix (l'arpège, par exemple) est remplacé.
 
@@ -714,7 +714,7 @@ Les deux morceaux ne jouent jamais en même temps (la machine n'y suffirait pas)
 
 ### Les automations de la song
 
-`F7` les montre : cinq lignes, `A` à `D` et le volume, le long des places. `TRK` montre celles d'une piste, `TRK` encore celles de `GLOBAL`. Sur la ligne `VOLUME, MUET`, le trait en bas montre où la piste est coupée. Le trait du milieu, c'est le morceau tel qu'il est.
+`F7` les montre, onglet `REGLAGES` (les deux touches sous l'écran passent à `NOTES`) : cinq lignes, `A` à `D` et le volume, le long des places. `TRK` montre celles d'une piste, `TRK` encore celles de `GLOBAL`. Sur la ligne `VOLUME, MUET`, le trait en bas montre où la piste est coupée. Le trait du milieu, c'est le morceau tel qu'il est.
 
 - **Écrire** : `REC` pendant que la song joue, puis tourner. La courbe s'écrit sur toute la place, FOIS compris ; lâché, la courbe déjà écrite reprend.
 - **À l'arrêt**, sans `REC` : une seule valeur pour la place choisie.
@@ -734,6 +734,35 @@ Les deux morceaux ne jouent jamais en même temps (la machine n'y suffirait pas)
 | `CLR` | ôter la ligne, ou la courbe ouverte, choisie ; tenu : tout ce qui est affiché |
 
 Les automations sont à la place : elles la suivent si on en ajoute ou en ôte une avant elle. Celles du morceau continuent dessous. Ce qui se règle avec un STEP ou un pad tenu, et les canaux MIDI, n'ont pas de ligne dans la song.
+
+### Les notes de la song
+
+**Une longue piste de notes, le long de toute la song.** Elle se joue **par-dessus** les notes des morceaux : elle ne les remplace jamais, et les morceaux ne changent pas. Pour ne plus entendre les notes du morceau dessous, coupe sa piste (`TRK`) : la coupure fait taire le morceau, pas les notes de la song.
+
+- **Enregistrer** : `REC`, `PLAY`, puis `TRK` tenu + un pad : ces notes et les suivantes, aux pads seuls, sont gardées au moment exact où tu les joues. Chaque note garde sa piste, son instrument et ses réglages. Un clavier MIDI marche aussi.
+- **Recommencer au même endroit** : avec le même `TRK`, les notes s'ajoutent (une octave, un accord). Avec un autre `TRK`, elles remplacent la mesure : une seule piste joue à la fois.
+- **`FUNC + CLR`** ôte la dernière prise, et seulement elle ; `FUNC + OK` la remet.
+- **Répétitions** : une note est à un seul endroit de la place. Avec `FOIS` à 4, elle s'entend une fois, dans le tour où tu l'as jouée. Avec `LOOP`, elle revient à chaque tour de la song.
+- Sur les basses, qui jouent une note à la fois, celle de la song passe avant celle du morceau.
+- Une place emporte ses notes si on en ajoute ou en ôte une avant elle. Copier une place ne copie pas ses notes ; l'ôter les enlève (`FUNC + CLR` les rend). 2048 notes au plus par song.
+
+**Les retoucher** : `F7`, puis `NOTES`. En haut, la piste de notes le long des places, avec le numéro du `TRK` ; en dessous, une mesure et la suivante. Les notes de la song sont claires, celles du morceau en gris derrière.
+
+![Les notes de la song, une note choisie ; puis l'export de toute la song](img/ecran-song-notes.png)
+
+| Geste | Effet |
+| --- | --- |
+| `◀ / ▶` | la note d'avant, la suivante |
+| `▲ / ▼` | la mesure d'avant, la suivante |
+| `TRK`, puis un pad | la piste et la ligne des notes à poser |
+| `STEP` | pose une note, ou l'ôte ; dans la mesure d'une autre piste, une question avant de la remplacer |
+| `A` **HAUT** | la hauteur, de note en note dans la gamme |
+| `B` **DUREE** | la longueur |
+| `C` **FORCE** | la force |
+| `D` **TEMPS** | la place dans la mesure, par petits pas ; `-` ou `+` : un peu avant ou après le `STEP` |
+| `STEP` tenu + `A` à `D`, ou `OCTAVE` | règle les notes de ce pas |
+| `OCTAVE` | la page d'octave, comme dans un morceau |
+| `CLR` | ôte la note choisie ; + `STEP` : celles de ce pas ; + `▲ / ▼` : la mesure ; tenu : toutes celles de la place, après une question |
 
 **Et ensuite** : c'est la couche du haut. La song et ses morceaux sont gardés sur la carte SD, le chapitre suivant.
 
@@ -766,6 +795,7 @@ Pour Ableton ou un autre logiciel : `REC` sur un morceau, puis `OK`. L'appli ran
 - **Une piste** garde son instrument, ses effets, son volume, son pan, et sa part du `DELAI` et de la `REVERB`. Les effets de `GLOBAL` ne sont que dans le mix. Une piste muette ou vide n'est pas exportée ; pendant un `SOLO`, seule sa piste est exportée.
 - **La longueur** : les blocs actifs, une fois chacun, puis la fin des échos (8 secondes au plus). Si `CHANSON` joue, le morceau tourne jusqu'à sa fin.
 - Rien ne sort des enceintes pendant ce temps : le son est calculé, pas joué, donc sans craquement possible. `STOP` annule et ne laisse rien sur la carte. Un autre morceau que celui en cours s'ouvre d'abord (pendant la lecture, appuyer deux fois).
+- **Toute la song en un seul WAV stéréo** : page `SONG`, musique arrêtée, tiens `REC`, puis `OK`. Elle est recalculée du début à la fin, avec ses passages, ses automations, ses coupures et ses notes, jusqu'à la fin des derniers échos (avec `LOOP` : un tour). L'écran montre l'avancement ; `STOP` annule. Le fichier est dans `F4`, onglet `PRISES`, au nom de la song. Le plus sûr : jouer avec `REC`, retoucher, puis exporter.
 - Pour enregistrer ce que tu joues en direct, c'est `FUNC + REC`, voir [plus bas](#enregistrer-ce-qui-sort).
 
 ### Mettre des pistes ou des WAV dans le LOOPER
@@ -785,7 +815,7 @@ Pour Ableton ou un autre logiciel : `REC` sur un morceau, puis `OK`. L'appli ran
 
 ### Enregistrer ce qui sort
 
-- **Ce qui sort, en direct** : `FUNC + REC` (de l'écran de la piste, de `GLOBAL` ou de `F8`), puis `PLAY` lance l'enregistrement, `STOP` le finit (3 minutes au plus). Les fichiers se retrouvent dans `F4`, onglet `PRISES`.
+- **Ce qui sort, en direct** : `FUNC + REC` (de l'écran de la piste, de `GLOBAL`, de `F8` ou de la page `SONG`), puis `PLAY` lance l'enregistrement, `STOP` le finit (30 minutes au plus). Sur la page `SONG`, c'est toute la song, passages compris, avec ce que tu joues dessus ; il finit tout seul après les derniers échos, ou à `STOP` si la song est en `LOOP`. Les fichiers se retrouvent dans `F4`, onglet `PRISES`.
 - **`F4`, onglet `PRISES` : les enregistrements** (WAV) : `▲ / ▼` choisir, `OK` écouter, le bouton A = à partir de quelle seconde, VALUE tourné = son dessin, VALUE appuyé = renommer (le même clavier que pour un morceau, 8 lettres au plus), un `TRK 5-7` = le charger sur cette piste (LOOPER : puis toucher un pad).
 
 ### Annuler, et répondre aux questions
@@ -893,7 +923,7 @@ Pendant qu'on appuie, l'écran rappelle ce que `CLR` fait ici ; après, un cadre
 | **`GLOBAL`** (ligne `GLOBAL` ; sur la ligne d'une piste : pareil, pour cette piste) | le dernier bouton tourné, par défaut (l'amplitude : 100 %) | les 4 réglages affichés, par défaut |
 | **`AUTOMATIONS`** (`F7` tenu) | la ligne ou le réglage choisi | les 8 lignes, ou toute la ligne ouverte |
 | **La piste, dans `F8`** (liste des instruments, des kits, page d'un enregistrement) | batterie : ôte tes sons ; `LOOPER` : vide la boucle choisie (après une question) | **toute la piste par défaut** : MIDI, SYNTHESE, PISTE, volume, automations. La question dit ce qui part ; les notes, l'instrument et les enregistrements restent |
-| **`SONG`** (`F4`) | ôte la place ; fenêtre du passage et `F7` : le dernier bouton tourné | vide la song (les morceaux restent) ; fenêtre du passage : tout ce passage par défaut ; `F7` : les automations affichées, à cette place |
+| **`SONG`** (`F4`) | ôte la place ; fenêtre du passage et `F7` : le dernier bouton tourné | vide la song (les morceaux restent) ; fenêtre du passage : tout ce passage par défaut ; `F7` : les automations affichées, ou les notes, à cette place |
 | **Listes** (morceaux, sons, enregistrements) | supprime ce qui est choisi, après une question | pareil |
 
 **Avec une chose** :

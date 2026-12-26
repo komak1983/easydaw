@@ -670,7 +670,7 @@ On the `GLOBAL` line, `VALUE` sets how far **all the automations** move, the son
 
 ### Playing the set
 
-`PLAY` starts from the chosen place. `STEP` jumps to another place, at the end of the current round. `STOP` stops and writes everything to the card; `STOP` again goes back to the start. Before the first start, the songs are loaded into memory (`LOADING %`).
+`PLAY` starts from the chosen place. `STEP` jumps to another place, at the end of the current round. `STOP` stops and writes everything to the card; `STOP` again goes back to the start. Before the first start, the songs are loaded into memory (`LOADING %`). The length of the whole set is on the screen, in minutes and seconds (with `LOOP`: one round's).
 
 While it plays, the screen shows the tracks and what the knobs set:
 
@@ -684,7 +684,7 @@ While it plays, the screen shows the tracks and what the knobs set:
 | `TRK` held + `A` to `D` | that track's 4 settings |
 | `TRK` held + `VALUE` | its volume |
 | `TRK` held + a pad | play that track over the set, even when cut; then the pads alone (a line under its icon) |
-| `REC` | records all of it in the set; `REC` again: done |
+| `REC` | records all of it in the set, [the notes](#the-sets-notes) too; `REC` again: done |
 
 **The set keeps a difference only**, never the song's setting. The screen says both: `BRIGHT +20 = 84`, 20 more than the song, so 84. Volumes are in per cent, 100 %: as in the song. A setting that is a choice (the arpeggio, for one) is replaced.
 
@@ -714,7 +714,7 @@ The two songs never play at the same time (the unit could not keep up): at the c
 
 ### The set's automations
 
-`F7` shows them: five lines, `A` to `D` and the volume, along the places. `TRK` shows a track's, `TRK` again those of `GLOBAL`. The line in the middle is the song as it is.
+`F7` shows them, `SETTINGS` tab (the two keys under the screen go to `NOTES`): five lines, `A` to `D` and the volume, along the places. `TRK` shows a track's, `TRK` again those of `GLOBAL`. The line in the middle is the song as it is.
 
 - **Writing**: `REC` while the set plays, then turn. The curve is written over the whole place, X included; let go, the curve already there goes on.
 - **Stopped**, without `REC`: one value for the place chosen.
@@ -734,6 +734,35 @@ The two songs never play at the same time (the unit could not keep up): at the c
 | `CLR` | remove the line, or the open curve, chosen; held: everything shown |
 
 The automations belong to the place: they follow it when one is added or removed before it. The song's own go on under them. What is set on a STEP or a pad held, and the MIDI channels, have no line in the set.
+
+### The set's notes
+
+**One long track of notes, along the whole set.** It plays **on top of** the songs' notes: it never replaces them, and the songs don't change. To stop hearing the song's notes under it, cut its track (`TRK`): the cut silences the song, not the set's notes.
+
+- **Recording**: `REC`, `PLAY`, then `TRK` held + a pad: these notes and the next ones, on the pads alone, are kept at the exact moment you play them. Each note keeps its track, its instrument and its settings. A MIDI keyboard works too.
+- **Again at the same spot**: with the same `TRK`, the notes are added (an octave, a chord). With another `TRK`, they replace the bar: only one track plays at a time.
+- **`FUNC + CLR`** removes the last take, and that one only; `FUNC + OK` puts it back.
+- **Repeats**: a note is at one spot of the place. With `X` at 4, it is heard once, in the round where you played it. With `LOOP`, it comes back at each round of the set.
+- On the basses, which play one note at a time, the set's note comes before the song's.
+- A place takes its notes along when one is added or removed before it. Copying a place does not copy its notes; removing it removes them (`FUNC + CLR` gives them back). 2048 notes at most in a set.
+
+**Editing them**: `F7`, then `NOTES`. At the top, the track of notes along the places, with the number of the `TRK`; below, one bar and the next. The set's notes are bright, the song's are grey behind them.
+
+![The set's notes, one of them chosen; then the export of the whole set](img/en/set-notes.png)
+
+| Gesture | Effect |
+| --- | --- |
+| `◀ / ▶` | the note before, the next one |
+| `▲ / ▼` | the bar before, the next one |
+| `TRK`, then a pad | the track and the line of the notes to add |
+| `STEP` | adds a note, or removes it; in another track's bar, a question before replacing it |
+| `A` **PITCH** | the pitch, from note to note in the scale |
+| `B` **GATE** | the length |
+| `C` **VELO** | the velocity |
+| `D` **TIME** | the spot in the bar, in small steps; `-` or `+`: a little before or after the `STEP` |
+| `STEP` held + `A` to `D`, or `OCTAVE` | sets that step's notes |
+| `OCTAVE` | the octave page, as in a song |
+| `CLR` | removes the note chosen; + `STEP`: that step's; + `▲ / ▼`: the bar; held: all of the place's, after a question |
 
 **What comes next**: this is the top layer. The set and its songs are kept on the SD card, in the next chapter.
 
@@ -766,6 +795,7 @@ For Ableton or other software: `REC` on a song, then `OK`. The app puts one WAV 
 - **A track** keeps its instrument, its effects, its volume, its pan, and its share of the delay and the reverb. `GLOBAL`'s effects are only in the mix. A muted or empty track is not exported; during a `SOLO`, only its track is exported.
 - **The length**: the blocks that are on, once each, then the end of the echoes (8 seconds at most). If `SONG` plays, the music goes round until it ends.
 - Nothing comes out of the speakers meanwhile: the sound is computed, not played. `STOP` cancels and leaves nothing on the card. A song other than the current one is opened first (during playback, press twice).
+- **The whole set as one stereo WAV**: `SET` page, music stopped, hold `REC`, then `OK`. It is worked out again from start to end, with its passages, its automations, its cuts and its notes, down to the end of the last echoes (with `LOOP`: one round). The screen shows how far it is; `STOP` cancels. The file is in `F4`, `TAKES` tab, under the set's name. The safest way: play with `REC`, edit, then export.
 - To record what you play live, use `FUNC + REC`, see [below](#recording-what-comes-out).
 
 ### Putting tracks or WAVs in the LOOPER
@@ -785,7 +815,7 @@ For Ableton or other software: `REC` on a song, then `OK`. The app puts one WAV 
 
 ### Recording what comes out
 
-- **What comes out, live**: `FUNC + REC` (from the track's screen, `GLOBAL` or `F8`), then `PLAY` starts recording, `STOP` ends it (3 minutes at most). The files are in `F4`, `TAKES` tab.
+- **What comes out, live**: `FUNC + REC` (from the track's screen, `GLOBAL`, `F8` or the `SET` page), then `PLAY` starts recording, `STOP` ends it (30 minutes at most). On the `SET` page, it is the whole set, passages included, with what you play over it; it ends by itself after the last echoes, or at `STOP` if the set is in `LOOP`. The files are in `F4`, `TAKES` tab.
 - **`F4`, `TAKES` tab: the recordings** (WAV): `▲ / ▼` choose, `OK` listen, knob A = from which second, VALUE turned = its drawing, VALUE pressed = rename (the same keyboard as for a song, 8 letters at most), a `TRK 5-7` = load it on that track (LOOPER: then touch a pad).
 
 ### Undoing, and answering questions
@@ -893,7 +923,7 @@ While you press, the screen reminds you what `CLR` does here; afterwards, a box 
 | **`GLOBAL`** (the `GLOBAL` line; on a track's line: the same, for that track) | the last knob turned, to its default (the depth: 100 %) | the 4 settings shown, to their defaults |
 | **`AUTOMATIONS`** (`F7` held) | the chosen line or setting | all 8 lines, or the whole line open |
 | **The track, in `F8`** (list of instruments, of kits, page of a recording) | drums: takes your sounds off; `LOOPER`: empties the chosen loop (after a question) | **the whole track to its defaults**: MIDI, SYNTH, TRACK, volume, automations. The question says what goes; the notes, the instrument and the recordings stay |
-| **`SET`** (`F4`) | removes the place; passage window and `F7`: the last knob turned | clears the set (the songs are kept); passage window: that whole passage to its default; `F7`: the automations shown, at that place |
+| **`SET`** (`F4`) | removes the place; passage window and `F7`: the last knob turned | clears the set (the songs are kept); passage window: that whole passage to its default; `F7`: the automations shown, or the notes, at that place |
 | **Lists** (songs, sounds, recordings) | deletes what is chosen, after a question | the same |
 
 **With a thing**:

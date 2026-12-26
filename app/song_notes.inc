@@ -389,7 +389,6 @@
                 const int left = k % 2 * 65, y = 99 + k / 2 * 10;
                 const char letter[2] = {char('A' + k), 0};
                 c.rect(left, y - 1, 9, 9, 15), c.text(left + 2, y, letter, 0);
-                say(c, left + 11, y, k == 0 && english() ? tr("HAUTEUR") : kOwn[k], 9);
                 text[0] = 0;
                 int aside = 0;
                 if (k == 0) {
@@ -398,7 +397,7 @@
                         note_name(note_pitch(x.track(), x.row(), x.shift), name);
                         const char *const said = tr(name);
                         n = 0;
-                        for (int j = 0; said[j] && n < 5; j++) if (said[j] != ' ') text[n++] = said[j];
+                        for (int j = 0; said[j] && n < 6; j++) if (said[j] != ' ') text[n++] = said[j];
                         text[n] = 0;
                     } else label(text, "PAD", x.row() + 1, false);
                 } else if (k == 1) {                   // in steps: "1/2", "1.5", "12"
@@ -415,7 +414,10 @@
                 }
                 if (aside) c.rect(left + 60, y + 3, 3, 1, 15);
                 if (aside > 0) c.rect(left + 61, y + 2, 1, 3, 15);
-                put_text(c, left + (aside ? 60 : 63) - 6 * text_length(text), y, text, 15);
+                const char *const own = k == 0 && english() ? tr("HAUTEUR") : kOwn[k];
+                const int from = left + (aside ? 60 : 63) - 6 * text_length(text);
+                if (left + 11 + 6 * text_length(tr(own)) <= from + 1) say(c, left + 11, y, own, 9);   // ("SOL#-1": the note says it all)
+                put_text(c, from, y, text, 15);
             }
         } else if (recording_ || count == 0) {
             say(c, 2, 99, "PAR-DESSUS LE MORCEAU", 13);

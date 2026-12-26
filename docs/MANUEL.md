@@ -17,7 +17,7 @@ Le [README](../README.fr.md) suffit pour commencer. Ici, tout le détail, rangé
 7. [MORCEAUX](#7-morceaux--la-carte-sd) : où va ma musique ?
 8. [Les raccourcis, triés](#8-les-raccourcis-triés)
 9. [Touche par touche](#9-touche-par-touche)
-- [Le mode simple, pour un enfant](#le-mode-simple-pour-un-enfant) : une appli où rien ne se casse
+- [Le mode simple, pour apprendre](#le-mode-simple-pour-apprendre) : une appli où rien ne se casse
 - [Lofi-12 XT et CyDrums](#lofi-12-xt-et-cydrums--volontaires-bienvenus) : et sur les autres machines ?
 
 ---
@@ -810,7 +810,7 @@ Un morceau garde ses propres automations sous la song : si son filtre bouge déj
 - **Un dessin** : `VALUE` tourné sur un morceau, ou les pads 4 à 8 du clavier : étoile, cœur, flamme, éclair, robot, ou aucun. À toi de dire ce qu'ils veulent dire.
 - Une copie entière prend le nom avec un numéro (`DEPART`, puis `DEPART2`) ; supprimer un morceau enlève aussi son nom et son dessin.
 - **Copier** : `FUNC + ▲` copie le morceau choisi, `FUNC + ▼` le colle à la place choisie en demandant quoi : `◀` les **NOTES**, `▶` les **REGLAGES** (sons, effets, mix), `▼` **TOUT** (une place déjà prise demande d'appuyer encore). `FUNC + ◀ / ▶`, ou `FUNC` et les 2 touches sous l'écran, double le morceau sur la place d'à côté. Pendant la lecture, la copie est le morceau tel qu'il est quand tu colles ; elle est écrite au `STOP` (`COPIE EN 21 AU STOP`) : pas d'autre copie d'ici là, et ne pas éteindre avant.
-- **Reprendre un morceau de l'enfant** : après la quatrième banque, `▶` montre `ENFANT`, les 32 morceaux du [mode simple](#le-mode-simple-pour-un-enfant). `OK` ou un `STEP` en fait une copie sur ta première place libre et l'ouvre (`COPIE EN 7`) ; `FUNC + ▲`, puis `FUNC + ▼` sur une de tes places, la met où tu veux. L'original ne change pas et reste à l'enfant ; rien ne va de tes morceaux vers les siens. La copie sonne pareil, au même tempo. Ses 16 pas, qui valent 2 mesures, deviennent 2 mesures de 16 pas : une note tous les 2 pas, et des pas libres entre elles pour en ajouter.
+- **Reprendre un morceau du mode simple** : après la quatrième banque, `▶` montre `MODE SIMPLE`, les 32 morceaux du [mode simple](#le-mode-simple-pour-apprendre). `OK` ou un `STEP` en fait une copie sur ta première place libre et l'ouvre (`COPIE EN 7`) ; `FUNC + ▲`, puis `FUNC + ▼` sur une de tes places, la met où tu veux. L'original ne change pas et reste dans le mode simple ; rien ne va de tes autres morceaux vers ceux-là. La copie sonne pareil, au même tempo. Ses 16 pas, qui valent 2 mesures, deviennent 2 mesures de 16 pas : une note tous les 2 pas, et des pas libres entre elles pour en ajouter.
 
 ### Exporter vers un ordinateur
 
@@ -852,11 +852,11 @@ Pour Ableton ou un autre logiciel : `REC` sur un morceau, puis `OK`. L'appli ran
 
 ---
 
-## Le mode simple, pour un enfant
+## Le mode simple, pour apprendre
 
-**Et pour jouer sans rien risquer ?** Musique arrêtée, tiens `F4` : EasyDAW passe en `MODE SIMPLE`. C'est la même appli, avec les mêmes pistes, les mêmes noms et les mêmes gestes, mais moins de choses : un bouton n'y a qu'une fonction et il n'y a pas de menus de réglages. L'enfant a 32 morceaux à lui, à part des tiens, et ne peut pas ouvrir les tiens. Toi, tu peux [ouvrir une copie des siens](#nommer-et-copier). Tout se sauvegarde tout seul, à l'arrêt.
+**Et pour jouer sans rien risquer ?** Musique arrêtée, tiens `F4` : EasyDAW passe en `MODE SIMPLE`. C'est la même appli, avec les mêmes pistes, les mêmes noms et les mêmes gestes, mais moins de choses : un bouton n'y a qu'une fonction et il n'y a pas de menus de réglages. C'est un mode simplifié pour apprendre : il a ses 32 morceaux, à part des autres, et n'ouvre pas ceux du mode normal. De là, tu peux [ouvrir une copie des siens](#nommer-et-copier). Tout se sauvegarde tout seul, à l'arrêt.
 
-![Une piste du mode simple : la grille, et les 4 boutons en dessins](img/enfant-piste.png) ![Ses morceaux, en cartes](img/enfant-morceaux.png) ![Sa song : un morceau par place](img/enfant-song.png)
+![Une piste du mode simple : la grille, et les 4 boutons en dessins](img/simple-piste.png) ![Les morceaux du mode simple, en cartes](img/simple-morceaux.png) ![Une song du mode simple : un morceau par place](img/simple-song.png)
 
 **Pour en sortir** : `FUNC` et `F4` tenus ensemble 3 secondes. Tu retrouves ton dernier morceau.
 
@@ -866,7 +866,7 @@ Pour Ableton ou un autre logiciel : `REC` sur un morceau, puis `OK`. L'appli ran
 
 - **Les pads du bas** jouent, **la rangée du haut** (`TRK 1` à `TRK 7`) change de piste, `PLAY` lance et `STOP` arrête.
 - **Les 16 `STEP`** posent ou enlèvent les notes, sur la ligne du dernier pad touché. Ils font 2 mesures de 8 pas, toujours toutes visibles.
-- **`REC` court**, puis `PLAY` : ce qu'il joue sur les pads s'enregistre. Les boutons tournés aussi : [plus bas](#les-boutons-qui-bougent-tout-seuls).
+- **`REC` court**, puis `PLAY` : ce que tu joues sur les pads s'enregistre. Les boutons tournés aussi : [plus bas](#les-boutons-qui-bougent-tout-seuls).
 - **`F8`** : un autre kit ou un autre instrument, avec `▲ / ▼`, puis `OK`.
 - **Un seul son de la batterie** : `TRK 1`, `F8`, puis toucher un pad : la liste montre tous les sons, de tous les kits. `▲ / ▼` en prend un autre, entendu tout de suite ; `◀ / ▶` saute à la famille suivante. Les autres pads ne changent pas. `TRK 1` revient aux kits ; choisir un autre kit change les 8 sons.
 - **`OCTAVE`** monte ou descend les pads d'une octave (pas la batterie ni le `LOOPER`), avec `F7` ouvert et pendant une song aussi. Toutes les notes restent sur le même écran : une note coupée en bas est plus haute, coupée en haut plus basse, un peu plus à chaque octave. Un `STEP` déjà rempli enlève sa note, quelle que soit l'octave.
@@ -897,7 +897,7 @@ Un autre instrument ou un autre kit peut changer un de ces réglages.
 
 ### Les boutons qui bougent tout seuls
 
-![A bouge tout seul : le signe est à côté de sa lettre](img/enfant-automation.png)
+![A bouge tout seul : le signe est à côté de sa lettre](img/simple-automation.png)
 
 - **Enregistrer** : `REC`, `PLAY`, puis tourner `A` à `D`, ou `VALUE` sur une piste. Le mouvement dure les 2 mesures et recommence. Ça marche sur les 7 pistes et sur `F7`. `REC` encore : c'est fini.
 - **Le voir** : un petit signe de courbe à côté de la lettre du bouton, et sa valeur qui bouge toute seule. Le volume n'a pas de signe : c'est sa barre, en haut, qui bouge.
@@ -907,25 +907,25 @@ Un autre instrument ou un autre kit peut changer un de ces réglages.
 
 Une copie du morceau garde ses mouvements, et la song les joue.
 
-### Sa voix et ses sons
+### Ta voix et tes sons
 
 Le micro intégré ne marche qu'avec un casque branché ; sinon l'écran le demande (`BRANCHE UN CASQUE`).
 
-- **`SPLIT` et `KEY`** : `REC` long, puis il parle ou chante. `REC` encore finit. `SPLIT` coupe sa voix en 8 bouts, un par pad.
+- **`SPLIT` et `KEY`** : `REC` long, puis parle ou chante. `REC` encore finit. `SPLIT` coupe ta voix en 8 bouts, un par pad.
 - **`KEY`, puis `F8`** : le son enregistré. `A` = `ENVERS`, `B` = `DEBUT`, `C` = `FIN`, `D` = `HAUTEUR`, demi-ton par demi-ton, pour l'accorder. Un bouton tenu revient comme au départ ; `OK` sort.
 - **`LOOPER`** : tenir un pad enregistre par-dessus, comme une cassette. Le lâcher fait jouer.
-- **Batterie, un petit jeu** : choisir un pad, `REC` long, puis faire un son juste après 1, 2, 3, 4. Trop tôt ou trop tard, l'ancien son reste et il recommence. `REC` long puis `CLR` : le son du kit revient.
+- **Batterie, un petit jeu** : choisir un pad, `REC` long, puis faire un son juste après 1, 2, 3, 4. Trop tôt ou trop tard, l'ancien son reste et tu recommences. `REC` long puis `CLR` : le son du kit revient.
 
-### Ses morceaux et sa song
+### Les morceaux et la song du mode simple
 
-- **`F4`** : ses 32 morceaux, en cartes, sur 2 pages. Les flèches en choisissent un (son cadre clignote), `OK` l'ouvre ; un `STEP` l'ouvre directement. `VALUE` tourné choisit son dessin parmi 16.
+- **`F4`** : les 32 morceaux du mode simple, en cartes, sur 2 pages. Les flèches en choisissent un (son cadre clignote), `OK` l'ouvre ; un `STEP` l'ouvre directement. `VALUE` tourné choisit son dessin parmi 16.
 - **Copier, pour faire une variation** : `FUNC` + `▲` copie le morceau choisi, les flèches ou un `STEP` choisissent une place vide (rien ne s'ouvre), `FUNC` + `▼` colle. `FUNC` + `▶` fait tout d'un coup, sur la prochaine place vide. Une copie ne va jamais sur un autre morceau : l'écran dit `PLACE PRISE`. En lecture, la copie s'écrit à `STOP`.
 - **Effacer** : musique arrêtée, `CLR`, puis `OK` à la question. Le morceau choisi disparaît ; les copies que joue une song restent. `FUNC` + `CLR` ne le rend pas.
-- **Ses 4 songs** : `F4`, puis la touche sous `SONG`. `VALUE` montre les 4, `STEP 1` à `4` en ouvre une. Une touche `STEP` choisit une place, `A` y met un morceau, `B` dit combien de fois il joue (1 à 4). `PLAY` joue la song à partir de la place choisie. `CLR` enlève la place.
+- **Les 4 songs** : `F4`, puis la touche sous `SONG`. `VALUE` montre les 4, `STEP 1` à `4` en ouvre une. Une touche `STEP` choisit une place, `A` y met un morceau, `B` dit combien de fois il joue (1 à 4). `PLAY` joue la song à partir de la place choisie. `CLR` enlève la place.
 - **Pendant qu'elle joue** : `TRK` coupe une piste et la remet, `TRK` tenu seul la fait entendre sans les autres, `▲ / ▼` choisit une piste ou `GLOBAL` : `A` à `D`, `VALUE` et les pads sont alors les siens. `TRK` tenu + un bouton ou un pad la choisit aussi. `F7` remet les boutons sur tout le son. Une piste coupée le reste aux morceaux suivants ; `PLAY` les remet toutes. Rien ne s'enregistre : les réglages reviennent au morceau suivant, et tout à `STOP`.
 - **En boucle** : sur la place vide juste après la dernière, `A` à gauche pose la case `LOOP`, la song repart au début sans s'arrêter. `CLR` l'ôte.
-- **Les transitions**, à l'arrêt : `C` dit comment la place commence (`NET`, `FILTRE` qui s'ouvre, `FONDU`), `D` comment elle finit (`NET`, `QUEUE`, `FILTRE`, `DUB`, `FONDU`), comme dans [ta song](#le-passage-dun-morceau-à-lautre). `STEP` tenu + `C` ou `D` règle leur durée : 1, 2, 4, 8 mesures ou toute la place. `CLR` tenu + un `STEP` remet la place comme au départ, son morceau reste.
-- **La song joue des copies** : ses morceaux ne changent pas. `OK` ouvre la copie d'une place : en haut, `S3` rappelle qu'on est dans la 3e place de la song.
+- **Les transitions**, à l'arrêt : `C` dit comment la place commence (`NET`, `FILTRE` qui s'ouvre, `FONDU`), `D` comment elle finit (`NET`, `QUEUE`, `FILTRE`, `DUB`, `FONDU`), comme dans [la song du mode normal](#le-passage-dun-morceau-à-lautre). `STEP` tenu + `C` ou `D` règle leur durée : 1, 2, 4, 8 mesures ou toute la place. `CLR` tenu + un `STEP` remet la place comme au départ, son morceau reste.
+- **La song joue des copies** : les morceaux ne changent pas. `OK` ouvre la copie d'une place : en haut, `S3` rappelle qu'on est dans la 3e place de la song.
 
 ---
 
@@ -1036,7 +1036,7 @@ Pas touchés : `ETIREMENT`, `TRANSPOSE` et `MODE` des sons enregistrés (`F8`, o
 | `FUNC` | les raccourcis `FUNC` de l'écran | + une touche : son raccourci | |
 | `REC` | enregistrer les pads et les boutons ; `F4` : exporter le morceau | un son au micro ; page `SONG`, à l'arrêt : exporter la song | enregistrer ce qui sort (`PLAY` lance, `STOP` finit) |
 | `F3` | le bandeau d'aide, allumé ou éteint | le manuel de l'écran | |
-| `F4` | les morceaux ; onglet `SONG` : les enchaîner ; onglet `PRISES` : enregistrements et exports | musique arrêtée : le [mode simple](#le-mode-simple-pour-un-enfant) | |
+| `F4` | les morceaux ; onglet `SONG` : les enchaîner ; onglet `PRISES` : enregistrements et exports | musique arrêtée : le [mode simple](#le-mode-simple-pour-apprendre) | |
 | `PLAY` | lancer ; en lecture : tout ce qui est coupé revient (`FUNC + CLR` : comme avant) | | tapé en rythme : le tempo |
 | `STOP` | arrêter, et écrire sur la carte | | |
 | `F7` | `GLOBAL` : tout le morceau ; si une piste est choisie, les boutons reviennent à `GLOBAL`, l'écran reste | toutes les automations | |

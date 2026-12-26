@@ -21,7 +21,7 @@ A groovebox that is **simple to start and deep to explore**, for the **Sonicware
 - **A 16-step sequencer**, with up to 4 blocks per song (a block is a group of 1 to 4 bars).
 - **Effects** on every track, **MIDI** in and out, **64 songs** on the card.
 - **Sets**: songs follow each other without a gap, each coming in and going out its own way, with the set's own automations. You play over it, keep those notes, and export the set as one WAV.
-- **A simple mode** for a child, with 32 songs of their own.
+- **A simplified mode for learning**, with its own 32 songs.
 - **Made for the stage**: during playback nothing is written to the card, unless you are recording straight to it; everything is saved at `STOP` or when you change songs.
 
 ## The sounds
@@ -101,13 +101,13 @@ That is all you need to get a first beat going. To go as far as two songs in a r
 
 ---
 
-## For a child: simple mode
+## For learning: simple mode
 
-| A track | Their songs | Their set |
+| A track | The songs | A set |
 |---|---|---|
-| ![A track in simple mode: the grid, and the 4 knobs as pictures](docs/img/en/child-track.png) | ![Its songs, as cards](docs/img/en/child-songs.png) | ![Its set: one song in each place](docs/img/en/child-set.png) |
+| ![A track in simple mode: the grid, and the 4 knobs as pictures](docs/img/en/simple-track.png) | ![The simple mode's songs, as cards](docs/img/en/simple-songs.png) | ![A set of the simple mode: one song in each place](docs/img/en/simple-set.png) |
 
-With the music stopped, **hold `F4`**: the app becomes very simple. Each button does one thing, there are no settings menus, and the child has 32 songs of their own, apart from the others. They can place notes, record their voice, make their own drum sounds and play their songs in a row. To leave it, hold `FUNC` and `F4` together for 3 seconds. [All about simple mode](docs/MANUAL.md#simple-mode-for-a-child).
+With the music stopped, **hold `F4`**: the app becomes very simple. Each button does one thing, there are no settings menus, and this mode has its own 32 songs, apart from the others: you can try anything without harming your songs. Place notes, record your voice, make your own drum sounds and play the songs in a row. To leave it, hold `FUNC` and `F4` together for 3 seconds. [All about simple mode](docs/MANUAL.md#simple-mode-for-learning).
 
 ---
 

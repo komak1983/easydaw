@@ -4089,7 +4089,7 @@ public:
             const bool step = key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kBankSlots, side = key == ENAGA_KEY_LEFT || key == ENAGA_KEY_RIGHT;
             if (step) song_cursor_ = song_cursor_ / kBankSlots * kBankSlots + key - ENAGA_KEY_STEP1;
             if (step || key == ENAGA_KEY_OK || (func_ && side)) { adopt(song_cursor_); return; }
-            if (func_ ? key != ENAGA_KEY_UP : key == ENAGA_KEY_CLR || key == ENAGA_KEY_PUSH_VALUE) { show_text("A L'ENFANT: OK COPIE"); return; }
+            if (func_ ? key != ENAGA_KEY_UP : key == ENAGA_KEY_CLR || key == ENAGA_KEY_PUSH_VALUE) { show_text("MODE SIMPLE:OK COPIE"); return; }
         }
         if (paste_ask_) {                                  // FUNC + DOWN asked: < NOTES, > REGLAGES, DOWN TOUT; another key: no
             const int mode = key == ENAGA_KEY_LEFT ? kPasteNotes : key == ENAGA_KEY_RIGHT ? kPasteSettings : key == ENAGA_KEY_DOWN ? kPasteAll : -1;   // (simon: DOWN, as it was asked)
@@ -4452,7 +4452,7 @@ public:
     };
     void ask_export() {
         const int to = song_cursor_;
-        if (kid_list() && to < kChainFirst && !simple()) { show_text("A L'ENFANT: OK COPIE"); return; }
+        if (kid_list() && to < kChainFirst && !simple()) { show_text("MODE SIMPLE:OK COPIE"); return; }
         if (copy_busy()) return;
         if (to != slot()) {
             if (!has_song_[to]) { show_text("MORCEAU VIDE"); return; }
@@ -6357,7 +6357,7 @@ public:
         if (mode_ == kSongs && songs_page_ == 1 && !tempo) { live_turn(encoder, delta); return; }
         if (mode_ == kSongs && encoder == 4 && !tempo) {         // MORCEAUX: VALUE = the song's icon (simon: the ones he loves marked)
             const int i = song_cursor_;
-            if (kid_list()) { show_text("A L'ENFANT: OK COPIE"); return; }
+            if (kid_list()) { show_text("MODE SIMPLE:OK COPIE"); return; }
             if (!song_here(i)) { show_text("MORCEAU VIDE"); return; }
             favourite_[i] = uint8_t((favourite_[i] + kFavourites + (delta > 0 ? 1 : -1)) % kFavourites);
             name_changed(i, kSmallFavourites, true);

@@ -21,7 +21,7 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 - **Un séquenceur** de 16 pas, jusqu'à 4 blocs par morceau (un bloc est un groupe de 1 à 4 mesures).
 - **Des effets** sur chaque piste, du **MIDI** en entrée et en sortie, **64 morceaux** sur la carte.
 - **Des songs** : les morceaux se suivent sans trou, avec leurs entrées, leurs sorties et leurs propres automations. On joue par-dessus, on garde ces notes, et la song s'exporte en un seul WAV.
-- **Un mode simple** pour un enfant, avec ses 32 morceaux à lui.
+- **Un mode simplifié pour apprendre**, avec ses 32 morceaux à part.
 - **Pensée pour la scène** : pendant la lecture, rien ne s'écrit sur la carte, sauf si on enregistre directement dessus ; tout est gardé au `STOP` ou quand on change de morceau.
 
 ## Les sons
@@ -101,13 +101,13 @@ C'est tout ce qu'il faut pour faire tourner un premier rythme. Pour aller jusqu'
 
 ---
 
-## Pour un enfant : le mode simple
+## Pour apprendre : le mode simple
 
-| Une piste | Ses morceaux | Sa song |
+| Une piste | Les morceaux | Une song |
 |---|---|---|
-| ![Une piste du mode simple : la grille, et les 4 boutons en dessins](docs/img/enfant-piste.png) | ![Ses morceaux, en cartes](docs/img/enfant-morceaux.png) | ![Sa song : un morceau par place](docs/img/enfant-song.png) |
+| ![Une piste du mode simple : la grille, et les 4 boutons en dessins](docs/img/simple-piste.png) | ![Les morceaux du mode simple, en cartes](docs/img/simple-morceaux.png) | ![Une song du mode simple : un morceau par place](docs/img/simple-song.png) |
 
-Musique arrêtée, **tenir `F4`** : l'appli devient toute simple. Un bouton n'a qu'une fonction, il n'y a pas de menus de réglages, et l'enfant a 32 morceaux à lui, à part des autres. Il peut poser des notes, enregistrer sa voix, faire ses propres sons de batterie et enchaîner ses morceaux. Pour en sortir, tenir `FUNC` et `F4` ensemble 3 secondes. [Tout le mode simple](docs/MANUEL.md#le-mode-simple-pour-un-enfant).
+Musique arrêtée, **tenir `F4`** : l'appli devient toute simple. Un bouton n'a qu'une fonction, il n'y a pas de menus de réglages, et ce mode a ses 32 morceaux, à part des autres : on peut tout essayer sans rien abîmer. On y pose des notes, on enregistre sa voix, on fait ses propres sons de batterie et on enchaîne les morceaux. Pour en sortir, tenir `FUNC` et `F4` ensemble 3 secondes. [Tout le mode simple](docs/MANUEL.md#le-mode-simple-pour-apprendre).
 
 ---
 

@@ -17,7 +17,7 @@ constexpr uint32_t kHeader = 44;
 int g_slot = 0;
 
 void add(char *out, uint32_t &n, uint32_t max, const char *text) { while (*text && n + 1 < max) out[n++] = *text++; out[n] = 0; }
-// "/SONGS/SONG03", "/SONGS/ENFANT1"
+// "/SONGS/SONG03", "/SONGS/SIMPLE1"
 uint32_t song_folder(int which, char *out, uint32_t max) {
     uint32_t n = 0;
     const char *const folder = enaga::files::data_folder();
@@ -27,7 +27,7 @@ uint32_t song_folder(int which, char *out, uint32_t max) {
         add(out, n, max, "SONG"), add(out, n, max, number);
     } else {
         const char number[2] = {char('1' + which - kChains), 0};
-        add(out, n, max, "ENFANT"), add(out, n, max, number);
+        add(out, n, max, "SIMPLE"), add(out, n, max, number);
     }
     return n;
 }

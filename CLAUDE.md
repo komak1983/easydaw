@@ -21,7 +21,7 @@ tests on the device; replies to them are short and in simple French.
   state outside `Groove` goes in `Desk` (`set_down`, `take_up`); a new file of a song goes through the shelf (`read_slot_bytes`).
   A copy a place (simon): `Place::slot` is a copy's number, `slot_of()` its slot (`kChainFirst` on, 64 a song); `chain_choose`, `bring` make it from one of the 64 (the child: of the 32).
   Places may share a copy until one of them is changed: `before_write`, `split_open()` fork it. On the card (`known.inc`, `storage.*`; host tests `copies`, `keeper`): `SONGS/SONG01`
-  (`ENFANT1`) with `SONG.BIN`, `AUTOS.BIN`, `LISTE.TXT` (to read), `M01`... (a copy: its settings and `SONS.TXT`), `SONS/` (the recordings, named by what is in them, shared by
+  (`SIMPLE1`) with `SONG.BIN`, `AUTOS.BIN`, `LISTE.TXT` (to read), `M01`... (a copy: its settings and `SONS.TXT`), `SONS/` (the recordings, named by what is in them, shared by
   the copies; one nobody uses goes once stopped, `clean_copies`).
   While it plays: TRK cuts, A-D are GLOBAL's, a TRK held its own, VALUE a volume (`song_turn`, `song_cut`); OK goes down (the morceau alone, `chain_hold`), F4 back up (`chain_out`).
   The song keeps a difference only (simon), never written in the morceau: `chain::Tracks` (`AUTOS.BIN`; owners 0-6 the tracks, 7 GLOBAL, 5 lanes each, 128 points over the

@@ -340,6 +340,8 @@
 {"AUTO GLOBAL", "GLOBAL AUTO"},
 {"MES.", "BARS"},
 {"1 MES", "1 BAR"},
+{"1 MES.", "1 BAR"},
+{"1/2 MES.", "1/2 BAR"},
 {"VIDE: PAD + REC", "EMPTY: PAD+REC"},
 {"PUIS PARLE", "THEN SPEAK"},
 {"SON D'ORIGINE", "FACTORY SOUND"},

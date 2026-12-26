@@ -6559,7 +6559,14 @@ public:
             battery_at_ = ms ? ms : 1;
             const int level = enaga::system::battery();
             const bool low = level >= 0 && level <= 1;
-            if (low && !battery_low_) { lg("W", int(now_ / 100)), lg(" PILES", level), lg_end(); keep_song(); show_text("PILES FAIBLES: SAUVE"); show_until_ = ms + 5000; }
+            if (low && !battery_low_) {
+                lg("W", int(now_ / 100)), lg(" PILES", level), lg_end();
+                refused_ = false;
+                keep_song();
+                const bool waits = keeper_.pending() || small_ || chain_unsaved_ || orders_due_ || shelf_waits() || (song_clock_.running() && groove_.blocks_used());
+                show_text(refused_ || waits ? "PILES FAIBLES !" : "PILES FAIBLES: SAUVE");   // (SAUVE only when nothing is left to write)
+                show_until_ = ms + 5000;
+            }
             battery_low_ = low;
         }
         {   // the tick while the song is empty, and a bar more once the first note is in (simon: time to finish recording it)

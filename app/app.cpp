@@ -5482,6 +5482,7 @@ public:
         keeper_.all(file_, 2000);              // (Enaga gives 3 s here; what is left out keeps its file from before)
         if (copy_mode_ == kPasteAll && copy_to_ != slot())   // (a copy still waiting: whole if there is time, else none)
             while (copy_state_ != kNoCopy && !song_clock_.running() && enaga::ms() - from < 2200) copy_some();
+        if (enaga::ms() - from < 2300) log_new_ = true, log_save(log_saved_at_ + 5000);   // (the journal too, if there is time: a set played to the end is in it)
         chips::stop();                         // (last: the sound goes on till here)
     }
 
@@ -11099,6 +11100,7 @@ private:
         };
         for (int i = 0; i < kTrackCount; i++) part(kNames[i], kTrackOrder[i]);
         part("FX", Groove::kProfSends), part("MA", Groove::kProfMaster), part("SQ", Groove::kProfSeq), part("TT", Groove::kProfAll);
+        if (chain_on_) lg(" PL", chain_place_ + 1), lg(" CH", int(decks_.changes()));   // (the song: its place, its passages so far)
         lg_end();
         log_chips();
         const uint32_t clicks = ahead_.clicks();       // P: how many blocks were lost since, the song, the screen, its group open

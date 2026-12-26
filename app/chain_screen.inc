@@ -50,7 +50,7 @@
         if (songs_page_ == 2) pick_settle(), song_rec(false);
         songs_page_ = kSongTabs[(at + 3 + by) % 3];
         if (songs_page_ == 2) chain_page();
-        else if (songs_page_ == 0 && song_cursor_ >= kSlots) song_cursor_ = slot() < kSlots ? slot() : 0;
+        else if (songs_page_ == 0 && song_cursor_ >= kChainFirst) song_cursor_ = slot() < kSlots ? slot() : 0;
         else chain_stop_hearing();
     }
     void knob_line(enaga::Canvas &c, int y, int k, const char *name, const char *value, bool lit = false) {

@@ -738,6 +738,7 @@ The automations belong to the place: they follow it when one is added or removed
 - **A drawing**: `VALUE` turned on a song, or pads 4 to 8 of the keyboard: star, heart, flame, bolt, robot, or none. What they mean is up to you.
 - A full copy takes the name with a number (`DEPART`, then `DEPART2`); deleting a song also removes its name and its drawing.
 - **Copying**: `FUNC + ▲` copies the chosen song, `FUNC + ▼` pastes it in the chosen place, asking what: `◀` the **NOTES**, `▶` the **SETTINGS** (sounds, effects, mix), `▼` **ALL** (a place already taken asks you to press again). `FUNC + ◀ / ▶`, or `FUNC` and the 2 keys under the screen, duplicate the song in the place next to it. While the music plays, the copy is the song as it is when you paste; it is written at `STOP` (`COPY TO 21 AT STOP`): no other copy until then, and don't switch off before.
+- **Taking up one of the child's songs**: after the fourth bank, `▶` shows `CHILD`, the 32 songs of the [simple mode](#simple-mode-for-a-child). `OK` or a `STEP` makes a copy of one in your first free place and opens it (`COPY TO 7`); `FUNC + ▲`, then `FUNC + ▼` on one of your places, puts it where you want. The original doesn't change and stays the child's; nothing goes from your songs to theirs. The copy sounds the same, at the same tempo. Its 16 steps, which are 2 bars, become 2 bars of 16 steps: a note every 2 steps, with free steps between them to add more.
 
 ### Exporting to a computer
 
@@ -780,7 +781,7 @@ For Ableton or other software: `REC` on a song, then `OK`. The app puts one WAV 
 
 ## Simple mode, for a child
 
-**What about playing with nothing to break?** With the music stopped, hold `F4`: EasyDAW goes into `SIMPLE MODE`. It is the same app, with the same tracks, the same names and the same gestures, but fewer things: each button does one thing and there are no settings menus. The child has 32 songs of their own, apart from yours, and can't open yours. Everything saves by itself, once stopped.
+**What about playing with nothing to break?** With the music stopped, hold `F4`: EasyDAW goes into `SIMPLE MODE`. It is the same app, with the same tracks, the same names and the same gestures, but fewer things: each button does one thing and there are no settings menus. The child has 32 songs of their own, apart from yours, and can't open yours. You can [open a copy of theirs](#naming-and-copying). Everything saves by itself, once stopped.
 
 ![A track in simple mode: the grid, and the 4 knobs as pictures](img/en/child-track.png) ![Its songs, as cards](img/en/child-songs.png) ![Its set: one song in each place](img/en/child-set.png)
 

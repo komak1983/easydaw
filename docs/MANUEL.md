@@ -738,6 +738,7 @@ Les automations sont à la place : elles la suivent si on en ajoute ou en ôte u
 - **Un dessin** : `VALUE` tourné sur un morceau, ou les pads 4 à 8 du clavier : étoile, cœur, flamme, éclair, robot, ou aucun. À toi de dire ce qu'ils veulent dire.
 - Une copie entière prend le nom avec un numéro (`DEPART`, puis `DEPART2`) ; supprimer un morceau enlève aussi son nom et son dessin.
 - **Copier** : `FUNC + ▲` copie le morceau choisi, `FUNC + ▼` le colle à la place choisie en demandant quoi : `◀` les **NOTES**, `▶` les **REGLAGES** (sons, effets, mix), `▼` **TOUT** (une place déjà prise demande d'appuyer encore). `FUNC + ◀ / ▶`, ou `FUNC` et les 2 touches sous l'écran, double le morceau sur la place d'à côté. Pendant la lecture, la copie est le morceau tel qu'il est quand tu colles ; elle est écrite au `STOP` (`COPIE EN 21 AU STOP`) : pas d'autre copie d'ici là, et ne pas éteindre avant.
+- **Reprendre un morceau de l'enfant** : après la quatrième banque, `▶` montre `ENFANT`, les 32 morceaux du [mode simple](#le-mode-simple-pour-un-enfant). `OK` ou un `STEP` en fait une copie sur ta première place libre et l'ouvre (`COPIE EN 7`) ; `FUNC + ▲`, puis `FUNC + ▼` sur une de tes places, la met où tu veux. L'original ne change pas et reste à l'enfant ; rien ne va de tes morceaux vers les siens. La copie sonne pareil, au même tempo. Ses 16 pas, qui valent 2 mesures, deviennent 2 mesures de 16 pas : une note tous les 2 pas, et des pas libres entre elles pour en ajouter.
 
 ### Exporter vers un ordinateur
 
@@ -780,7 +781,7 @@ Pour Ableton ou un autre logiciel : `REC` sur un morceau, puis `OK`. L'appli ran
 
 ## Le mode simple, pour un enfant
 
-**Et pour jouer sans rien risquer ?** Musique arrêtée, tiens `F4` : EasyDAW passe en `MODE SIMPLE`. C'est la même appli, avec les mêmes pistes, les mêmes noms et les mêmes gestes, mais moins de choses : un bouton n'y a qu'une fonction et il n'y a pas de menus de réglages. L'enfant a 32 morceaux à lui, à part des tiens, et ne peut pas ouvrir les tiens. Tout se sauvegarde tout seul, à l'arrêt.
+**Et pour jouer sans rien risquer ?** Musique arrêtée, tiens `F4` : EasyDAW passe en `MODE SIMPLE`. C'est la même appli, avec les mêmes pistes, les mêmes noms et les mêmes gestes, mais moins de choses : un bouton n'y a qu'une fonction et il n'y a pas de menus de réglages. L'enfant a 32 morceaux à lui, à part des tiens, et ne peut pas ouvrir les tiens. Toi, tu peux [ouvrir une copie des siens](#nommer-et-copier). Tout se sauvegarde tout seul, à l'arrêt.
 
 ![Une piste du mode simple : la grille, et les 4 boutons en dessins](img/enfant-piste.png) ![Ses morceaux, en cartes](img/enfant-morceaux.png) ![Sa song : un morceau par place](img/enfant-song.png)
 

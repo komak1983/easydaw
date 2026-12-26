@@ -75,7 +75,7 @@
         if (ready_on_) return;
         if (song_plays()) { song_turn(song_owner_now(), encoder, delta); return; }
         if (song_held_ >= 0) { show_text("PLAY D'ABORD"); return; }
-        if (encoder == 4) { song_pick(choosing_song() ? kChains + (chain_song_ - kChains + kKidChains + (delta > 0 ? 1 : -1)) % kKidChains : chain_song_); return; }
+        if (encoder == 4) { song_turned(delta, kChains, kKidChains); return; }
         if (encoder < 2 && simple_lengths()) chain_step_used_ = false;   // (A, B: as without it)
         if (encoder > 3) return;
         const bool new_go = encoder != chain_knob_ || chain_turned_ == 0 || now_ - chain_turned_ > 1500;
@@ -171,7 +171,7 @@
         say(canvas, 2, 16, "QUELLE SONG ?", 15);
         for (int i = 0; i < kKidChains; i++) {
             const int x = i * 32;
-            const bool here = kChains + i == chain_song_, kept = chain_kept_[kChains + i] || (here && !chain_.empty());
+            const bool here = kChains + i == song_shown(), kept = chain_kept_[kChains + i] || (kChains + i == chain_song_ && !chain_.empty());
             canvas.rect(x + 2, 32, 28, 44, here ? 15 : kept ? 8 : 3);
             const char n[2] = {char('1' + i), 0};
             canvas.text(x + 10, 44, n, 0, 2);

@@ -57,7 +57,7 @@
         kept(save_chain_names(&chain_names_, sizeof chain_names_));
     }
     // A morceau's name or icon changed: the 64's file, or the song its copy is in.
-    void name_changed(int which, uint16_t file) { if (which < kSlots) keep_small(file); else if (own(which)) chain_edited(); }
+    void name_changed(int which, uint16_t file, bool turned = false) { if (which < kSlots) keep_small(file, turned); else if (own(which)) chain_edited(); }
     // "SONG 3", or its name after its number.
     void chain_name(char *out, int which, bool named = true) const {
         const char *const own = which >= 0 && which < kAllChains && named && chain_names_.song[which][0] ? chain_names_.song[which] : nullptr;

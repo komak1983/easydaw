@@ -397,7 +397,7 @@
         say(c, 2, top + 1, "QUELLE SONG ?", 15);
         for (int i = 0; i < kChains; i++) {
             const int x = i / 8 * 64, y = 31 + i % 8 * 10;
-            const bool here = i == chain_song_, kept = chain_kept_[i] || (here && !chain_.empty());
+            const bool here = i == song_shown(), kept = chain_kept_[i] || (i == chain_song_ && !chain_.empty());
             const char *const own = chain_names_.song[i];
             if (here) c.rect(x, y - 1, 63, 9, 15);
             char t[8];

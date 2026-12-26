@@ -191,6 +191,27 @@
     }
     int pass_back_ = -1;
     bool pass_heard_ = false;
+    // VALUE turned there: only shown (simon, 26 Dec: nothing chosen while it turns; each notch wrote NOMS.BIN and opened a song). Opened once
+    // the knob rests, or at once by a key or a pad, which then acts on the song shown.
+    static constexpr uint32_t kSongRestMs = 500;
+    int song_look_ = -1;
+    uint32_t song_look_at_ = 0;
+    int song_shown() const { return song_look_ >= 0 ? song_look_ : chain_song_; }
+    void song_turned(int delta, int first, int count) {
+        if (chain_on_ || ready_on_) { song_look_ = -1, show_text("STOP D'ABORD"); return; }
+        if (choosing_song()) {
+            pick_settle();
+            if (bring_from_ >= 0) { show_text("COPIE..."); return; }
+            song_look_ = first + (song_shown() - first + count + (delta > 0 ? 1 : -1)) % count, song_look_at_ = now_;
+        }
+        songs_until_ = now_ + 3000;                    // (the first notch shows them)
+        if (songs_until_ == 0) songs_until_ = 1;
+    }
+    void song_settle() {
+        const int to = song_look_;
+        song_look_ = -1;
+        if (to >= 0 && to != chain_song_) song_pick(to);
+    }
     void song_pick(int which) {                        // another song: nothing of this one stays
         if (chain_on_ || ready_on_) { show_text("STOP D'ABORD"); return; }
         if (which != chain_song_) {
@@ -629,6 +650,7 @@
     // The song plays and goes on to the next one: nothing is recorded into a morceau that may leave. false: it goes round, held there.
     bool song_moves() const { return chain_on_ && !(chain_held_ && chain_hold() && decks_.changes() == chain_changes_); }
     void watch_chain() {
+        if (song_look_ >= 0 && now_ - song_look_at_ >= kSongRestMs) song_settle();
         if (!song_clock_.running()) {
             if (chain_on_) chain_ended();              // (STOP)
             if (chain_rest_at_ && int32_t(now_ - chain_rest_at_) >= 0) chain_rest();
@@ -1612,7 +1634,7 @@
         if (song_plays() && chain_step_ < 0 && (chain_view_ == kChainGrid || recording_ || encoder == 4)) { song_turn(chain_view_ == kChainGrid ? song_owner_now() : int(chain::kGlobal), encoder, delta); return; }
         if (encoder == 4) {                            // VALUE: which song
             if (chain_view_ != kChainGrid) return;
-            song_pick(choosing_song() ? (chain_song_ + kChains + (delta > 0 ? 1 : -1)) % kChains : chain_song_);   // (the first notch shows them)
+            song_turned(delta, 0, kChains);
             return;
         }
         const bool new_go = encoder != chain_knob_ || now_ - chain_turned_ > 1500;

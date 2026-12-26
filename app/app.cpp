@@ -5249,7 +5249,7 @@ public:
         for (int i = 0; i < 4; i++) n.file[i] = file[i];
         n.file[4] = 0, n.icon = uint8_t(icon);
         if (icon == 0) n.file[0] = 0;
-        keep_small(kSmallLiveIcons);
+        keep_small(kSmallLiveIcons, true);
     }
 #include "names.inc"
 #include "known.inc"
@@ -5547,6 +5547,7 @@ public:
         touched();
         if (opening_to() >= 0) return;
         log_pad('P', pad, velocity);
+        song_settle();
         trk_touched(pad, velocity);
         if (writing()) { write_pad(pad, velocity); return; }
         splash_ = false;
@@ -5971,6 +5972,9 @@ public:
         }
         if (down && trying() && key != ENAGA_KEY_UP && key != ENAGA_KEY_DOWN && key != ENAGA_KEY_LEFT && key != ENAGA_KEY_RIGHT && key != ENAGA_KEY_OK &&
             key != ENAGA_KEY_OCTAVE_LEFT && key != ENAGA_KEY_OCTAVE_RIGHT && key != ENAGA_KEY_F3 && key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6) end_try();
+        if (down && song_look_ >= 0) {                 // (the song shown is the one; a STEP says another)
+            if (choosing_song() && key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) song_look_ = -1; else song_settle();
+        }
         if (down && key != ENAGA_KEY_F1) trk_with();   // (A-D pushed...: for that track, not the pencil, no solo)
         if (simple()) {
             if (down && !simple_func_ && mode_ != kSampling && mode_ != kChoosePad && trk_stop_play(key)) { simple_trk_ = -1; return; }
@@ -6356,7 +6360,7 @@ public:
             if (kid_list()) { show_text("A L'ENFANT: OK COPIE"); return; }
             if (!song_here(i)) { show_text("MORCEAU VIDE"); return; }
             favourite_[i] = uint8_t((favourite_[i] + kFavourites + (delta > 0 ? 1 : -1)) % kFavourites);
-            name_changed(i, kSmallFavourites);
+            name_changed(i, kSmallFavourites, true);
             show_text(kFavouriteNames[favourite_[i]]);
             return;
         }
@@ -7801,8 +7805,11 @@ private:
     }
     // The small files a turn of a knob changes (icons, names, CHANSON's recording): at once stopped, else at STOP.
     enum : uint16_t { kSmallFavourites = 1, kSmallNames = 2, kSmallLiveIcons = 4, kSmallChanson = 8, kSmallBand = 16, kSmallClock = 32, kSmallStems = 64, kSmallSimple = 128, kSmallTitles = 256, kSmallSongs = 512 };
-    void keep_small(uint16_t which) {
+    // turned: chosen with a knob, a notch is not a choice yet, and a file at each held the screen: once it rests.
+    uint32_t small_rests_ = 0;
+    void keep_small(uint16_t which, bool turned = false) {
         small_ |= which;
+        if (turned) { small_rests_ = now_ + 700; if (small_rests_ == 0) small_rests_ = 1; return; }
         if (!song_clock_.running() && quiet_from_ == 0) flush_small();
     }
     void flush_small() {
@@ -8358,6 +8365,10 @@ private:
     }
     // Each full pass: the sounds waiting for the card, the music stopped (or a song change asked, which waits for them).
     void watch_keeper() {
+        if (small_rests_ && int32_t(now_ - small_rests_) >= 0) {
+            small_rests_ = 0;
+            if (small_) keep_small(0);
+        }
         keeper_.step(((!song_clock_.running() && quiet_from_ == 0) || go_slot_ >= 0) && !copy_reads_open() && !shelved(slot()));   // (shelved: stow)
         if (keeper_.fresh_failure()) show_text("PAS DE CARTE");
         watch_stop_told();

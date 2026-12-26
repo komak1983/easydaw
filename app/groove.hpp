@@ -49,6 +49,7 @@ constexpr int kMaxSteps = kSteps * kBars;
 // track (step bar * 16 + n); the other three, kept apart, have the ids after those: kMaxSteps + (bar * 3 + sub - 1) * 16 + n.
 constexpr int kPadVoices = 6;              // notes at once on a pad track (NAPPE, winds...), tails included (simon)
 constexpr int kPianoVoices = 8;            // on a piano track
+constexpr int kBehind = 3;                 // that many fewer for the notes recorded on it, while it is played by hand
 constexpr int kKeyVoices = 10;             // each free track's voices: the most notes of one, and two more for the notes hurried away (they fade in 3 to 10 ms)
 constexpr int kVoicePlayers = 6;            // SPLIT's and KEY's sounds at once (grains cost)
 constexpr int kRepeatVoices = 20;          // ECHO MIDI's repeats: only while fewer than this sound on all the tracks (simon: what is played comes first)

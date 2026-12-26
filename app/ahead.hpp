@@ -171,6 +171,9 @@ public:
         if (part_ == 0 && blocks_left() >= 0 && spent + hopeful() > uint32_t(blocks_left() + 1) * kInlineMost) fold();
         const int32_t left = blocks_left();
         if (left > 1 && to_come() < uint32_t(left) * (kInlineMost / 2)) return false;   // (a part is never cut: up to half of a block lost)
+        // Two blocks or more before it plays: half its cost more kept free. A track played by hand, or a song's first notes, may cost that
+        // much more than the job before (0.73 of a block, then 1.17), and past its block, three are silent. The main context is back by then.
+        if (left > 1 && spent + part_guess(part_) / 2 * 3 >= kInlineMost) return false;
         // (the one this call plays: closer to the block's end, a late part is a click for sure)
         return left == 0 ? spent + part_guess(part_) < kBlockCycles - kBlockCycles / 25 : spent + part_guess(part_) < kInlineMost;
     }

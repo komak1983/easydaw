@@ -4412,7 +4412,7 @@ void every_check(Checks &t) {
         enaga::clock::stop();
         int on = 0;
         for (int r = 0; r < kRows; r++) on += g.row_sounding(kPad, r);
-        t.check("pad cap: the two live notes kept over 6 sequenced", g.row_sounding(kPad, 0) && g.row_sounding(kPad, 1) && on == kPadVoices);
+        t.check("pad cap: the two live notes kept over 6 sequenced, these with less room while the track is played", g.row_sounding(kPad, 0) && g.row_sounding(kPad, 1) && on == kPadVoices - kBehind);
         // The cap full of live notes: a sequenced one isn't played at all.
         for (int r = 2; r < kPadVoices; r++) g.hit(kPad, r, 100);
         (void)run(g, 0.05);
@@ -4425,6 +4425,25 @@ void every_check(Checks &t) {
         for (int r = 0; r < kPadVoices; r++) on += g.row_sounding(kPad, r);
         t.check("pad cap full of live notes: the sequencer's note left out", on == kPadVoices && !g.row_sounding(kPad, kRows - 1));
         for (int r = 0; r < 4; r++) g.release(kPad, r);
+    }
+    // A track played by hand (simon, 26 Dec): what is recorded on it gives way at once, without a click; not touched, it all sounds.
+    {
+        enaga::clock::stop();
+        static Groove g;
+        g.init();
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        for (int r = 0; r < 6; r++) g.set_step(kPiano, r, 0, true), g.set_param(kPiano, r, kLength, 40);
+        run_clock(120.0f, 0);
+        (void)run(g, 0.4);
+        const auto count = [&](int from) { int n = 0; for (int r = from; r < kRows; r++) n += g.row_sounding(kPiano, r); return n; };
+        t.check("a track nobody plays: its six notes sound", count(0) == 6);
+        g.hit(kPiano, 6, 100), g.hit(kPiano, 7, 100);
+        const Buffer b = channel(run(g, 0.1), 0);
+        t.check("played by hand: both notes sound, the recorded ones cut to what room is left", count(6) == 2 && count(0) == kPianoVoices - kBehind);
+        t.below("the recorded notes given way: no click", click_ratio(b), 25.0);
+        enaga::clock::stop();
+        g.release(kPiano, 6), g.release(kPiano, 7);
+        (void)run(g, 3.0);
     }
     // The three free tracks full of the sequencer's held notes (their budget together): a pad's still sounds, theirs make room.
     {

@@ -1891,10 +1891,12 @@ public:
     static constexpr int kDoseAll = 256, kDoseMax = 150;
     void set_dose(int percent) { dose_to_ = int16_t((percent < 0 ? 0 : percent > kDoseMax ? kDoseMax : percent) * kDoseAll / 100); }
     int dose() const { return dose_to_; }
-    void full_dose() { dose_to_ = kDoseAll; dose_ = kDoseAll; be_special(); col_changed(); }   // (a song opened: as recorded, at once)
+    void full_dose() { dose_to_ = kDoseAll; dose_ = kDoseAll; middles_on_ = false; middles_ok_ = false; be_special(); col_changed(); }   // (a song opened: as recorded, at once)
     void settle_holds();                               // the same: where the drums' recorded sounds can be held (TENUE), one at most
     void settle_some();                                // main context, each pass: the middles, when they are needed
     // (STEP + A-D's offsets: around the setting as it is, their middle)
+    bool dose_waits() const { return dose_to_ != dose_ && !middles_on_; }   // (its middles still to be worked out: settle_some)
+    void dose_now() { if (dose_to_ != dose_ && !dose_waits()) { dose_ = dose_to_; be_special(); col_changed(); } }   // (not heard yet: at once)
     int offset_dosed(int off) const { return dose_ >= kDoseAll ? off : (off * dose_ + kDoseAll / 2) >> 8; }
     static constexpr bool strip_choice(int k) { return k == kLowCut || k == kMidiOut || k == kMidiIn || k == kHache || k == kArpSpeed || k == kEchoSteps || k == kBassOctave || k == kKitNote || ring_note(k); }
     // A row's note now (the scale and key at the song's step): MIDI for the bass, pad and piano; for a voice's

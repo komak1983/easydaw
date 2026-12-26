@@ -175,7 +175,7 @@ tests on the device; replies to them are short and in simple French.
   LEFT/RIGHT: that line's automation loop. A track's own (`Groove::Loops`, AUTOPIST.BIN, `own_loop`): up to 128 settings over the blocks, `lane_slot_` says where
   each is; steps are given as `rec_step`, `held_step` (`kExact`, `kTile`), never `master_playhead()`, when a movement is written from a hand; plain steps are the blocks' (copy, paste).
   What a note carries (`on_notes`) stays the blocks'. `col_` holds what is heard, own loops and AMPLITUDE AUTO included (`dose_column`); code that reads a table on a step asks `special_` first (one byte), then `special()`, never inlined: the cache. Host test `loops`.
-- AMPLITUDE AUTO (VALUE on GLOBAL's line; `set_dose`, `closer`): each movement closes in on its own mean, never on the setting; over 100 % never past the ends recorded
+- AMPLITUDE AUTO (VALUE on GLOBAL's line; `set_dose`, `closer`; over the song, F7 held + VALUE: `amp_set`, `song_dose`, kept a place in `Place::moves`): each movement closes in on its own mean, never on the setting; over 100 % never past the ends recorded
   (simon). The middles are worked out in main context (`settle_some`), only when it isn't at 100. A lane just written is the hand's (`in_hand`).
 - The drums' FORME, TENUE (`kDrumBody`, `kKitBody`, `drum_body`), SPLIT's ACCELERE (`kSplitSlow`, `rush_target`: kept the other way round), the LOOPER's ARRET BANDE (`kVoiceFrom`): at 0,
   bit for bit as without them.

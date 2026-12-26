@@ -577,6 +577,8 @@
         tempo_go_ = SongHand();
         song_last_ = -1;                               // (nothing turned yet: nothing to say)
         groove_.set_place_blocks(chain_.places[a].blocks);
+        for (song_dose(); groove_.dose_waits();) groove_.settle_some();   // (as this place has them, from its first note)
+        groove_.dose_now();
         groove_.reset_playhead();
         chain::Playing p = playing_of(groove_, a, -1);
         const uint32_t from = heard ? passage_from(a) : 0;
@@ -593,6 +595,8 @@
         if (!chain_on_) return;
         chain_on_ = chain_heard_ = chain_held_ = chain_enter_ = false;
         chain_jump_ = chain_place_ = song_track_ = -1;
+        amp_hand_ = -1, amp_rec_ = false;
+        groove_.set_dose(amplitude_);                  // (the morceau's own again)
         chain_offset_ = 0.0f;
         decks_.cancel();
         enaga::clock::set_tempo(clock_tempo());
@@ -649,6 +653,7 @@
         if (decks_.changes() != chain_changes_) return;    // (it has just passed: watch_decks)
         chain::Playing p = decks_.playing();
         if (!p.chain || chain_place_ < 0) return;
+        song_dose();
         const float offset = chain::tempo_at(p, at);
         if (offset - chain_offset_ > 0.05f || chain_offset_ - offset > 0.05f) chain_offset_ = offset, enaga::clock::set_tempo(clock_tempo());
         const uint32_t all = chain_ticks(groove_, chain_place_), round = all / chain_.places[chain_place_].times;
@@ -774,6 +779,7 @@
         if (chain_jump_ == chain_place_) chain_jump_ = -1;
         if (!chain_heard_ && chain_at_ == was && chain_step_ < 0) chain_at_ = chain_place_;   // (the screen follows, unless the hand is elsewhere)
         lanes_go_on(chain_place_ > was);
+        if (amp_rec_ && recording_ && chain_place_ > was) chain_.places[chain_place_].set_amplitude(amp_hand_), chain_edited();
         notes_passed(same);
         chain_offset_ = chain::tempo_at(decks_.playing(), decks_.own(song_clock_.state().position));
         morceau_seen();
@@ -890,6 +896,7 @@
     }
     int song_line() const { for (int i = 0; i < kTrackCount; i++) if (kTrackOrder[i] == lane_track_) return i; return kSongLine; }
     bool song_lines_key(int key) {                     // the arrows and OK there
+        amp_last_ = false;
         switch (key) {
         case ENAGA_KEY_UP: case ENAGA_KEY_DOWN: {
             const int by = key == ENAGA_KEY_UP ? -1 : 1;
@@ -933,7 +940,7 @@
         if (notes_here() && notes_key(key, down)) return true;
         if (choosing_song() && key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) { if (down) song_pick(key - ENAGA_KEY_STEP1), songs_until_ = 0; return true; }
         if (key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) { chain_place_key(key - ENAGA_KEY_STEP1, down); return true; }
-        if (key == ENAGA_KEY_PUSH_VALUE && !func_) { if (down) songs_until_ = 0, write_chain(); return true; }
+        if (key == ENAGA_KEY_PUSH_VALUE && !func_) { if (down) { songs_until_ = 0; if (amp_here()) amp_push(); else write_chain(); } return true; }
         if (down && choosing_song()) songs_until_ = 0;
         if (key == ENAGA_KEY_PUSH_A && chain_view_ == kChainGrid && !song_plays()) return true;   // (A turned chooses, OK opens)
         if (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D) {
@@ -1040,6 +1047,7 @@
         if (by < 0 ? !chain_can_undo_ : !chain_can_redo_) { show_text(by < 0 ? "RIEN A ANNULER" : "RIEN A REFAIRE"); return; }
         if (!same_playing()) { show_text("STOP D'ABORD"); return; }
         chain_undone_ = chain_, chain_ = chain_was_, chain_was_ = chain_undone_;
+        if (amp_rec_) amp_hand_ = -1, amp_rec_ = false;
         song_notes_.swap(notes_was_);
         note_key_ = kNoNote;
         for (auto &rows : note_hand_) for (NoteHand &h : rows) h.on = false;
@@ -1117,11 +1125,75 @@
         tempo_go_.until = 0, tempo_go_.point = -1;
         for (int8_t &v : chain_.autos[chain::kTempo][at]) v = chain::kNone;
     }
-    void song_all_off() {                              // the place's 8 lines
+    // AMPLITUDE AUTO in the song (simon, 26 Dec): how much the automations recorded in the morceaux move under it, so that the hand is not fought by them; the song's
+    // own lines and the hand's keep all their way (a difference, added after). F7 held + VALUE, or VALUE on the 8 lines F7 held opens; pushed: none, again: back.
+    // By hand while it plays, it stays over the next morceaux until STOP, as a track cut; with REC, or stopped, the place keeps it (Place::moves).
+    int amp_hand_ = -1, amp_back_ = 100;               // the hand's, %; -1: each place's own
+    bool amp_rec_ = false, amp_last_ = false, amp_held_ = false, amp_opened_ = false;   // written as it goes; turned last (CLR); F7 held for it; that hold opened the lines
+    uint32_t amp_turned_ = 0;
+    bool amp_here() const { return !simple() && !notes_here() && (key_held_[ENAGA_KEY_F7] || (chain_view_ == kChainAutos && song_lines_ == 1)); }
+    int amp_place() const { return song_plays() ? chain_place_ : chain_at_; }
+    int song_amplitude(int at) const { return amp_hand_ >= 0 && song_plays() ? amp_hand_ : chain_.places[at].amplitude(); }
+    int amp_shown() const { return song_amplitude(chain_at_ == chain_place_ || chain_view_ != kChainAutos ? amp_place() : chain_at_); }
+    void amp_set(int percent) {
+        const int at = amp_place();
+        if (key_held_[ENAGA_KEY_F7]) amp_held_ = key_long_[ENAGA_KEY_F7] = true;
+        else if (song_plays() && chain_at_ != at) { show_text("UNE AUTRE PLACE JOUE"); return; }
+        if (!chain_.places[at].slot) { show_text("PLACE VIDE"); return; }
+        percent = within(percent, 0, Groove::kDoseMax);
+        const int was = song_amplitude(at);
+        if (percent == 0 && was > 0) amp_back_ = was;
+        const bool rec = recording_ && song_plays();
+        if (song_plays()) amp_hand_ = percent, amp_rec_ = rec;
+        if (rec || !song_plays()) {
+            if (amp_turned_ == 0 || now_ - amp_turned_ > 1500) chain_edit(); else chain_edited();
+            chain_.places[at].set_amplitude(percent);
+            amp_turned_ = now_ ? now_ : 1;
+        }
+        amp_last_ = true;
+        char text[22] = "AMPLITUDE AUTO: ";
+        percent_text(text + 16, percent);
+        show_text(text);
+    }
+    void amp_turn(int delta) { amp_set(song_amplitude(amp_place()) + 10 * delta); }
+    void amp_push() { amp_set(song_amplitude(amp_place()) ? 0 : amp_back_); }
+    void amp_off() { chain_.places[chain_at_].moves = 0; if (!song_plays() || chain_at_ == chain_place_) amp_hand_ = -1, amp_rec_ = false; }
+    void amp_clr() {                                   // CLR: as recorded, here
+        if (key_held_[ENAGA_KEY_F7]) amp_held_ = key_long_[ENAGA_KEY_F7] = true;
+        if (song_plays() ? chain_at_ != chain_place_ : !place().slot) { show_text(song_plays() ? "UNE AUTRE PLACE JOUE" : "PLACE VIDE"); return; }
+        if (place().moves) chain_edit();
+        amp_off();
+        amp_last_ = false;
+        show_text("AMPLITUDE AUTO: 100%");
+    }
+    // F7 let go after VALUE: back to the page it was held on.
+    bool amp_let_go() {
+        if (!amp_held_) return false;
+        amp_held_ = false;
+        if (amp_opened_ && chain_view_ == kChainAutos && song_lines_) chain_autos_key(false);
+        return true;
+    }
+    // Each pass while it plays: the morceau heard and the one made ready move as their places say; gone down into, as the morceau's own GLOBAL says.
+    void song_dose() {
+        const bool down = chain_held_ || chain_hold();
+        groove_.set_dose(down ? amplitude_ : song_amplitude(chain_place_));
+        if (export_song_) groove_.settle_some();       // (else update() does)
+        if (chain_next_ < 0 || decks_.leaving() || decks_.changes() != chain_changes_) return;
+        const int which = slot_of(chain_.places[chain_next_]);
+        if (!other_has(which)) return;
+        Groove &g = decks_.groove[other()];
+        g.set_dose(song_amplitude(chain_next_));
+        if (g.dose() == Groove::kDoseAll) { g.dose_now(); return; }
+        g.settle_some();
+        g.dose_now();
+    }
+    void song_all_off() {                              // the place's 8 lines, and AMPLITUDE AUTO
+        amp_off();
         for (int o = 0; o < chain::kOwners; o++) { for (int r = 0; r < kSongRows; r++) song_row_clear(o, r, chain_at_); render_pending(); }
     }
     void song_lines_clr() {                            // CLR once: the line, or the curve, chosen
         const int owner = lane_owner();
+        if (song_lines_ == 1 && amp_last_) { amp_clr(); return; }
         if (song_lines_ == 1 ? !chain_lanes_any() : !song_row_any(owner, chain_knob_, chain_at_)) { show_text("PAS D'AUTOMATION ICI"); return; }
         chain_edit();
         if (song_lines_ == 1) { chain_lanes_off(); said(lane_track_ >= 0 ? kTrackNames[lane_track_] : "GLOBAL", "$  OTEES ICI", true); return; }
@@ -1408,6 +1480,7 @@
             if (clr_turned_ != encoder) {
                 clr_turned_ = encoder;
                 if (notes_here()) { clr_turned_at_ = now_; return; }   // (nothing of the settings is seen there)
+                if (encoder == 4 && amp_here()) { amp_clr(), clr_turned_at_ = now_; return; }
                 if (chain_view_ == kChainAutos && song_lines_) { if (encoder < 4 || song_lines_ == 1) chain_knob_ = encoder; const int was = song_lines_; song_lines_ = 2, song_lines_clr(), song_lines_ = was, clr_turned_at_ = now_; return; }
                 const int owner = song_owner_held() >= 0 ? song_owner_held() : chain_view_ == kChainAutos ? lane_owner() : song_plays() ? song_owner_now() : -1;
                 if (owner >= 0 && place().slot) song_held_used_ = true, chain_knob_ = encoder, chain_lane_off(owner * chain::kKnobs + encoder);
@@ -1418,6 +1491,8 @@
         }
         if (clr_turned_ == encoder && now_ - clr_turned_at_ < kClrAfterMs) return;   // (the hand still going, CLR just let go)
         clr_turned_ = -1;
+        if (encoder == 4 && amp_here() && (song_held_ < 0 || key_held_[ENAGA_KEY_F7])) { amp_turn(delta); return; }
+        amp_last_ = false;
         chain_step_used_ = chain_step_used_ || chain_step_ >= 0;
         // Playing, A-D and VALUE are the song's hand on what is heard: GLOBAL's, or the track's held (simon). A STEP held: that place's, as when stopped.
         // The passage's window keeps its own four, but with REC on.

@@ -687,6 +687,7 @@ Pendant qu'elle joue, l'écran montre les pistes et ce que règlent les boutons 
 | `TRK` tenu + un pad | jouer cette piste par-dessus la song, même coupée ; ensuite, les pads seuls (un trait sous son icône) |
 | `TRK` lâché ensuite | **la piste reste choisie** : `A` à `D` et `VALUE` règlent la sienne, sans rien tenir. Le bandeau sous les boutons dit toujours laquelle, ou `GLOBAL` |
 | `F7` | une piste est choisie : `A` à `D` et `VALUE` reviennent à `GLOBAL`, l'écran reste. Déjà sur `GLOBAL` : [les automations](#les-automations-de-la-song) |
+| `F7` tenu + `VALUE` | baisser les automations des morceaux ; `VALUE` appuyé : aucune, encore : comme avant ([plus bas](#baisser-les-automations-des-morceaux)) |
 | `REC` | enregistre tout ça dans la song, à la piste choisie comme à `GLOBAL`, [les notes](#les-notes-de-la-song) aussi ; `REC` encore : fin |
 
 **La song ne garde qu'un écart**, jamais le réglage du morceau. L'écran dit les deux : `BRILLANT +20 = 84`, 20 de plus que le morceau, donc 84. Les volumes sont en pour cent, 100 % : comme le morceau. Un réglage à choix (l'arpège, par exemple) est remplacé.
@@ -724,7 +725,7 @@ Les deux morceaux ne jouent jamais en même temps (la machine n'y suffirait pas)
 - **Effacer** : `CLR` ôte la ligne du dernier bouton tourné à cette place (`CLR` + un bouton : la sienne ; `CLR` tenu : les 5 affichées).
 - **Le tempo** : `FUNC` + `VALUE`, de -60 à +60 BPM autour du tempo du morceau.
 
-**`F7` tenu** : les automations d'une seule place, comme l'[écran AUTOMATIONS](#lécran-automations-f7-tenu) d'un morceau. `F7` encore ferme.
+**`F7` tenu** : les automations d'une seule place, comme l'[écran AUTOMATIONS](#lécran-automations-f7-tenu) d'un morceau. `F7` encore ferme. `VALUE` y règle l'ampleur des automations du morceau ([plus bas](#baisser-les-automations-des-morceaux)).
 
 ![Les automations d'une place : ses 8 lignes ; puis celles de la basse, une par une](img/ecran-song-lignes.png)
 
@@ -737,6 +738,18 @@ Les deux morceaux ne jouent jamais en même temps (la machine n'y suffirait pas)
 | `CLR` | ôter la ligne, ou la courbe ouverte, choisie ; tenu : tout ce qui est affiché |
 
 Les automations sont à la place : elles la suivent si on en ajoute ou en ôte une avant elle. Celles du morceau continuent dessous. Ce qui se règle avec un STEP ou un pad tenu, et les canaux MIDI, n'ont pas de ligne dans la song.
+
+### Baisser les automations des morceaux
+
+Un morceau garde ses propres automations sous la song : si son filtre bouge déjà, il se bat avec ta main. **Tenir `F7` et tourner `VALUE`** règle leur ampleur (`AMPLITUDE AUTO`), par pas de 10 % : 100 % comme enregistré, **0 % elles ne bougent plus** (chaque réglage reste sur son [milieu](#lamplitude-des-automations)), jusqu'à 150 %. Lâcher `F7` ramène à la page d'avant.
+
+- **`F7` tenu + `VALUE` appuyé** : 0 % d'un coup ; encore : comme avant. Avec `F7` déjà ouvert (les 8 lignes d'une place), `VALUE` seul suffit.
+- **Seulement les automations des morceaux** : celles de la song, et ce que fait ta main, gardent toute leur ampleur.
+- **Pendant la lecture**, sans `REC` : elle reste aux morceaux suivants, jusqu'à `STOP`, comme une piste coupée. Rien n'est gardé.
+- **Avec `REC`, ou à l'arrêt** : elle est gardée dans la place, une valeur pour toute la place, et reprise à l'export. Avec `REC`, dans chaque place où elle dure.
+- Autre chose que 100 % : la valeur s'affiche à côté de `GLOBAL`, sur la page `SONG`.
+- `CLR` sur l'écran des 8 lignes, juste après l'avoir réglée, ou `CLR` tenu + `VALUE` : 100 %.
+- Descendu dans un morceau (`OK`), c'est le réglage du morceau seul.
 
 ### Les notes de la song
 

@@ -811,9 +811,9 @@ Pour Ableton ou un autre logiciel : `REC` sur un morceau, puis `OK`. L'appli ran
 - **`REC` court**, puis `PLAY` : ce qu'il joue sur les pads s'enregistre. Les boutons tournés aussi : [plus bas](#les-boutons-qui-bougent-tout-seuls).
 - **`F8`** : un autre kit ou un autre instrument, avec `▲ / ▼`, puis `OK`.
 - **`OCTAVE`** monte ou descend les pads d'une octave (pas la batterie ni le `LOOPER`). Toutes les notes restent sur le même écran : une note coupée en bas est plus haute, coupée en haut plus basse, un peu plus à chaque octave. Un `STEP` déjà rempli enlève sa note, quelle que soit l'octave.
-- **`F7`** : tout le morceau. `A` à `D` y règlent le morceau entier ; `▼ / ▲` choisit une piste, et ils règlent alors celle-là. Un `TRK` y coupe ou remet sa piste. Sur tous les écrans, `TRK` tenu + `STOP` la coupe aussi, `TRK` + `PLAY` la remet ; `TRK` tenu seul la fait entendre sans les autres (SOLO), et le tenir encore les fait revenir. En lecture, `PLAY` seul remet toutes les pistes coupées ; `FUNC` les recoupe.
+- **`F7`** : tout le morceau. `A` à `D` y règlent le morceau entier ; `▼ / ▲` choisit une piste, et ils règlent alors celle-là. Un `TRK` y coupe ou remet sa piste. Sur tous les écrans, `TRK` tenu + `STOP` la coupe aussi, `TRK` + `PLAY` la remet ; `TRK` tenu seul la fait entendre sans les autres (SOLO), et le tenir encore les fait revenir. En lecture, `PLAY` seul remet toutes les pistes coupées ; `FUNC` + `CLR` les recoupe.
 - **La vitesse** : `FUNC` + `VALUE` tourné, ou `FUNC` + `PLAY` tapé en rythme, de 80 à 180 (sauf sur la page `SONG`).
-- **`FUNC`** touché seul annule, `FUNC` + `OK` refait. **`CLR`**, un appui court, efface la ligne choisie ; tenu trop longtemps, il n'efface rien et l'écran dit `APPUI PLUS COURT`.
+- **Annuler** : `FUNC` + `CLR` ; `FUNC` + `OK` refait. `FUNC` touché seul ne change rien. **`CLR`**, un appui court, efface la ligne choisie ; tenu trop longtemps, il n'efface rien et l'écran dit `APPUI PLUS COURT`.
 
 ### Les 4 boutons
 
@@ -840,7 +840,7 @@ Un autre instrument ou un autre kit peut changer un de ces réglages.
 - **Le voir** : un petit signe de courbe à côté de la lettre du bouton, et sa valeur qui bouge toute seule. Le volume n'a pas de signe : c'est sa barre, en haut, qui bouge.
 - **Refaire un bout** : `REC`, et tourner. Bouton lâché, l'ancien mouvement reprend.
 - **Effacer** : `CLR` tenu et tourner le bouton. Le tourner sans `REC` l'efface aussi (`EFFACEE`) : la main reprend le réglage.
-- **`FUNC`** annule : tout ce qui a été tourné pendant un enregistrement part d'un coup, ou ce qui a été effacé revient.
+- **`FUNC` + `CLR`** annule : tout ce qui a été tourné pendant un enregistrement part d'un coup, ou ce qui a été effacé revient.
 
 Une copie du morceau garde ses mouvements, et la song les joue.
 
@@ -857,7 +857,7 @@ Le micro intégré ne marche qu'avec un casque branché ; sinon l'écran le dema
 
 - **`F4`** : ses 32 morceaux, en cartes, sur 2 pages (`◀ / ▶`). Un `STEP` en ouvre un ; `VALUE` tourné choisit son dessin parmi 16.
 - **Copier, pour faire une variation** : `FUNC` + `▲` copie le morceau ouvert, un `STEP` choisit une place vide, `FUNC` + `▼` colle. `FUNC` + `▶` fait tout d'un coup, sur la prochaine place vide. Une copie ne va jamais sur un autre morceau.
-- **Effacer** : musique arrêtée, `CLR`, puis `OK` à la question. Le morceau ouvert disparaît ; les copies que joue une song restent. `FUNC` ne le rend pas.
+- **Effacer** : musique arrêtée, `CLR`, puis `OK` à la question. Le morceau ouvert disparaît ; les copies que joue une song restent. `FUNC` + `CLR` ne le rend pas.
 - **Ses 4 songs** : `F4`, puis la touche sous `SONG`. `VALUE` montre les 4, `STEP 1` à `4` en ouvre une. Une touche `STEP` choisit une place, `A` y met un morceau, `B` dit combien de fois il joue (1 à 4). `PLAY` joue la song à partir de la place choisie. `CLR` enlève la place.
 - **Pendant qu'elle joue** : `TRK` coupe une piste et la remet, `A` à `D` changent tout le son, `TRK` tenu + `A` à `D` ou `VALUE` changent cette piste, `TRK` tenu + un pad la joue (ensuite, les pads seuls). Rien ne s'enregistre : tout revient au morceau suivant, et à `STOP`.
 - **La song joue des copies** : ses morceaux ne changent pas. `OK` ouvre la copie d'une place : en haut, `S3` rappelle qu'on est dans la 3e place de la song.

@@ -3983,7 +3983,7 @@ public:
     }
     // The box at the bottom of any screen: up to three short lines, 2.5 s or until a key.
     void said(const char *one, const char *two, bool undoable) {
-        if (simple()) { show_text(undoable ? "FUNC: ANNULER" : two); return; }
+        if (simple()) { show_text(undoable ? "FUNC+CLR: ANNULER" : two); return; }
         note_[0] = one, note_[1] = two, note_[2] = undoable ? "FUNC+CLR: ANNULER" : nullptr;
         note_until_ = now_ + 2500;
         show_until_ = now_;

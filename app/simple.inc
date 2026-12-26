@@ -19,7 +19,7 @@
     bool simple_clr_with() { if (simple_clr_) simple_clr_used_ = true; return simple_clr_ != 0; }
     void simple_empty() { if (!tape_busy(ENAGA_KEY_CLR) && groove_.loop_length(selected_[kVoice3]) > 1) empty_loop(selected_[kVoice3]), tape_look_ = 0; }
     void simple_clr(bool down) {
-        if (down) { simple_clr_ = simple_func_ ? 0 : now_ ? now_ : 1, simple_clr_used_ = false, simple_clr_knob_ = -1; return; }   // (FUNC + CLR: FUNC let go undoes)
+        if (down) { simple_clr_ = simple_func_ ? 0 : now_ ? now_ : 1, simple_clr_used_ = false, simple_clr_knob_ = -1; return; }   // (FUNC + CLR undoes: never clears)
         const uint32_t since = simple_clr_;
         simple_clr_ = 0;
         if (!since || simple_clr_used_ || ready_on_) return;
@@ -34,7 +34,7 @@
         if (now_ - since >= kLongMs && !tapes) { show_text("APPUI PLUS COURT"); return; }
         if (on_chain()) chain_clr_once();
         else if (tapes) simple_empty();
-        else clr_bank_ = -1, picked_ = -1, clr_once();     // the line shown (FUNC brings it back)
+        else clr_bank_ = -1, picked_ = -1, clr_once();     // the line shown (FUNC + CLR brings it back)
     }
 
 #include "simple_song.inc"
@@ -180,7 +180,7 @@
         else target_clear(simple_target(k), false);
         if (simple_grain(k)) clear_moves(kFx2);
     }
-    // CLR held and a knob turned, as in the whole app: its automation goes, the setting stays (FUNC brings it back).
+    // CLR held and a knob turned, as in the whole app: its automation goes, the setting stays (FUNC + CLR brings it back).
     int simple_clr_knob_ = -1;
     void simple_clr_turn(int k) {
         if (simple_clr_knob_ == k) return;
@@ -274,7 +274,7 @@
         if (simple_clr_with()) { simple_clr_turned_ = now_ ? now_ : 1, simple_clr_turn(encoder); return; }
         if (simple_clr_turned_ && now_ - simple_clr_turned_ < kClrAfterMs) return;   // (the hand still going, CLR just let go)
         simple_clr_turned_ = 0;
-        if (simple_func_) simple_used_ = true;             // (FUNC let go: nothing undone)
+        if (simple_func_) simple_used_ = true;             // (FUNC let go: nothing said)
         if (on_chain()) { simple_song_turn(encoder, delta); return; }
         if (simple_func_ && encoder == 4) {                // FUNC + VALUE: the speed, on every screen, as in the whole app
             const int to = tempo_ + delta * tempo_fast();
@@ -293,7 +293,7 @@
         if (mode_ != kPlaying && mode_ != kOverview && !simple_sound_page()) return;
         const bool gone = !simple_writes() && simple_moving(encoder);
         if (simple_writes() || gone) pass_begin(), pass_at_ = now_;
-        if (gone) end_touches(), simple_still(encoder);    // REC off, a knob that moved by itself is the hand's again (FUNC: both back)
+        if (gone) end_touches(), simple_still(encoder);    // REC off, a knob that moved by itself is the hand's again (FUNC + CLR: both back)
         if (encoder == 4 && song_owner()) {                // (AMPLITUDE AUTO there in the whole app: nothing here)
         } else if (encoder == 4) {                         // the track's volume, never louder than as made
             mix_turn(kMixVolume, delta);
@@ -365,6 +365,7 @@
         tape_look_ = 0;
     }
     // Put in place a little an update (Takes::put_some): what needs the loops or the recorder waits for it, half a second at most.
+    static constexpr int kTapeUndo = 1000, kTapeRedo = 1001;   // (no keys: the two gestures, once the take is in its place)
     int tape_then_ = -1;
     bool tape_busy(int key) {
         tape_off();
@@ -493,7 +494,7 @@
         keeper_.mark(sound_file_name(row), n ? groove_.sample_frames(row) : nullptr, n);
         groove_.hit(kDrums, row, 80);
     }
-    // FUNC, just after a pad's sound changed: as it was (over another of the child's own, the first is gone: nothing undone).
+    // FUNC + CLR, just after a pad's sound changed: as it was (over another of the child's own, the first is gone: nothing undone).
     static constexpr uint32_t kDrumGone = 0xffffffffu;
     int drum_undo_ = -1;
     uint32_t drum_had_ = 0, drum_changes_ = 0;
@@ -621,7 +622,7 @@
     void simple_play() {
         leave_mic();
         play_waits_ = !song_clock_.running() && !song_there();
-        play_unmutes();                                    // (while it plays: every track heard again, as in the whole app; FUNC gives the cuts back)
+        play_unmutes();                                    // (while it plays: every track heard again, as in the whole app; FUNC + CLR gives the cuts back)
         if (!play_waits_) start_song();
     }
     uint32_t simple_rec_ = 0;                              // REC down on a voice track, since when
@@ -664,16 +665,24 @@
         }
         show_text("PLUS DE PLACE");
     }
+    // FUNC + CLR, FUNC + OK: undone, redone, as in the whole app (simon, 26 Dec: FUNC alone undoes nothing).
+    void simple_undo(int by) {
+        if (ready_on_) return;
+        if (on_chain()) { chain_undo(by); return; }
+        if (mode_ == kSongs) { show_text(by < 0 ? "RIEN A ANNULER" : "RIEN A REFAIRE"); return; }   // (a morceau deleted doesn't come back)
+        if (tape_busy(by < 0 ? kTapeUndo : kTapeRedo) || (by < 0 && undo_drum())) return;
+        undo(by);
+    }
     void simple_key(int key, bool down) {
-        if (key == ENAGA_KEY_F1 || key == ENAGA_KEY_F4) {  // on letting go: OUPS, and the songs; both held: out (simple_watch)
+        if (key == ENAGA_KEY_F1 || key == ENAGA_KEY_F4) {  // on letting go: FUNC + CLR said, and the songs; both held: out (simple_watch)
             bool &mine = key == ENAGA_KEY_F1 ? simple_func_ : simple_f4_;
             const bool other = key == ENAGA_KEY_F1 ? simple_f4_ : simple_func_;
             mine = down;
             tape_off();
+            if (down && key == ENAGA_KEY_F1) simple_clr_with();   // (CLR first, then FUNC: nothing cleared either)
             if (down) { if (other) simple_used_ = true, simple_out_at_ = now_; else simple_used_ = false; return; }
             if (simple_used_ || mode_ == kSampling) return;
-            if (key == ENAGA_KEY_F1 && on_chain()) { if (!ready_on_) chain_undo(-1); return; }
-            if (key == ENAGA_KEY_F1) { if ((mode_ == kPlaying || mode_ == kOverview) && !tape_busy(key) && !undo_drum()) undo(-1); return; }
+            if (key == ENAGA_KEY_F1) { if (mode_ != kChoosePad && asking_ == kAskNone && !ready_on_) show_text("FUNC+CLR: ANNULER"); return; }   // (alone it does nothing; simon, 26 Dec)
             if (mode_ == kSongs) { chain_out(); return; }
             settle_place();
             for (int i = 0; i < kSimpleSlots; i++) simple_song_[i] = has_song_[kSlots + i];   // (known.inc: never off the card)
@@ -704,16 +713,16 @@
             simple_used_ = true, simple_copy_key(key);
             return;
         }
-        if (simple_func_ && (key == ENAGA_KEY_SELECT_LEFT || key == ENAGA_KEY_SELECT_RIGHT || key == ENAGA_KEY_LEFT || key == ENAGA_KEY_RIGHT)) simple_used_ = true;   // (a bar doubled in the whole app: here nothing, and nothing undone)
+        if (simple_func_ && (key == ENAGA_KEY_CLR || key == ENAGA_KEY_OK)) { simple_used_ = true, simple_undo(key == ENAGA_KEY_CLR ? -1 : 1); return; }
+        if (simple_func_ && (key == ENAGA_KEY_SELECT_LEFT || key == ENAGA_KEY_SELECT_RIGHT || key == ENAGA_KEY_LEFT || key == ENAGA_KEY_RIGHT)) simple_used_ = true;   // (a bar doubled in the whole app: here nothing)
         if (key == ENAGA_KEY_CLR) { simple_clr(true); return; }
-        if (simple_func_) simple_used_ = true;             // (FUNC + a key: FUNC let go undoes nothing)
+        if (simple_func_) simple_used_ = true;             // (FUNC + a key: FUNC let go says nothing)
         if (simple_func_ && !on_chain()) {
-            if (key == ENAGA_KEY_F5) {                     // TAP TEMPO, FUNC + OK: redone, as in the whole app
+            if (key == ENAGA_KEY_F5) {                     // TAP TEMPO, as in the whole app
                 tap_tempo();
                 if (tempo_ < kSimpleTempoMin) set_tempo(kSimpleTempoMin); else if (tempo_ > 180) set_tempo(180);
                 return;
             }
-            if (key == ENAGA_KEY_OK) { if (mode_ == kPlaying || mode_ == kOverview) undo(1); return; }
         }
         if (simple_clr_with() && ((key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) || (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D))) return;
         if (mode_ == kSongs && (key == ENAGA_KEY_SELECT_LEFT || key == ENAGA_KEY_SELECT_RIGHT)) { simple_page(key == ENAGA_KEY_SELECT_RIGHT ? 2 : 0); return; }
@@ -841,7 +850,7 @@
         if (tape_then_ >= 0 && !takes_.on()) {
             const int key = tape_then_;
             tape_then_ = -1;
-            if (key == ENAGA_KEY_F1) undo(-1); else if (key == ENAGA_KEY_CLR) simple_empty(); else simple_key(key, true);
+            if (key == kTapeUndo || key == kTapeRedo) undo(key == kTapeUndo ? -1 : 1); else if (key == ENAGA_KEY_CLR) simple_empty(); else simple_key(key, true);
         }
         if (simple_func_ && simple_f4_ && now_ - simple_out_at_ >= kSimpleOutMs) simple_func_ = simple_f4_ = false, simple_leave();
     }

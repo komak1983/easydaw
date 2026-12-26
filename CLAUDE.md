@@ -28,6 +28,8 @@ tests on the device; replies to them are short and in simple French.
   place, its FOIS included), `chain::Aim` (which setting, how it adds: per cent, clamped, or a choice put in its place), read in the engine by `Groove::song_lines` (into `col_`, or
   `song_v_` for what is read with the notes: `line_value`). A line belongs to its place: moved with it, not copied. Live (`chain::Live`), it lasts as long as the same morceau.
   F7 on that page: a line's five along the places; held (`song_lines_`): one place's, 8 lines, then one line's rows, the last the cuts or TEMPO (`kSongExtra`); VALUE draws (`song_draw_turn`).
+  F7 = the whole song's settings, everywhere (simon, 26 Dec; `to_global`): the knobs on a track, back to GLOBAL and the screen stays; already there, it opens or closes its screen. In the song a track chosen stays
+  chosen (`song_track_`, until F7, another or STOP), A-D and VALUE its own (`song_owner_now`), its name always on screen.
   The pads play a track over the song: the TRK held last (`song_pads`; simon, 26 Dec); with REC their notes are kept, one long track on top of the morceaux's own, never in their place: `chain::Notes`
   (after the lines in `AUTOS.BIN`), `Groove::song_tick`, `song_note` (`kSongStep`); a track cut silences the morceau's notes, not these. Recorded and edited in `app/song_notes.inc` (F7, tab NOTES): the same
   TRK adds, another replaces the bar, FUNC + CLR takes back the last take alone. A bass: the song's note first (`song_holds`). A place's notes move with it, aren't copied. Host test `notes`.
@@ -103,7 +105,7 @@ tests on the device; replies to them are short and in simple French.
 - A note's DUREE goes to 64 steps (4 bars, simon): the byte kept doesn't grow with it, so always through `note_quarters` / `note_code`. Longer than
   the track's loop, the track takes the bars it needs once the hand is off (`grow_for_length`).
 - In a menu (A-D), the four groups are tabs at the top; the open letter pushed again does nothing, OK leaves and does that alone (`ok_quiet`: a second
-  without touching the bars or blocks). TRK again: MIDI, SYNTHESE, PISTE, MIDI..., never out (simon, 25 Dec); TRK held: SOLO on every screen, nothing closed (simon, 24 Dec).
+  without touching the bars or blocks). TRK again: MIDI, SYNTHESE, PISTE, MIDI..., never out (simon, 25 Dec); TRK held alone, then let go: SOLO on every screen, nothing closed (simon, 24 Dec); anything else touched meanwhile (`trk_with`: a pad, a knob, a key) and it was held for that: no solo, no cut (simon, 26 Dec).
   TRK held + STOP / PLAY: that track muted / heard, on every screen (`trk_stop_play`, before each screen's own keys); STOP never stops the music with a TRK held. PLAY's
   mutes come back with FUNC + CLR (`play_unmutes`, `undo_mutes`; simon, 25 Dec).
 - One rule for what a knob sets (simon, 23 Dec): a STEP held, that step; a pad held, that sound; nothing held, the whole track. The drums: the kit's

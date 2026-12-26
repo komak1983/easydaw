@@ -816,7 +816,7 @@
             if (is_voice(track_) || track_ == kDrums) { simple_rec_ = now_ ? now_ : 1, show_text("TIENS: MICRO"), show_until_ = now_ + kLongMs; break; }
             simple_notes();
             break;
-        case ENAGA_KEY_F7: mode_ = mode_ == kOverview ? kPlaying : kOverview, line_ = kSongLine; break;   // (always on the whole song's line, as in the whole app)
+        case ENAGA_KEY_F7: if (to_global()) break; mode_ = mode_ == kOverview ? kPlaying : kOverview, line_ = kSongLine; break;   // (always on the whole song's line, as in the whole app)
         case ENAGA_KEY_F8:
             if (mode_ == kTrack) { mode_ = kPlaying; break; }
             if (track_ == kVoice2 && groove_.voice_length(voice_slot(kVoice2)) > 1) wave_key_[0] = 0xffffffffu;   // (its sound: draw_simple_sound)
@@ -852,7 +852,7 @@
             if (simple_clr_with()) return true;
             if (asking_ != kAskNone) { answer(false); return true; }
             tape_off();
-            simple_trk_ = i, simple_trk_at_ = now_;        // (held: SOLO; in GLOBAL, let go: off or on: simple_watch)
+            simple_trk_ = i, simple_trk_at_ = now_, simple_trk_used_ = simple_trk_long_ = false;   // (let go, held alone: SOLO; in GLOBAL, touched: off or on: simple_watch)
             if (mode_ == kOverview) return true;
             track_ = kTrackOrder[i];
             drum_one_ = -1;                                // (F8: TRK 1 again, the whole kit)
@@ -884,19 +884,19 @@
             "CLR*LA LIGNE", "CLR=TOUT L'ECRAN", "CLR TENU + BOUTON:", "  ENLEVE SON $", "  + STEP: SON REGLAGE", "  + PAD: SES NOTES", nullptr};
         static const char *const kLooperS[] = {"LOOPER (TRK7)", "PAD=ENREGISTRE", "  PAR-DESSUS", "PAD LACHE: IL JOUE", "HAUT/BAS: LIGNE", "CLR: L'EFFACER", "A-D: 4 REGLAGES", "A-D=DEFAUT", "VALUE: VOLUME",
             "REC*PUIS PLAY:", "  GARDE LES BOUTONS", "CLR TENU + BOUTON:", "  ENLEVE SON $", nullptr};
-        static const char *const kGlobalS[] = {"GLOBAL (F7)", "A-D: 4 REGLAGES", "  DU MORCEAU", "A-D=DEFAUT", "HAUT/BAS: LIGNE", "  PISTE OU GLOBAL", "  A-D: SES REGLAGES", "TRK*MUET =SOLO", "REC*PUIS PLAY:", "  GARDE LES BOUTONS",
+        static const char *const kGlobalS[] = {"GLOBAL (F7)", "F7: GLOBAL, PUIS SORT", "A-D: 4 REGLAGES", "  DU MORCEAU", "A-D=DEFAUT", "HAUT/BAS: LIGNE", "  PISTE OU GLOBAL", "  A-D: SES REGLAGES", "TRK*MUET =SOLO", "REC*PUIS PLAY:", "  GARDE LES BOUTONS",
             "CLR TENU + BOUTON:", "  ENLEVE SON $", nullptr};
         static const char *const kSoundS[] = {"INSTRUMENT (F8)", "HAUT/BAS: UN PAR UN", "PAD: L'ECOUTER", "OK: LE CHOISIR", "TRK1, UN PAD: SON SON", "  HAUT/BAS: UN AUTRE", "  {}: LA FAMILLE", "  TRK1: TOUT LE KIT", "KEY: SON ENREGISTRE", "  A ENVERS  B DEBUT", "  C FIN  D HAUTEUR", nullptr};
         static const char *const kSongsS[] = {"MORCEAUX (F4)", "FLECHES: CHOISIR", "OK: OUVRIR", "STEP: OUVRIR AUSSI", "  (COPIE: CHOISIR)", "VALUE: SON ICONE", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+{}: DOUBLER", "CLR: EFFACER", "SOUS ECRAN &:SONG", nullptr};
         static const char *const kSongS[] = {"SONG (F4)", "DES MORCEAUX DE SUITE", "STEP: UNE PLACE", "A: QUEL MORCEAU ICI", "A LA FIN, A GAUCHE:", "  LOOP, SANS FIN", "B: COMBIEN DE FOIS", "C: SON ENTREE", "D: SA SORTIE", "STEP TENU + C, D:", "  LEUR DUREE", "OK: OUVRE SA COPIE", "CLR: OTE LA PLACE", "CLR TENU + STEP:", "  PLACE PAR DEFAUT", "VALUE: SONG 1 A 4", "QUAND LA SONG JOUE:",
-            "  TRK: COUPE, REMET", "  PLAY: TOUT SE JOUE", "  A-D: GLOBAL", "  TRK TENU: SES A-D", "  ET VALUE SON VOLUME", "  ET SES NOTES (PADS)", nullptr};
+            "  TRK: COUPE, REMET", "  PLAY: TOUT SE JOUE", "  A-D: GLOBAL", "  TRK TENU: SES A-D", "  ET VALUE SON VOLUME", "  ET SES NOTES (PADS)", "  LACHE: ELLE RESTE", "  F7: GLOBAL REVIENT", nullptr};
         if (help_back_ == kSongs) return songs_page_ == 2 ? kSongS : kSongsS;
         if (help_back_ == kOverview) return kGlobalS;
         if (help_back_ == kTrack) return kSoundS;
         return track_ == kVoice3 ? kLooperS : kTrackS;
     }
     const char *const *simple_everywhere() const {
-        static const char *const kAll[] = {"=PARTOUT", "F3: CETTE AIDE", "F4: MORCEAUX", "F7: GLOBAL", "F8*INSTRUMENT", "TRK*PISTE =SOLO", "TRK+STOP: MUET", "TRK+PLAY: ON ENTEND", "FUNC+CLR: ANNULER", "FUNC+OK: REFAIRE",
+        static const char *const kAll[] = {"=PARTOUT", "F3: CETTE AIDE", "F4: MORCEAUX", "F7: GLOBAL", "F8*INSTRUMENT", "TRK*PISTE =SOLO", "TRK TENU + PADS:", "  JOUER, SANS SOLO", "TRK+STOP: MUET", "TRK+PLAY: ON ENTEND", "FUNC+CLR: ANNULER", "FUNC+OK: REFAIRE",
             "FUNC+VALUE: TEMPO", "FUNC+PLAY: TAP TEMPO", "FUNC+F4=SORTIR", nullptr};
         return kAll;
     }
@@ -942,6 +942,7 @@
     uint32_t simple_push_at_ = 0;
     int simple_trk_ = -1;                                  // the TRK pad down, since when
     uint32_t simple_trk_at_ = 0;
+    bool simple_trk_long_ = false, simple_trk_used_ = false;   // held long; something else touched meanwhile (trk_with)
     void simple_watch() {                                  // (update(): the way out; the tape waiting for the music)
         if (pass_ && !simple_writes() && now_ - pass_at_ > 1000) pass_end();
         if (simple_arrow_ >= 0 && mode_ == kSongs && !on_chain() && now_ >= repeat_at_) simple_move(simple_arrow_), repeat_at_ = now_ + 110;
@@ -957,8 +958,14 @@
         }
         if (simple_trk_ >= 0) {
             const int i = simple_trk_;
-            if (!trk_down_[i]) { simple_trk_ = -1; if (mode_ == kOverview) mute_track(i, false); }
-            else if (now_ - simple_trk_at_ >= kLongMs) { simple_trk_ = -1; if (!on_chain()) mute_track(i, true); }
+            const bool held = now_ - simple_trk_at_ >= kLongMs;
+            if (!trk_down_[i]) {
+                simple_trk_ = -1;
+                if (simple_trk_long_ ? !simple_trk_used_ && !on_chain() : mode_ == kOverview) mute_track(i, simple_trk_long_);
+            } else if (held && !simple_trk_long_) {
+                simple_trk_long_ = true;
+                if (!simple_trk_used_ && !on_chain()) show_text(groove_.solo() == kTrackOrder[i] ? "LACHE: FIN DU SOLO" : "LACHE: SOLO");
+            }
         }
         if (simple_push_ >= 0 && now_ - simple_push_at_ >= kLongMs) {
             const int k = simple_push_;

@@ -191,11 +191,11 @@
         label(out + at, "", tempos_[which], false);
         copy_bytes(out + text_length(out), " BPM", 5);
     }
-    // The tracks as they sound: crossed out, cut; bright, the one held.
+    // The tracks as they sound: crossed out, cut; bright, the one held or chosen.
     void draw_song_tracks(enaga::Canvas &c, int y) {
         for (int i = 0; i < kTrackCount; i++) {
             const int t = kTrackOrder[i], x = 1 + i * 18;
-            const bool off = groove_.silent(t), on = song_held_ == i;
+            const bool off = groove_.silent(t), on = song_held_ >= 0 ? song_held_ == i : song_track_ == t && song_plays();
             c.rect(x, y, 17, 13, on ? 15 : off ? 2 : 8);
             icon(c, x + 3, y + 1, track_icon(groove_.kind(t)), kIconSize, off && !on ? 6 : 0);
             if (off) c.rect(x, y + 6, 17, 1, on ? 0 : 15);
@@ -267,25 +267,29 @@
         add_text(out, n, " = "), out[n] = 0;
         label(out + n, "", song_played(owner, t), as_owner(owner, [&] { return target_signed(t); }));
     }
-    // While it plays: its tracks, the 4 settings under the hand (GLOBAL's, or the track's held), what was turned last.
+    // While it plays: its tracks, the 4 settings under the hand (GLOBAL's, or those of the track held or chosen: said, always, with its volume), what was turned last.
     void draw_song_hands(enaga::Canvas &c) {
         char text[40];
-        int n = 0;
         draw_song_tracks(c, 56);
-        const int owner = song_owner_held() >= 0 ? song_owner_held() : int(chain::kGlobal);
+        const int owner = song_owner_now();
+        const bool global = owner == int(chain::kGlobal);
         draw_song_knobs(c, 73, owner);
-        const bool told = now_ < show_until_, turned = song_last_ >= 0 && now_ - song_last_at_ < kSeenSongMs && song_last_ / chain::kKnobs == owner;
-        if (turned || told) {
-            c.rect(0, 97, 128, 20, 4);
-            if (turned) song_says(text, song_last_), put_text(c, 2, 99, text, 15);
-            if (told) say(c, 2, turned ? 108 : 99, shown_, 15);
-            else if (song_last_ % chain::kKnobs != chain::kLoud) {
-                n = 0;
-                add_text(text, n, "VALUE: "), song_says(text + n, owner * chain::kKnobs + chain::kLoud);
-                put_text(c, 2, 108, text, 15);
-            }
-        } else if (song_held_ >= 0) say(c, 2, 99, "A-D, VALUE: SES REGL.", 9), say(c, 2, 108, "PADS: SES NOTES", 9);
-        else say(c, 2, 99, recording_ ? "REC: TOUT EST GARDE" : "TRK: COUPE UNE PISTE", recording_ ? 15 : 9), say(c, 2, 108, "TRK TENU: A-D, PADS", 9);
+        c.rect(0, 97, 128, 10, global ? 4 : 15);
+        if (global) say(c, 2, 98, "GLOBAL", 15);
+        else {
+            for (int i = 0; i < kTrackCount; i++) if (kTrackOrder[i] == owner) text[0] = char('1' + i), text[1] = 0;
+            c.text(2, 98, text, 0), say(c, 14, 98, kTrackNames[owner], 0);
+        }
+        int v = 0;
+        const int loud = owner * chain::kKnobs + chain::kLoud;
+        label(text, "V ", 100 + (song_moves_now(loud, chain_place_, &v) ? v : 0), false);
+        const int n = text_length(text);
+        text[n] = '%', text[n + 1] = 0;
+        put_text(c, 126 - 6 * (n + 1), 98, text, global ? 15 : 0);
+        const bool turned = song_last_ >= 0 && now_ - song_last_at_ < kSeenSongMs && song_last_ / chain::kKnobs == owner;
+        if (now_ < show_until_) say(c, 2, 109, shown_, 15);
+        else if (turned) song_says(text, song_last_), put_text(c, 2, 109, text, 15);
+        else say(c, 2, 109, !global ? recording_ ? "REC       F7:GLOBAL" : "F7:GLOBAL TRK:COUPE" : recording_ ? "REC: TOUT EST GARDE" : "TRK:COUPE TENU:A-D", recording_ ? 15 : 9);
     }
     // It plays: where it is and what comes, its places, and the hands'.
     void draw_song_play(enaga::Canvas &c, int top) {
@@ -374,9 +378,10 @@
         if (chain_clr_on()) return {chain_view_ == kChainAutos ? "BOUTON:OTE SON $" : "STEP:SES REGLAGES", chain_view_ == kChainAutos ? "TENU:LES 5 ICI" : chain_view_ == kChainPass ? "TENU:PASSAGE DEFAUT" : "TENU:VIDE LA SONG"};
         if (chain_view_ == kChainPass && chain_.places[chain_at_].slot) return {"PLAY:ECOUTE TRK:COUPE", "{}:FIN/DEBUT ^_:AUTRE"};
         if (chain_view_ == kChainAutos && song_lines_) return song_lines_ == 1 ? Band{"OK:OUVRE {}:PLACE", "TRK:SA LIGNE F7:SORT"} : Band{"REC+PLAY:VALUE TRACE", "CLR*OTE OK:RETOUR"};
-        if (chain_view_ == kChainAutos) return lane_track_ >= 0 ? Band{"REC PUIS A-D", "TRK:TOUTE LA SONG"} : Band{"REC PUIS A-D", "TRK:SA PISTE F7:SORT"};
+        if (chain_view_ == kChainAutos) return lane_track_ >= 0 ? Band{"REC PUIS A-D", "F7:GLOBAL"} : Band{"REC PUIS A-D", "TRK:SA PISTE F7:SORT"};
         if (chain_step_ >= 0 && chain_.places[chain_at_].slot) return {"TRK:PISTE PADS:BLOCS", "C,D:LONGUEURS"};
         if (song_held_ >= 0) return {"A-D:SES REGLAGES", "VALUE:SON VOLUME"};
+        if (song_track_ >= 0 && song_plays()) return {"A-D:SES REGLAGES", "F7:GLOBAL TRK:COUPE"};
         if (chain_on_) return {"TRK:COUPE TENU:A-D", "OK:ENTRE STEP:SAUTE"};
         if (choosing_song()) return {"STEP:OUVRE CETTE SONG", "VALUE*SON NOM"};
         return {"STEP:PLACE A:MORCEAU", "C*PASSAGE VALUE:SONG"};

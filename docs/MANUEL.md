@@ -864,6 +864,7 @@ Le micro intégré ne marche qu'avec un casque branché ; sinon l'écran le dema
 - **Effacer** : musique arrêtée, `CLR`, puis `OK` à la question. Le morceau ouvert disparaît ; les copies que joue une song restent. `FUNC` + `CLR` ne le rend pas.
 - **Ses 4 songs** : `F4`, puis la touche sous `SONG`. `VALUE` montre les 4, `STEP 1` à `4` en ouvre une. Une touche `STEP` choisit une place, `A` y met un morceau, `B` dit combien de fois il joue (1 à 4). `PLAY` joue la song à partir de la place choisie. `CLR` enlève la place.
 - **Pendant qu'elle joue** : `TRK` coupe une piste et la remet, `A` à `D` changent tout le son, `TRK` tenu + `A` à `D` ou `VALUE` changent cette piste, `TRK` tenu + un pad la joue (ensuite, les pads seuls). Rien ne s'enregistre : tout revient au morceau suivant, et à `STOP`.
+- **Les transitions**, à l'arrêt : `C` dit comment la place commence (`NET`, `FILTRE` qui s'ouvre, `FONDU`), `D` comment elle finit (`NET`, `QUEUE`, `FILTRE`, `DUB`, `FONDU`), comme dans [ta song](#le-passage-dun-morceau-à-lautre). `STEP` tenu + `C` ou `D` règle leur durée : 1, 2, 4, 8 mesures ou toute la place. `CLR` tenu + un `STEP` remet la place comme au départ, son morceau reste.
 - **La song joue des copies** : ses morceaux ne changent pas. `OK` ouvre la copie d'une place : en haut, `S3` rappelle qu'on est dans la 3e place de la song.
 
 ---

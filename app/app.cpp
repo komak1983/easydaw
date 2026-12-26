@@ -5888,6 +5888,7 @@ public:
             key != ENAGA_KEY_OCTAVE_LEFT && key != ENAGA_KEY_OCTAVE_RIGHT && key != ENAGA_KEY_F3 && key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6) end_try();
         if (simple()) {
             if (down && !simple_func_ && mode_ != kSampling && mode_ != kChoosePad && trk_stop_play(key)) { simple_trk_ = -1; return; }
+            if (!down && key == simple_place_) simple_place_ = -1;
             simple_key(key, down);
             return;
         }

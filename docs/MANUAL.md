@@ -864,6 +864,7 @@ The built-in microphone only works with headphones plugged in; without them the 
 - **Deleting**: with the music stopped, `CLR`, then `OK` to the question. The open song goes; the copies a set plays stay. `FUNC` + `CLR` doesn't bring it back.
 - **Their 4 sets**: `F4`, then the key under `SET`. `VALUE` shows the 4, `STEP 1` to `4` opens one. A `STEP` key chooses a place, `A` puts a song in it, `B` says how many times it plays (1 to 4). `PLAY` plays the set from the chosen place. `CLR` takes the place out.
 - **While it plays**: `TRK` cuts a track and brings it back, `A` to `D` change the whole sound, `TRK` held + `A` to `D` or `VALUE` change that track, `TRK` held + a pad plays it (then the pads alone). Nothing is recorded: everything is back at the next song, and at `STOP`.
+- **Transitions**, stopped: `C` says how the place starts (`CLEAN`, `FILTER` opening, `FADE`), `D` how it ends (`CLEAN`, `TAIL`, `FILTER`, `DUB`, `FADE`), as in [your set](#the-passage-from-one-song-to-the-next). `STEP` held + `C` or `D` sets how long they last: 1, 2, 4, 8 bars or the whole place. `CLR` held + a `STEP` puts the place back to its defaults, its song stays.
 - **The set plays copies**: their songs do not change. `OK` opens a place's copy: at the top, `S3` reminds them that this is the 3rd place of the set.
 
 ---

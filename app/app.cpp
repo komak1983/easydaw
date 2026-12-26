@@ -1504,7 +1504,7 @@ public:
     static constexpr int kModT2 = 63;             // and its last three (SYNTHESE D1-D3: piano MARTEAU CORPS TENUE, pad SOUFFLE VOYELLE EVOLUTION): k 12-14
     static constexpr int kEchoTime = 25;          // a track's group B: the echo's time (the song's, as on GLOBAL)
     // A note held on an instrument (TRK 2-4): its four are the instrument's SON (how its sound is made).
-    int shown_bank() const { return step_held_ >= 0 && mode_ == kPlaying ? kStepBank : bank_; }
+    int shown_bank() const { return step_held_ >= 0 && mode_ == kPlaying && !simple() ? kStepBank : bank_; }
     // The note editor (a STEP held): page NOTE (HAUTEUR DUREE FORCE, as MIDI A), B pushed: the drums' ROULEMENT, the
     // voices' DEBUT FIN (simon). The note of the line chosen only, never the chord's others.
     bool bank_shown() const { return macros_here() && shown_bank() >= 0; }
@@ -7119,7 +7119,7 @@ public:
         const bool hushed = !global && groove_.silent(track_);
         const char *title = global ? "GLOBAL" : track_title(groove_, track_);
         if (step_held_ >= 0 && mode_ == kTrack && arrow_at_ && now_ - arrow_at_ < 1500) title = arrow_text_;
-        if (!global && step_held_ >= 0 && mode_ == kPlaying)   // the note editor: its page, where the track's name was
+        if (!global && step_held_ >= 0 && mode_ == kPlaying && !simple())   // the note editor: its page, where the track's name was
             title = arrow_at_ && now_ - arrow_at_ < 1500 ? arrow_text_   // just changed: NOTE, DUREE or FORCE
                   : step_page_ < 0 ? "EDITION" : step_page_name(step_page_);
         if (!global && drum_shown()) title = row_name(selected_[kDrums]);   // one drum being set: its name, not the kit's
@@ -7331,7 +7331,7 @@ public:
             }
         }
 
-        if (simple() && (mode_ != kSampling || simple_split())) { draw_simple(canvas); return; }
+        if (simple() && mode_ != kHelp && (mode_ != kSampling || simple_split())) { draw_simple(canvas); return; }
         if (on_chain()) {
             if (writing()) canvas.rect(0, thin_ ? 13 : 16, 128, 128, 0), draw_writing(canvas);   // (the song's name)
             else draw_chain(canvas);
@@ -7628,7 +7628,8 @@ private:
     bool octave_shown() const { return speed_shown() || (track_ == kVoice || track_ == kVoice2 ? groove_.voice_length(voice_slot(track_)) != 0 : groove_.by_pages(track_)); }
     bool one_screen() const { return simple() && groove_.by_pages(track_); }
     int page_at(int row, int step) const { return one_screen() ? main_page(groove_.shown_pages(track_, row, step)) : shown_page(); }
-    int shown_page() const { return groove_.by_pages(track_) ? groove_.octave(track_) : 0; }
+    int shown_page() const { return !groove_.by_pages(track_) ? 0 : simple() && step_held_ >= 0 ? held_page_ : groove_.octave(track_); }
+    int held_page_ = 0;                                    // (MODE SIMPLE, a STEP held: its note's octave, simple_held)
     // Rows drawn with the first at the bottom: notes (the bass, the voice's melody).
     bool notes_up() const {
         return melodic_slot(track_) >= 0 || (is_voice(track_) && groove_.voice_mode(voice_slot(track_)) != kChop);
@@ -8736,6 +8737,7 @@ private:
             "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", "VALUE: TEMPO", "PLAY TAPE: TAP TEMPO", nullptr};
         const char *const *lines = kMelodicH;
         const char *const *func = kBaseF;
+        if (simple()) { *main = simple_help(), *funcs = nullptr; return; }
         if (help_back_ == kOverview) func = kOverF;
         else if (help_back_ == kSongs) func = songs_page_ == 2 ? kChainF : kSongsF;
         else if (help_back_ == kTrack) func = kTrackF;
@@ -8769,7 +8771,8 @@ private:
             n++;
             for (int k = 1; func[k]; k++, n++) if (n == i) { *text = func[k]; return 0; }
         }
-        for (int k = 0; kEverywhere[k]; k++, n++) if (n == i) { *text = kEverywhere[k][0] == '=' ? kEverywhere[k] + 1 : kEverywhere[k]; return k == 0 ? 1 : 0; }
+        const char *const *const all = simple() ? simple_everywhere() : kEverywhere;
+        for (int k = 0; all[k]; k++, n++) if (n == i) { *text = all[k][0] == '=' && k == 0 ? all[k] + 1 : all[k]; return k == 0 ? 1 : 0; }
         return -1;
     }
     int help_count() { const char *t; int n = 0; while (n < kHelpAll && help_line(n, &t) >= 0) n++; return n; }
@@ -9082,9 +9085,10 @@ private:
             const int row = from + (n % 2 ? -down : down) * (n / 2);
             if (row < 0 || row >= kRows || i >= groove_.count_page(track_, row, page(), sub()) || i >= shown_per_bar(row, page())) continue;
             const int step = row_first(row) + i;
-            if (step >= kStepIds || !groove_.shown_on(track_, row, step, shown_page())) continue;
+            if (step >= kStepIds || !(one_screen() ? groove_.shown_pages(track_, row, step) != 0 : groove_.shown_on(track_, row, step, shown_page()))) continue;
             took_from_ = from, took_track_ = track_;
             selected_[track_] = row, step_held_ = step;
+            simple_held();
             return;
         }
     }
@@ -9334,7 +9338,7 @@ private:
         char gives[24];
         const char *more = "(PAS D'ANNULATION)";
         switch (asking_) {
-        case kAskTrack: q = "EFFACER LA MESURE ?", more = "(CE QU'ON VOIT)"; break;
+        case kAskTrack: q = simple() ? "EFFACER LES NOTES ?" : "EFFACER LA MESURE ?", more = "(CE QU'ON VOIT)"; break;
         case kAskSlot:
             q = "EFFACER LE MORCEAU ?";
             if (simple()) {                          // (its card is under the question: its number)
@@ -10101,7 +10105,8 @@ private:
         if (!groove_.by_pages(track_) || groove_.paged(track_) || !groove_.step(track_, row, step)) return v;
         const int to = main_page(groove_.shown_pages(track_, row, step)), from = shown_page();
         if (to == from) return v;
-        groove_.set_octave(track_, to);
+        if (simple() && step_held_ >= 0) held_page_ = to;   // (every octave on the one screen: the pads' stays)
+        else groove_.set_octave(track_, to);
         if (picked_ == step && picked_row_ == row) picked_page_ = to;
         return v + 12 * (from - to);
     }
@@ -10451,6 +10456,7 @@ private:
     void grow_for_length() {
         if (!length_turned_) return;
         length_turned_ = false;
+        if (simple()) return;                          // (its 16 steps, never more)
         const int shown_track = track_;
         track_ = length_track_;
         const int per_bar = groove_.steps_per_bar(track_, 0), bars = longest_bars();

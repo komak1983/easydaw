@@ -813,7 +813,11 @@ Turning the unit off doesn't leave it: the app opens again in simple mode.
 - **`OCTAVE`** moves the pads up or down an octave (not the drums nor the `LOOPER`). All the notes stay on the same screen: a note cut at the bottom is higher, cut at the top it is lower, a little more with each octave. A `STEP` already filled removes its note, whatever its octave.
 - **`F7`**: the whole song. There, `A` to `D` set the whole song; `▼ / ▲` choose a track, and then they set that one. A `TRK` mutes its track or brings it back. On every screen, `TRK` held + `STOP` mutes it too, `TRK` + `PLAY` brings it back; `TRK` held alone plays it without the others (SOLO), and holding it again brings them back. While it plays, `PLAY` alone brings back every muted track; `FUNC` + `CLR` mutes them again.
 - **The speed**: `FUNC` + `VALUE` turned, or `FUNC` + `PLAY` tapped in time, from 80 to 180 (except on the `SET` page).
-- **Undo**: `FUNC` + `CLR`; `FUNC` + `OK` redoes. `FUNC` tapped alone changes nothing. **`CLR`**, a short press, clears the chosen line; held too long, it clears nothing and the screen says `PRESS SHORTER`.
+- **Undo**: `FUNC` + `CLR`; `FUNC` + `OK` redoes. `FUNC` tapped alone changes nothing.
+- **Clearing**: `CLR`, a short press, clears the chosen line. `CLR` held clears all the notes on the screen, after a question (`OK`: yes, any other key: no). `CLR` held + a pad clears its notes only, after the same question. `CLR` held + a `STEP` puts that step's note back as it started, without removing it.
+- **Setting one note**: hold its `STEP`. `VALUE` sets its velocity, `▲ / ▼` its pitch by semitones, `◀ / ▶` its length (16 steps at most), `OCTAVE` its octave (not the drums). A `STEP` puts its note, or takes it off, when it is let go; if it was used to set something, the note stays.
+- **`F3`**: the help of the screen you are on; `▲ / ▼` scroll it, `VALUE` changes the language, `F3` again closes it.
+- A key that is only for the normal mode does nothing here: with `FUNC`, the screen says `NOT IN SIMPLE MODE`.
 
 ### The 4 knobs
 

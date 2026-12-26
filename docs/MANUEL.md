@@ -813,7 +813,11 @@ Pour Ableton ou un autre logiciel : `REC` sur un morceau, puis `OK`. L'appli ran
 - **`OCTAVE`** monte ou descend les pads d'une octave (pas la batterie ni le `LOOPER`). Toutes les notes restent sur le même écran : une note coupée en bas est plus haute, coupée en haut plus basse, un peu plus à chaque octave. Un `STEP` déjà rempli enlève sa note, quelle que soit l'octave.
 - **`F7`** : tout le morceau. `A` à `D` y règlent le morceau entier ; `▼ / ▲` choisit une piste, et ils règlent alors celle-là. Un `TRK` y coupe ou remet sa piste. Sur tous les écrans, `TRK` tenu + `STOP` la coupe aussi, `TRK` + `PLAY` la remet ; `TRK` tenu seul la fait entendre sans les autres (SOLO), et le tenir encore les fait revenir. En lecture, `PLAY` seul remet toutes les pistes coupées ; `FUNC` + `CLR` les recoupe.
 - **La vitesse** : `FUNC` + `VALUE` tourné, ou `FUNC` + `PLAY` tapé en rythme, de 80 à 180 (sauf sur la page `SONG`).
-- **Annuler** : `FUNC` + `CLR` ; `FUNC` + `OK` refait. `FUNC` touché seul ne change rien. **`CLR`**, un appui court, efface la ligne choisie ; tenu trop longtemps, il n'efface rien et l'écran dit `APPUI PLUS COURT`.
+- **Annuler** : `FUNC` + `CLR` ; `FUNC` + `OK` refait. `FUNC` touché seul ne change rien.
+- **Effacer** : `CLR`, un appui court, efface la ligne choisie. `CLR` tenu efface toutes les notes de l'écran, après une question (`OK` : oui, une autre touche : non). `CLR` tenu + un pad n'efface que ses notes, après la même question. `CLR` tenu + un `STEP` remet la note de ce pas comme au départ, sans l'enlever.
+- **Régler une note** : tenir son `STEP`. `VALUE` règle sa force, `▲ / ▼` sa hauteur par demi-tons, `◀ / ▶` sa durée (16 pas au plus), `OCTAVE` son octave (pas la batterie). Un `STEP` pose ou enlève sa note quand on le lâche ; s'il a servi à régler, la note reste.
+- **`F3`** : l'aide de l'écran où l'on est ; `▲ / ▼` la font défiler, `VALUE` change la langue, `F3` encore la ferme.
+- Une touche qui ne sert qu'au mode normal ne fait rien ici : avec `FUNC`, l'écran dit `PAS EN MODE SIMPLE`.
 
 ### Les 4 boutons
 

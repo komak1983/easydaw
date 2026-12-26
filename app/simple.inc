@@ -1,4 +1,4 @@
-    // ---- MODE SIMPLE (simon: a child on it, nothing to break): one key, one function; no menu, nothing held, no FUNC + a key.
+    // ---- MODE SIMPLE (simon: a child on it, nothing to break): one key, one function; no menu; held, a STEP or CLR as in the whole app.
     // It is on when one of its own 16 songs is open (kSlots and on: folders J01 to J32), so the others can't be touched.
     // In: F4 held, the music stopped. Out: FUNC and F4 held together kSimpleOutMs. Kept when the power goes (JEU.BIN).
     // Included in EasyDaw (app.cpp).
@@ -19,6 +19,10 @@
     bool simple_clr_with() { if (simple_clr_) simple_clr_used_ = true; return simple_clr_ != 0; }
     void simple_empty() { if (!tape_busy(ENAGA_KEY_CLR) && groove_.loop_length(selected_[kVoice3]) > 1) empty_loop(selected_[kVoice3]), tape_look_ = 0; }
     void simple_clr(bool down) {
+        if (down && !simple_func_ && !on_chain() && mode_ == kPlaying) {   // a STEP or a pad held first: about it, as in the whole app
+            if (step_held_ >= 0) { clr_step(); return; }
+            if (track_ != kVoice3 && pad_held_row() >= 0) { clr_bank_ = -1, clr_pad(pad_held_row()); return; }
+        }
         if (down) { simple_clr_ = simple_func_ ? 0 : now_ ? now_ : 1, simple_clr_used_ = false, simple_clr_knob_ = -1; return; }   // (FUNC + CLR undoes: never clears)
         const uint32_t since = simple_clr_;
         simple_clr_ = 0;
@@ -30,8 +34,9 @@
             song_cursor_ = slot(), simple_show(slot()), ask(kAskSlot);
             return;
         }
+        if (!on_chain() && mode_ == kOverview) { show_text("CLR TENU + UN BOUTON"); return; }
         if (!on_chain() && mode_ != kPlaying) return;
-        if (now_ - since >= kLongMs && !tapes) { show_text("APPUI PLUS COURT"); return; }
+        if (now_ - since >= kLongMs && !tapes) { show_text("APPUI PLUS COURT"); return; }   // (the song: a place at a time)
         if (on_chain()) chain_clr_once();
         else if (tapes) simple_empty();
         else clr_bank_ = -1, picked_ = -1, clr_once();     // the line shown (FUNC + CLR brings it back)
@@ -275,6 +280,12 @@
         if (simple_clr_turned_ && now_ - simple_clr_turned_ < kClrAfterMs) return;   // (the hand still going, CLR just let go)
         simple_clr_turned_ = 0;
         if (simple_func_) simple_used_ = true;             // (FUNC let go: nothing said)
+        if (mode_ == kHelp) { if (encoder == 4) set_language(!english()); return; }
+        if (step_held_ >= 0 && !simple_func_) {
+            if (no_note_held()) return;
+            if (encoder == 4) turn(kVelocity, delta, "FORCE", false), say_step(kVelocity); else show_text("LACHE LE STEP D'ABORD");
+            return;
+        }
         if (on_chain()) { simple_song_turn(encoder, delta); return; }
         if (simple_func_ && encoder == 4) {                // FUNC + VALUE: the speed, on every screen, as in the whole app
             const int to = tempo_ + delta * tempo_fast();
@@ -668,6 +679,8 @@
     // FUNC + CLR, FUNC + OK: undone, redone, as in the whole app (simon, 26 Dec: FUNC alone undoes nothing).
     void simple_undo(int by) {
         if (ready_on_) return;
+        if (mode_ == kHelp) mode_ = help_back_;            // (seen)
+        simple_hold_off();
         if (on_chain()) { chain_undo(by); return; }
         if (mode_ == kSongs) { show_text(by < 0 ? "RIEN A ANNULER" : "RIEN A REFAIRE"); return; }   // (a morceau deleted doesn't come back)
         if (tape_busy(by < 0 ? kTapeUndo : kTapeRedo) || (by < 0 && undo_drum())) return;
@@ -699,7 +712,7 @@
         }
         if (!down && key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D) simple_push_ = -1;
         if (key == ENAGA_KEY_CLR && !down) { simple_clr(false); return; }
-        if (!down) return;
+        if (!down) { if (key == simple_arrow_ || key == step_key_) simple_arrow_ = -1; let_go_step(key); return; }
         if (asking_ != kAskNone) { answer(key == ENAGA_KEY_OK); return; }   // (OK: yes, any other: no)
         if (key != ENAGA_KEY_F5) tape_off();               // (the pad still held: what it had recorded is kept)
         note_until_ = 0;
@@ -724,7 +737,30 @@
                 return;
             }
         }
-        if (simple_clr_with() && ((key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) || (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D))) return;
+        if (key == ENAGA_KEY_F3) {                         // the help of this screen, F3 again: back
+            if (mode_ == kHelp) mode_ = help_back_; else simple_hold_off(), help_back_ = mode_, help_bank_ = -1, help_enc_ = help_func_ = false, help_scroll_ = 0, mode_ = kHelp;
+            return;
+        }
+        if (mode_ == kHelp) {                              // UP / DOWN go through it; the music's keys work; another closes it
+            if (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN) {
+                const int most = help_count() - kHelpRows, to = help_scroll_ + (key == ENAGA_KEY_DOWN ? 1 : -1);
+                help_scroll_ = to > most ? (most > 0 ? most : 0) : to < 0 ? 0 : to;
+                return;
+            }
+            if (key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6) { mode_ = help_back_; return; }
+        }
+        // FUNC + a key that does something else in the whole app (a bar copied, a WAV recorded, a knob's setting): not here, and never what it does alone.
+        if (simple_func_ && (key == ENAGA_KEY_F2 || key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN || key == ENAGA_KEY_LEFT || key == ENAGA_KEY_RIGHT ||
+                             key == ENAGA_KEY_SELECT_LEFT || key == ENAGA_KEY_SELECT_RIGHT || (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D))) { show_text("PAS EN MODE SIMPLE"); return; }
+        if (step_held_ >= 0 && simple_step_key(key)) return;
+        if (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D && simple_clr_with()) return;
+        if (key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps && simple_clr_) {   // CLR held + a STEP: its settings, the note stays
+            simple_clr_used_ = true;
+            if (on_chain() || mode_ != kPlaying || track_ == kVoice3) return;
+            hold_step(key), simple_held();
+            if (step_held_ >= 0) step_since_ = now_ - kLongMs, take_note(), clr_step();
+            return;
+        }
         if (mode_ == kSongs && (key == ENAGA_KEY_SELECT_LEFT || key == ENAGA_KEY_SELECT_RIGHT)) { simple_page(key == ENAGA_KEY_SELECT_RIGHT ? 2 : 0); return; }
         if (on_chain() && simple_song_key(key)) return;
         if (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D) {   // a knob held: as made (simple_watch); only pushed, nothing (its menu in the whole app)
@@ -742,7 +778,7 @@
                 if (stay && go_slot_ != kSlots + n) mode_ = kSongs, simple_none_ = simple_blank();
                 else if (stay) simple_stay_ = true;
             }
-            else if (mode_ == kPlaying && track_ != kVoice3) hold_step(key), let_go_step(key);   // (never held: no step editor)
+            else if (mode_ == kPlaying && track_ != kVoice3) hold_step(key), simple_held();   // (a note on or off as it is let go)
             return;
         }
         const bool up = key == ENAGA_KEY_UP || key == ENAGA_KEY_LEFT;
@@ -800,7 +836,10 @@
             if (mode_ == kSongs || mode_ == kChoosePad || is_voice(track_)) mode_ = kPlaying;
             return true;
         }
-        if (row_of_pad(pad) >= 0 && simple_clr_with()) return true;
+        if (row_of_pad(pad) >= 0 && simple_clr_with()) {   // CLR held + a pad: its notes, asked
+            if (velocity > 0 && !on_chain() && mode_ == kPlaying && track_ != kVoice3 && asking_ == kAskNone) clr_bank_ = -1, clr_pad(row_of_pad(pad));
+            return true;
+        }
         if (row_of_pad(pad) >= 0 && mode_ == kChoosePad) { // (the game: missed, a pad is another go; done, it is played)
             if (game_ == kGameWon) { mode_ = kPlaying; return false; }
             if (game_ != kGameCount) game_start();
@@ -812,12 +851,76 @@
         }
         return false;
     }
+    // The help (F3), a list a screen: the same signs and the same words as the whole app's (help_lists).
+    const char *const *simple_help() const {
+        static const char *const kTrackS[] = {"MODE SIMPLE", "PAD: JOUE", "STEP: POSE UNE NOTE", "STEP=REGLE SA NOTE", "  HAUT/BAS: 1/2 TON", "  {}: DUREE", "  VALUE: FORCE", "  OCTAVE <>: SON OCT.",
+            "  CLR: COMME AVANT", "HAUT/BAS: LIGNE", "OCTAVE <>: LES PADS", "A-D: 4 REGLAGES", "A-D=DEFAUT", "VALUE: VOLUME", "REC*PUIS PLAY:", "  GARDE LES PADS", "  ET LES BOUTONS", "REC=SON AU MICRO", "  (TRK1, TRK5, TRK6)",
+            "CLR*LA LIGNE", "CLR=TOUT L'ECRAN", "CLR TENU + BOUTON:", "  ENLEVE SON $", "  + STEP: SON REGLAGE", "  + PAD: SES NOTES", nullptr};
+        static const char *const kLooperS[] = {"LOOPER (TRK7)", "PAD=ENREGISTRE", "  PAR-DESSUS", "PAD LACHE: IL JOUE", "HAUT/BAS: LIGNE", "CLR: L'EFFACER", "A-D: 4 REGLAGES", "A-D=DEFAUT", "VALUE: VOLUME",
+            "REC*PUIS PLAY:", "  GARDE LES BOUTONS", "CLR TENU + BOUTON:", "  ENLEVE SON $", nullptr};
+        static const char *const kGlobalS[] = {"GLOBAL (F7)", "A-D: 4 REGLAGES", "  DU MORCEAU", "A-D=DEFAUT", "HAUT/BAS: LIGNE", "  PISTE OU GLOBAL", "  A-D: SES REGLAGES", "TRK*MUET =SOLO", "REC*PUIS PLAY:", "  GARDE LES BOUTONS",
+            "CLR TENU + BOUTON:", "  ENLEVE SON $", nullptr};
+        static const char *const kSoundS[] = {"INSTRUMENT (F8)", "HAUT/BAS: UN PAR UN", "PAD: L'ECOUTER", "OK: LE CHOISIR", "KEY: SON ENREGISTRE", "  A ENVERS  B DEBUT", "  C FIN  D HAUTEUR", nullptr};
+        static const char *const kSongsS[] = {"MORCEAUX (F4)", "STEP: OUVRIR", "{}: PAGE", "VALUE: SON ICONE", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+{}: DOUBLER", "CLR: EFFACER", "SOUS ECRAN &:SONG", nullptr};
+        static const char *const kSongS[] = {"SONG (F4)", "DES MORCEAUX DE SUITE", "STEP: UNE PLACE", "A: QUEL MORCEAU ICI", "B: COMBIEN DE FOIS", "OK: OUVRE SA COPIE", "CLR: OTE LA PLACE", "VALUE: SONG 1 A 4", "QUAND LA SONG JOUE:",
+            "  TRK: COUPE, REMET", "  A-D: GLOBAL", "  TRK TENU: SES A-D", "  ET VALUE SON VOLUME", "  ET SES NOTES (PADS)", nullptr};
+        if (help_back_ == kSongs) return songs_page_ == 2 ? kSongS : kSongsS;
+        if (help_back_ == kOverview) return kGlobalS;
+        if (help_back_ == kTrack) return kSoundS;
+        return track_ == kVoice3 ? kLooperS : kTrackS;
+    }
+    const char *const *simple_everywhere() const {
+        static const char *const kAll[] = {"=PARTOUT", "F3: CETTE AIDE", "F4: MORCEAUX", "F7: GLOBAL", "F8*INSTRUMENT", "TRK*PISTE =SOLO", "TRK+STOP: MUET", "TRK+PLAY: ON ENTEND", "FUNC+CLR: ANNULER", "FUNC+OK: REFAIRE",
+            "FUNC+VALUE: TEMPO", "FUNC+PLAY: TAP TEMPO", "FUNC+F4=SORTIR", nullptr};
+        return kAll;
+    }
+    // A STEP held, as in the whole app: its note (UP / DOWN), its length (LEFT / RIGHT), its octave, its FORCE (VALUE). No pages A-D.
+    // Every octave is on the screen here: the note held is the one of the pads' octave, else the nearest shown (main_page).
+    void simple_held() {
+        if (!simple() || step_held_ < 0 || !groove_.by_pages(track_)) return;
+        const uint32_t notes = groove_.shown_pages(track_, selected_[track_], step_held_);
+        const int pads = groove_.octave(track_);
+        held_page_ = notes == 0 || (notes >> (pads + kPageMax) & 1u) ? pads : main_page(notes);
+    }
+    void simple_hold_off() { if (step_held_ >= 0) step_turned_ = true, let_go_step(step_key_); }
+    bool simple_step_key(int key) {
+        const bool octave = key == ENAGA_KEY_OCTAVE_LEFT || key == ENAGA_KEY_OCTAVE_RIGHT;
+        if (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN || key == ENAGA_KEY_LEFT || key == ENAGA_KEY_RIGHT) {
+            simple_step_arrow(key), simple_arrow_ = key, repeat_at_ = now_ + 350;
+            return true;
+        }
+        if (octave) {
+            const int by = key == ENAGA_KEY_OCTAVE_RIGHT ? 1 : -1;
+            if (no_note_held()) return true;
+            if (track_ == kDrums) { show_text("SANS OCTAVE"); return true; }
+            if (!groove_.by_pages(track_)) { step_octave(by); return true; }
+            if (held_page_ + by < -kPageMax || held_page_ + by > kPageMax) return true;
+            if (!groove_.move_shown(track_, selected_[track_], step_held_, held_page_, by)) { show_text(groove_.paged(track_) ? "DEJA UNE NOTE LA" : by > 0 ? "TROP HAUT" : "TROP BAS"); return true; }
+            held_page_ += by;
+            arrow_say(by > 0 ? "NOTE +12" : "NOTE -12");
+            return true;
+        }
+        if (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D) { step_turned_ = true; return true; }
+        if (key < ENAGA_KEY_STEP1 || key >= ENAGA_KEY_STEP1 + kSteps) { if (key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6) simple_hold_off(); return false; }
+        let_go_step(step_key_);                            // (another STEP: this one as let go)
+        return false;
+    }
+    int simple_arrow_ = -1;                                // an arrow held with it: again and again
+    void simple_step_arrow(int key) {
+        if (no_note_held()) return;
+        const int kind = groove_.kind(track_), v = groove_.step_value(track_, selected_[track_], kLength, step_held_, shown_page());
+        if (key == ENAGA_KEY_RIGHT && steps_long(kind) && note_quarters(kind, v) >= 4 * kSteps) { step_turned_ = true, say_step(kLength), show_note_length(v); return; }   // (the 16 steps at most)
+        step_arrow(key);
+    }
     int simple_push_ = -1;                                 // A-D held, since when
     uint32_t simple_push_at_ = 0;
     int simple_trk_ = -1;                                  // the TRK pad down, since when
     uint32_t simple_trk_at_ = 0;
     void simple_watch() {                                  // (update(): the way out; the tape waiting for the music)
         if (pass_ && !simple_writes() && now_ - pass_at_ > 1000) pass_end();
+        if (simple_arrow_ >= 0 && step_held_ >= 0 && now_ >= repeat_at_) simple_step_arrow(simple_arrow_), repeat_at_ = now_ + 110;
+        if (simple_clr_ && !simple_clr_used_ && !on_chain() && mode_ == kPlaying && track_ != kVoice3 && now_ - simple_clr_ >= kLongMs)
+            simple_clr_used_ = true, clr_bank_ = -1, clr_all();   // CLR held: all the notes shown, asked
         if (simple_rec_ && now_ - simple_rec_ >= kLongMs) {
             simple_rec_ = 0;
             if (simple_song_plays("STOP, PUIS TIENS REC")) return;
@@ -928,13 +1031,20 @@
         if (mode_ == kOverview) canvas.rect(0, 103, 128, 1, line_ == kSongLine ? 15 : 0);   // (the song's line chosen, UP / DOWN)
         if (mode_ == kPlaying) canvas.rect(63, row_top() - 1, 1, 8 * row_high(), 6);   // (the 2nd bar)
         if (mode_ == kPlaying) {
+            const bool held = step_held_ >= 0 && (step_turned_ || now_ - step_since_ >= kLongMs) && now_ >= show_until_;
+            char note[12];
+            if (held && tuned(track_) && note_held()) own_name(selected_[track_], step_held_, shown_page(), note); else note[0] = 0;
             const char *name = now_ < show_until_ && now_ >= simple_seen_ ? shown_
-                
+                : held ? (!note_held() ? "PAS DE NOTE ICI" : note[0] ? note : row_name(selected_[track_]))
                 : track_ == kVoice3 ? (tape_row_ >= 0 ? "J'ENREGISTRE" : groove_.loop_length(selected_[kVoice3]) > 1 ? row_name(selected_[kVoice3]) : "TIENS UN PAD")
                 : !is_voice(track_) ? row_name(selected_[track_]) : groove_.voice_length(voice_slot(track_)) == 0 ? "=REC: TA VOIX" : "*REC:NOTES =VOIX";
             if (press_sign(name[0])) say_pressed(canvas, 2, 95, name, 15, 11); else say(canvas, 2, 95, name, 13);
-            if (track_ == kDrums && now_ >= show_until_) canvas.rect(68, 94, 60, 9, 0), say_pressed(canvas, 69, 95, "=TON SON", 15, 11);
-            if (track_ != kDrums && track_ != kVoice3 && !(name == shown_ && text_length(tr(name)) > 14)) draw_simple_octave(canvas);
+            if (held && note_held()) {                     // what the arrows and VALUE do to it, the last change a moment
+                char force[16];
+                label(force, "FORCE", groove_.step_value(track_, selected_[track_], kVelocity, step_held_, shown_page()), false);
+                say_right(canvas, 126, 95, arrow_at_ && now_ - arrow_at_ < 1500 ? arrow_text_ : force, 15);
+            } else if (track_ == kDrums && now_ >= show_until_ && !held) canvas.rect(68, 94, 60, 9, 0), say_pressed(canvas, 69, 95, "=TON SON", 15, 11);
+            if (!held && track_ != kDrums && track_ != kVoice3 && !(name == shown_ && text_length(tr(name)) > 14)) draw_simple_octave(canvas);
             if (track_ == kDrums) for (int k = 0; k < kRows; k++) if (own_drum(k)) canvas.rect(0, row_top() + k * row_high(), 1, row_high() - 1, 15);   // (a pad with a sound of the child's own)
         }
         for (int k = 0; k < 4; k++) {

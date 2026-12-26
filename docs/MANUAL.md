@@ -687,6 +687,7 @@ While it plays, the screen shows the tracks and what the knobs set:
 | `TRK` held + a pad | play that track over the set, even when cut; then the pads alone (a line under its icon) |
 | `TRK` let go after that | **the track stays chosen**: `A` to `D` and `VALUE` set its own, nothing held. The strip under the knobs always says which one, or `GLOBAL` |
 | `F7` | a track is chosen: `A` to `D` and `VALUE` are `GLOBAL`'s again, the screen stays. Already on `GLOBAL`: [the automations](#the-sets-automations) |
+| `F7` held + `VALUE` | turn the songs' automations down; `VALUE` pressed: none, again: as before ([below](#turning-the-songs-automations-down)) |
 | `REC` | records all of it in the set, on the track chosen as on `GLOBAL`, [the notes](#the-sets-notes) too; `REC` again: done |
 
 **The set keeps a difference only**, never the song's setting. The screen says both: `BRIGHT +20 = 84`, 20 more than the song, so 84. Volumes are in per cent, 100 %: as in the song. A setting that is a choice (the arpeggio, for one) is replaced.
@@ -726,7 +727,7 @@ The two songs never play at the same time (the unit could not keep up): at the c
 - **Erasing**: `CLR` removes the line of the last knob turned at that place (`CLR` + a knob: its own; `CLR` held: the 5 shown).
 - **The tempo**: `FUNC` + `VALUE`, from -60 to +60 BPM around the song's tempo.
 
-**`F7` held**: the automations of one place alone, as a song's [AUTOMATIONS screen](#the-automations-screen-f7-held). `F7` again closes it.
+**`F7` held**: the automations of one place alone, as a song's [AUTOMATIONS screen](#the-automations-screen-f7-held). `F7` again closes it. `VALUE` there sets how far the song's automations move ([below](#turning-the-songs-automations-down)).
 
 ![The automations of a place: its 8 lines; then the bass's, one by one](img/en/set-lines.png)
 
@@ -739,6 +740,18 @@ The two songs never play at the same time (the unit could not keep up): at the c
 | `CLR` | remove the line, or the open curve, chosen; held: everything shown |
 
 The automations belong to the place: they follow it when one is added or removed before it. The song's own go on under them. What is set on a STEP or a pad held, and the MIDI channels, have no line in the set.
+
+### Turning the songs' automations down
+
+A song keeps its own automations under the set: if its filter already moves, it fights your hand. **Hold `F7` and turn `VALUE`** to set how far they move (`AUTO DEPTH`), in steps of 10 %: 100 % as recorded, **0 % they no longer move** (each setting stays on its [middle](#the-depth-of-the-automations)), up to 150 %. Let go of `F7` to go back to the page you were on.
+
+- **`F7` held + `VALUE` pressed**: 0 % at once; again: as before. With `F7`'s screen already open (a place's 8 lines), `VALUE` alone is enough.
+- **Only the songs' automations**: the set's own, and what your hand does, keep all their way.
+- **While it plays**, without `REC`: it stays over the next songs until `STOP`, as a track you cut. Nothing is kept.
+- **With `REC`, or stopped**: it is kept in the place, one value for the whole place, and used by the export. With `REC`, in each place it lasts over.
+- Anything but 100 %: the value is shown beside `GLOBAL`, on the `SET` page.
+- `CLR` on the screen of the 8 lines, just after setting it, or `CLR` held + `VALUE`: 100 %.
+- Gone down into a song (`OK`), it is that song's own setting.
 
 ### The set's notes
 

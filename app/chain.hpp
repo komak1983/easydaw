@@ -30,7 +30,10 @@ struct Place {
     uint8_t length : 4 = 1, enter_over : 4 = 1;        // over how long, each
     uint8_t vol_out = 100, vol_in = 100;               // the volume it goes down to; the one it starts from
     uint8_t cut_out = 0, cut_in = 0;                   // (a bit a track) silent over its exit, over its entry
-    uint8_t mutes = 0, blocks = 0;                     // cut here (a bit a track, a block): the morceau itself is not touched
+    uint8_t mutes = 0, blocks : 4 = 0;                 // cut here (a bit a track, a block): the morceau itself is not touched
+    uint8_t moves : 4 = 0;                             // how much its morceau's own automations move, by 10 %: 0 as recorded (a song made before), 1 to 10 none to 90 %, 11 to 15 more
+    int amplitude() const { return moves == 0 ? 100 : moves <= 10 ? 10 * (moves - 1) : 10 * moves; }
+    void set_amplitude(int percent) { const int v = percent / 10; moves = uint8_t((v == 10 ? 0 : v < 10 ? v + 1 : v) & 15); }
 };
 static_assert(sizeof(Place) == 10);
 // What the song does to the settings of the morceaux (simon, 25 Dec): never a value, a difference. The morceau's own setting, its
@@ -351,7 +354,7 @@ struct Chain {
             if (p.enter_over >= kLengths) p.enter_over = 1;
             if (p.vol_out > 100) p.vol_out = 100;
             if (p.vol_in > 100) p.vol_in = 100;
-            p.cut_out &= 127, p.cut_in &= 127, p.mutes &= 127, p.blocks &= 15;
+            p.cut_out &= 127, p.cut_in &= 127, p.mutes &= 127;
         }
         for (Copy &c : copies) c.title[sizeof c.title - 1] = 0;
         for (int l = 0; l < kLanes; l++)
@@ -379,8 +382,8 @@ struct Chain {
         return -1;
     }
     bool has_auto(int lane, int place) const { for (int8_t v : autos[lane][place]) if (v != kNone) return true; return false; }
-    bool any_auto(int place) const { for (int l = 0; l < kLanes; l++) if (has_auto(l, place)) return true; return tracks.any(place); }
-    void clear_autos(int place) { for (auto &lane : autos) for (int8_t &v : lane[place]) v = kNone; tracks.clear(place); }
+    bool any_auto(int place) const { for (int l = 0; l < kLanes; l++) if (has_auto(l, place)) return true; return places[place].moves || tracks.any(place); }
+    void clear_autos(int place) { places[place].moves = 0; for (auto &lane : autos) for (int8_t &v : lane[place]) v = kNone; tracks.clear(place); }
     void clear_lane(int lane) { for (auto &place : autos[lane]) for (int8_t &v : place) v = kNone; }
     // TEMPO is the song's own: it stays as left from a place to the next. The last point before this place.
     int held(int lane, int place) const {

@@ -275,7 +275,10 @@
         const bool global = owner == int(chain::kGlobal);
         draw_song_knobs(c, 73, owner);
         c.rect(0, 97, 128, 10, global ? 4 : 15);
-        if (global) say(c, 2, 98, "GLOBAL", 15);
+        if (global) {
+            say(c, 2, 98, "GLOBAL", 15);
+            if (const int much = song_amplitude(chain_place_); much != 100) auto_mark(c, 44, 98, 15), percent_text(text, much), c.text(57, 98, text, 15);   // (AMPLITUDE AUTO)
+        }
         else {
             for (int i = 0; i < kTrackCount; i++) if (kTrackOrder[i] == owner) text[0] = char('1' + i), text[1] = 0;
             c.text(2, 98, text, 0), say(c, 14, 98, kTrackNames[owner], 0);
@@ -377,7 +380,7 @@
         }
         if (chain_clr_on()) return {chain_view_ == kChainAutos ? "BOUTON:OTE SON $" : "STEP:SES REGLAGES", chain_view_ == kChainAutos ? "TENU:LES 5 ICI" : chain_view_ == kChainPass ? "TENU:PASSAGE DEFAUT" : "TENU:VIDE LA SONG"};
         if (chain_view_ == kChainPass && chain_.places[chain_at_].slot) return {"PLAY:ECOUTE TRK:COUPE", "{}:FIN/DEBUT ^_:AUTRE"};
-        if (chain_view_ == kChainAutos && song_lines_) return song_lines_ == 1 ? Band{"OK:OUVRE {}:PLACE", "TRK:SA LIGNE F7:SORT"} : Band{"REC+PLAY:VALUE TRACE", "CLR*OTE OK:RETOUR"};
+        if (chain_view_ == kChainAutos && song_lines_) return song_lines_ == 1 ? Band{"VALUE:AMPLITUDE $", "TRK:SA LIGNE F7:SORT"} : Band{"REC+PLAY:VALUE TRACE", "CLR*OTE OK:RETOUR"};
         if (chain_view_ == kChainAutos) return lane_track_ >= 0 ? Band{"REC PUIS A-D", "F7:GLOBAL"} : Band{"REC PUIS A-D", "TRK:SA PISTE F7:SORT"};
         if (chain_step_ >= 0 && chain_.places[chain_at_].slot) return {"TRK:PISTE PADS:BLOCS", "C,D:LONGUEURS"};
         if (song_held_ >= 0) return {"A-D:SES REGLAGES", "VALUE:SON VOLUME"};
@@ -562,7 +565,12 @@
         }
         if (now_ < show_until_) say(c, 1, 121, shown_, 15);
         else if (song_lines_ == 2) band_line(c, 1, 121, recording_ && here ? "OK:RETOUR VALUE:TRACE" : "OK:RETOUR REC:TRACER");
-        else band_line(c, 1, 121, "OK:OUVRE {}:PLACE");
+        else {
+            band_line(c, 1, 121, "OK:OUVRE");
+            n = 0;
+            add_text(text, n, "VALUE:"), percent_text(text + n, some ? amp_shown() : 100);
+            band_line(c, 128 - 6 * text_length(text), 121, text);
+        }
     }
     // One line over the places drawn: up and down from its middle, the morceau as it is; a choice, from the bottom.
     void draw_lane(enaga::Canvas &c, int l, int y, int first, int shown, int at, bool lit) {

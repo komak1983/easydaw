@@ -2140,6 +2140,8 @@ public:
     void save_movements(Song &song, int track, int block = -1) const;  // then each track's movements
     void save_pages(Song &song, int slot, int block = -1) const;       // then each free track's octave pages (melodic_slot)
     // block (the undo list's): that block's notes and movements, live or not; -1 the live one. Given, load_from leaves the mutes.
+    // A song's files taken into this groove while the other one plays: what goes on between two pieces of it (the sound's jobs). None: nullptr.
+    void rest_with(void (*rest)(void *), void *of) { rest_of_ = of, rest_ = rest; }
     bool load_from(Song &song, int *tempo, int block = -1);   // an older song's steps are fitted to version 22 in it first
 
     // Plays a row now (a pad), velocity 1-127; release() ends a held bass note. render() does it at its next block.
@@ -3223,6 +3225,9 @@ private:
     Board boards_[kMelodicCount];
     volatile bool leaves_ = false;                     // the block playing was turned off: at its end, another
     uint32_t job_cost_[kTrackCount] = {};              // work_ahead: the cycles a job of each track may take (the dearest of late)
+    void (*rest_)(void *) = nullptr;                   // rest_with
+    void *rest_of_ = nullptr;
+    void rest() const { if (rest_) rest_(rest_of_); }
     bool sweep_ = false;                               // (set_filter_sweep)
     volatile uint8_t metro_beat_ = 4;                  // the metronome's beat, in STEPs
 };

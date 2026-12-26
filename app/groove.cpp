@@ -401,7 +401,7 @@ void Groove::reset_blocks() {
         pat_ = slot(0);
     }
     flush_block();
-    for (int b = 1; b < kBlocks; b++) __builtin_memcpy(static_cast<void *>(slot(b)), static_cast<const void *>(slot(4)), pattern_bytes_);
+    for (int b = 1; b < kBlocks; b++) rest(), __builtin_memcpy(static_cast<void *>(slot(b)), static_cast<const void *>(slot(4)), pattern_bytes_);
 }
 
 // Before the store is read from the card: the live pattern aside (base_), so the file can't overwrite what plays.
@@ -2160,7 +2160,9 @@ bool Groove::load_from(Song &song, int *tempo, int block) {
     if (song.magic == kSongMagic && song.version == kSongVersionV37) to_v38(song);
     if (song.magic == kSongMagic && song.version == kSongVersionV38) to_v39(song);
     if (song.magic != kSongMagic || song.version != kSongVersion) return false;
+    rest();
     fit_steps(song);
+    rest();
     for (int t = 0; t < kTrackCount; t++) {
         for (int r = 0; r < kRows; r++) {
             const int n = song.lengths[t][0] ? song.lengths[t][0] : kSteps;   // (the track's, every row the same)
@@ -2183,15 +2185,17 @@ bool Groove::load_from(Song &song, int *tempo, int block) {
                     to->movement_[t][r][p][st] = m == kNoMovement ? int8_t(kNoMovement) : clamp_move(t, p, m, least);
                 }
             }
+            if (r & 1) rest();
         }
     }
     for (int m = 0; m < kMelodicCount; m++)
-        for (int r = 0; r < kRows; r++)
+        for (int r = 0; r < kRows; r++, rest())
             for (int l = 0; l < kPageLanes; l++)
                 for (int st = 0; st < kMaxSteps; st++) {
                     const int v = song.pages[m][r][l][st];
                     to->page_mv_[m][r][l][st] = v == kNoMovement || l == 0 ? int8_t(v) : clamp_param((l - 1) % 3 == 0 ? kPitch : (l - 1) % 3 == 1 ? kLength : kVelocity, v);
                 }
+    rest();
     set_swing(song.swing);
     set_voice_mode(song.voice_mode, 0);
     for (int v = 1; v < kVoiceTracks; v++) set_voice_mode(song.voice_modes[v - 1], v);
@@ -2208,6 +2212,7 @@ bool Groove::load_from(Song &song, int *tempo, int block) {
                 to->tone_moves_[t][k][st] = int8_t(m == kNoMovement ? kNoMovement : clamp_tone(k, m));
             }
         }
+    rest();
     for (int p = kMasterCount; p < kMasterAll; p++) {
         const int k = p - kMasterCount, start = master_start(p);
         set_master(p, song.more_master[k] + start);
@@ -2230,6 +2235,7 @@ bool Groove::load_from(Song &song, int *tempo, int block) {
     }
     __builtin_memcpy(perso_[other ? block : live_], song.pads, sizeof song.pads);   // GAMME PERSO
     pads_serial_ = pads_serial_ + 1;
+    rest();
     set_volume(kVolumeStart);                        // the unit's VOLUME knob is the global volume
     set_echo_time(song.echo_time ? song.echo_time : kEchoTimeStart);
     for (int t = 0; t < kTrackCount; t++) {           // each free track's engine first (its own if not said)
@@ -2243,6 +2249,7 @@ bool Groove::load_from(Song &song, int *tempo, int block) {
     apply_cuts();
     if (block < 0) set_mutes({song.mutes, 0, false});   // (undo: the mutes stay, they are for the stage)
     for (int st = 0; st < kMaxSteps; st++) { to->mute_set_[st] = song.mute_set[st]; to->mute_on_[st] = song.mute_on[st]; }
+    rest();
     for (int t = 0; t < kTrackCount; t++) set_octave(t, song.octaves[t]);
     for (int t = 0; t < kTrackCount; t++) {
         set_track_volume(t, song.track_volume[t]);

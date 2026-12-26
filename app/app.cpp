@@ -683,6 +683,7 @@ public:
 
     // (the second argument, the first time on this card, no longer matters: song 1 starts empty too)
     // first: the app's first time on this card, when an empty first song gets a beat to start with.
+    void rest() { if (filling_) render_pending(); }   // (a song made ready while another plays: the sound's jobs between two pieces of it)
     void open_slot(int to, bool = false) {
         if (!filling_) end_touches(), keep_all();   // (a take of the last song, still being worked out)
         groove_.hush();                        // every note let go first: none left hanging from the last song (simon)
@@ -718,12 +719,15 @@ public:
             sound_read(kRows + kVoiceTracks + r, n);
             if (filling_) render_pending();
         }
+        rest();
         shapes_.open(file_);                   // (ETIREMENT and TRANSPOSE: what was made of them)
         shapes_serial_ = shapes_.serial();
         wave_key_[0] = 0xffffffffu;
+        rest();
         // Its music, if it was kept.
         bool opened = false;                           // (else a new song)
         if (load_bytes(kSongFile, &saved_, sizeof saved_) || load_bytes(kSongFile, &saved_, kSongBytesV33)) {   // (or before the octave pages)
+            rest();
             groove_.load_from(saved_, &tempo_);
             opened = true;
         } else {                                       // kept by an older EasyDAW
@@ -780,9 +784,11 @@ public:
                 groove_.save_to(saved_, tempo_);       // nothing to keep until it changes
             }
         }
+        rest();
         groove_.reset_synth();
         if (load_bytes(kSynthFile, groove_.synth_memory(), Groove::synth_bytes())) groove_.synth_adopt();
         synth_serial_ = groove_.synth_serial();
+        rest();
         groove_.reset_strip();
         strip_kept_ = true;
         if (load_bytes(kStripFile, groove_.strip_memory(), Groove::strip_bytes())) groove_.strip_adopt();
@@ -794,20 +800,25 @@ public:
                 else if (opened) groove_.strip_as_before();
             }
         strip_serial_ = groove_.strip_serial();
+        rest();
         groove_.reset_ext();                             // (the drums' extra pages: the song's own, if it kept any)
+        rest();
         groove_.reset_blocks();                          // one block, unless the song kept more
         {   // (read into the store with the live pattern set aside; nothing usable: one block, as reset)
             bool kept = false;
+            rest();
             if (load_bytes(kBlocksFile, groove_.park_blocks(), groove_.block_bytes())) kept = groove_.adopt_blocks();
             for (int before = 0; before <= Groove::kStripOlder + 2 && !kept; before++)   // (an older file: Groove::old_pattern_bytes)
                 if (load_bytes(kBlocksFile, groove_.park_blocks(), groove_.old_block_bytes(before))) groove_.widen_blocks(before), kept = groove_.adopt_blocks();
             if (!kept) groove_.reset_blocks();
         }
+        rest();
         {   // (GAMME PERSO: each block's, after the blocks)
             int8_t kept[Groove::pads_bytes()];
             groove_.adopt_pads(load_bytes(kPadsFile, kept, sizeof kept) ? kept : nullptr);
             pads_serial_ = groove_.pads_serial();
         }
+        rest();
         {   // (GLOBAL's automations on their own loop: read into the copies' buffer)
             Groove::Autos *const kept = reinterpret_cast<Groove::Autos *>(file_);
             groove_.adopt_autos(load_bytes(kAutosFile, kept, sizeof *kept) ? kept : nullptr);
@@ -816,6 +827,7 @@ public:
             if (simple()) groove_.set_auto_halves(2);
             if (!groove_.has_autos()) autos_serial_ = groove_.auto_serial();   // (nothing to keep)
         }
+        rest();
         {   // (the tracks' on theirs; and all of them moving as recorded)
             Groove::Loops *const kept = reinterpret_cast<Groove::Loops *>(file_);
             groove_.adopt_loops(load_bytes(kLoopsFile, kept, sizeof *kept) || load_bytes(kLoopsFile, kept, Groove::kLoopsBefore) ? kept : nullptr);   // (or before the curves on their own)
@@ -823,21 +835,26 @@ public:
             groove_.full_dose();
             amplitude_ = amplitude_back_ = 100;
         }
+        rest();
         groove_.reset_nudges();                          // (DECALE: each block's, after the blocks)
         if (load_bytes(kNudgeFile, groove_.nudge_memory(), Groove::nudge_bytes())) groove_.nudge_adopt();
         nudge_serial_ = groove_.nudge_serial();
+        rest();
         groove_.reset_knobs();                           // (STEP + A-D: each block's, after the blocks)
         if (load_bytes(kKnobFile, groove_.knob_memory(), Groove::knob_bytes())) groove_.knob_adopt();
         knob_serial_ = groove_.knob_serial();
+        rest();
         load_assigned();
         if (load_bytes(kDrumFile, groove_.ext_memory(), groove_.ext_file_bytes())) groove_.ext_adopt();
         ext_serial_ = groove_.ext_serial();
+        rest();
         block_view_ = groove_.block();
         if (!filling_) small_ &= uint16_t(~kSmallStems);
         StemRef stems;
         if (load_bytes(kStemFile, &stems, sizeof stems) && stems.magic == kStemMagic) {
             stems_.open(groove_, stems);
         }
+        rest();
         deck_slot_[deck_at()] = to;
         if (!filling_) load_chanson();                 // the LOOPER's pad 8: its song, if it has one
         blocks_serial_ = groove_.blocks_serial();
@@ -872,7 +889,7 @@ public:
     bool filling_ = false;
     int deck_at() const { return deck_ == &decks_.groove[0] ? 0 : 1; }
     void set_down(Desk &d) const {
-        d.saved = saved_;
+        copy_resting(&d.saved, &saved_, sizeof saved_);
         d.slot = slot(), d.tempo = tempo_, d.loaded_tempo = loaded_tempo_, d.loaded_scale = loaded_scale_, d.loaded_key = loaded_key_, d.block_view = block_view_;
         d.synth = synth_serial_, d.strip = strip_serial_, d.ext = ext_serial_, d.autos = autos_serial_, d.loops = loops_serial_, d.pads = pads_serial_;
         d.nudge = nudge_serial_, d.knob = knob_serial_, d.blocks = blocks_serial_, d.shapes = shapes_serial_;
@@ -883,7 +900,7 @@ public:
     void take_up(int at) {                             // the open song: that groove's
         const Desk &d = *desk_[at];
         deck_ = &decks_.groove[at], shape_ = &shapes_of_[at], stem_ = &stems_of_[at];
-        saved_ = d.saved;
+        copy_resting(&saved_, &d.saved, sizeof saved_);
         set_slot(d.slot);
         tempo_ = d.tempo, loaded_tempo_ = d.loaded_tempo, loaded_scale_ = d.loaded_scale, loaded_key_ = d.loaded_key, block_view_ = d.block_view;
         synth_serial_ = d.synth, strip_serial_ = d.strip, ext_serial_ = d.ext, autos_serial_ = d.autos, loops_serial_ = d.loops, pads_serial_ = d.pads;
@@ -911,16 +928,23 @@ public:
         if (decks_.leaving() || decks_.armed() || !two_decks()) return false;
         const int here = deck_at(), to = 1 - here;
         set_down(*desk_[here]);
+        render_pending();
         deck_ = &decks_.groove[to], shape_ = &shapes_of_[to], stem_ = &stems_of_[to];
         filling_ = true;
+        groove_.rest_with([](void *app) { static_cast<EasyDaw *>(app)->render_pending(); }, this);
         open_slot(which);
+        rest();
         aim_knobs();
         groove_.reset_playhead();
         morceau_seen();
+        rest();
         set_down(*desk_[to]);
+        rest();
+        groove_.rest_with(nullptr, nullptr);
         deck_ok_[to] = true;
         filling_ = false;
         take_up(here);
+        render_pending();
         return true;
     }
     struct Band { const char *one, *two; };                 // the help band's two lines (band())

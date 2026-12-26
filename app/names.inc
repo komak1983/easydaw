@@ -239,7 +239,7 @@
         char t[24] = "DOSSIER A";
         t[8] = char('A' + bank);
         const bool kid = bank * kBankSlots >= kSlots;      // (MODE SIMPLE's: OK makes a copy of one, among the 64)
-        say(canvas, 4, 20, kid ? "ENFANT" : t, 15);
+        say(canvas, 4, 20, kid ? "MODE SIMPLE" : t, 15);
         label(t, "", slot_number(bank * kBankSlots), false);
         int n = text_length(t);
         t[n++] = '-';

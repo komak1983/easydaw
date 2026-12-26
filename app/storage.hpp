@@ -38,7 +38,7 @@ constexpr int kBankSlots = 16, kBanks = 4, kSlots = kBankSlots * kBanks;   // 4 
 // MODE SIMPLE's own songs, after them: folders J01 to J32, 2 pages of 16 (app/simple.inc).
 constexpr int kSimpleSlots = 32;
 // The mode song's: each song has copies of its own (simon: one for each place set differently), apart from the 64. 16 songs, then MODE SIMPLE's 4;
-// 64 copies each at most, folders SONGS/SONG01/M01 on, SONGS/ENFANT1/M01 on.
+// 64 copies each at most, folders SONGS/SONG01/M01 on, SONGS/SIMPLE1/M01 on.
 constexpr int kChains = 16, kKidChains = 4, kAllChains = kChains + kKidChains, kChainSlots = 64;
 constexpr int kChainFirst = kSlots + kSimpleSlots, kAllSlots = kChainFirst + kAllChains * kChainSlots;
 constexpr int slot_number(int slot) { return (slot < kSlots ? slot : slot < kChainFirst ? slot - kSlots : (slot - kChainFirst) % kChainSlots) + 1; }   // as its folder says

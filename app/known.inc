@@ -45,7 +45,7 @@
         };
         if (look_in_) {
             if (const int k = numbered("SONG"); k >= 1 && k <= kChains) orders_[k - 1].there = true;
-            if (const int k = numbered("ENFANT"); k >= 1 && k <= kKidChains) orders_[kChains + k - 1].there = true;
+            if (const int k = numbered("SIMPLE"); k >= 1 && k <= kKidChains) orders_[kChains + k - 1].there = true;
         } else {
             if (const int k = numbered("M"); k >= 1 && k <= kSlots) look_songs_[k - 1] = true;
             if (const int k = numbered("J"); k >= 1 && k <= kSimpleSlots) look_songs_[kSlots + k - 1] = true;
@@ -218,7 +218,7 @@
         int n = 0;
         const auto put_in = [&](const char *s) { while (*s) text[n++] = *s++; };
         const auto number = [&](int v) { if (v > 9) text[n++] = char('0' + v / 10); text[n++] = char('0' + v % 10); };
-        put_in(which < kChains ? "SONG " : "ENFANT "), number(which < kChains ? which + 1 : which - kChains + 1);
+        put_in(which < kChains ? "SONG " : "SIMPLE "), number(which < kChains ? which + 1 : which - kChains + 1);
         if (which < kChains && chain_names_.song[which][0]) put_in(" "), put_in(chain_names_.song[which]);
         put_in("\r\n");
         for (int p = 0; p < chain::kPlaces; p++) {

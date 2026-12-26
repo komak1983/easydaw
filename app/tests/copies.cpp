@@ -101,6 +101,6 @@ int main() {
     // MODE SIMPLE's, and the last copy open.
     const int kid = kChainFirst + kChains * kChainSlots + 5;
     set_slot(kid), save_bytes("MUSIQUE.BIN", "kid", 3), save_last_slot(kid);
-    t.check("a child's song", text("SONGS/ENFANT1/M06/MUSIQUE.BIN") == "kid" && load_last_slot() == kid && slot_number(kid) == 6 && slot_number(kSlots + 2) == 3);
+    t.check("a child's song", text("SONGS/SIMPLE1/M06/MUSIQUE.BIN") == "kid" && load_last_slot() == kid && slot_number(kid) == 6 && slot_number(kSlots + 2) == 3);
     return t.finish();
 }

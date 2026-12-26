@@ -1058,6 +1058,78 @@ void Groove::adopt_autos(const Autos *kept) {
     auto_changed();
     col_changed();
 }
+EASYDAW_SMALL_CODE void Groove::twice_as_many_steps() {
+    Pattern &p = *pat_;
+    // A lane of kMaxSteps: `both`, the step and the one after it; else (what a note carries) the first alone.
+    const auto spread = [](volatile int8_t *m, int none, bool both) {
+        for (int st = kMaxSteps - 1; st >= 0; st--) m[st] = st % 2 && !both ? int8_t(none) : int8_t(m[st / 2]);
+    };
+    for (int t = 0; t < kTrackCount; t++) {
+        const int k = kind(t), add = length_quarters(param(t, 0, kLength));
+        int over = 0;                                      // (DUREE after: what its own notches can't say goes on each note)
+        const auto longer = [&](volatile int8_t &m, bool on) {
+            if (!on || !steps_long(k)) return;
+            const int heard = note_quarters(k, m == kNoMovement ? kNoteLengthStart[k] : int(m)) + add;   // (never under a quarter: `length_units`)
+            m = int8_t(easydaw::note_code(k, 2 * (heard < 1 ? 1 : heard) - over));
+        };
+        if (steps_long(k) && add) {
+            const int want = 2 * (add < 0 ? -add : add), near = want <= 8 ? want : 8 + (want - 8) / 4, code = near > kLengthAddMax ? kLengthAddMax : near;
+            over = (add < 0 ? -1 : 1) * length_quarters(code);
+            for (int r = 0; r < kRows; r++) set_param(t, r, kLength, add < 0 ? -code : code);
+        }
+        for (int r = 0; r < kRows; r++) {
+            uint32_t on[2] = {};
+            for (int b = 0; b < kBars; b++) on[b / 2] |= uint32_t(p.rows_[t][r][b]) << (kSteps * (b % 2));
+            for (int b = kBars - 1; b >= 0; b--) {
+                uint32_t bits = 0;
+                for (int i = 0; i < kSteps / 2; i++) bits |= (on[b / 4] >> (b % 4 * kSteps / 2 + i) & 1u) << (2 * i);
+                p.rows_[t][r][b] = uint16_t(bits);
+                p.count_[t][r][b] = p.count_[t][r][b / 2];
+                p.stretch_[t][r][b] = p.stretch_[t][r][b / 2];
+            }
+            const int steps = 2 * p.length_[t][r];
+            p.length_[t][r] = uint8_t(steps > kMaxSteps ? kMaxSteps : steps);
+            for (int q = 0; q < kParamCount; q++) spread(p.movement_[t][r][q], kNoMovement, !on_notes(t, q));
+        }
+        const int m = melodic_slot(t) >= 0 ? page_slot(t) : -1;
+        for (int r = 0; r < kRows; r++) {
+            if (m >= 0) for (int l = 0; l < kPageLanes; l++) spread(p.page_mv_[m][r][l], kNoMovement, false);
+            for (int st = 0; st < kMaxSteps; st += 2) {
+                const uint32_t pages = paged(t) ? note_pages(t, r, st) : 0u;
+                longer(p.movement_[t][move_row(t, r, kLength)][kLength][st], step(t, r, st) && (!paged(t) || (pages >> kPageMax & 1u)) && move_row(t, r, kLength) == r);
+                for (int q = 0; q < kNotePages && pages; q++) if (q != kPageMax && (pages >> q & 1u)) longer(p.page_mv_[m][r][page_lane(q - kPageMax, kLength)][st], true);
+            }
+        }
+        if (melodic_slot(t) >= 0) {                        // the arpeggio: the same time, now twice as many steps
+            const int v = strip_get(t, kArpSpeed);
+            if (!strumming(v)) {
+                int near = 0;
+                const auto off = [&](int w) { const float d = arp_steps(w) - 2.0f * arp_steps(v); return d < 0.0f ? -d : d; };
+                for (int w = 1; w <= kArpMarkAt[kArpMarks - 1]; w++) if (off(w) < off(near)) near = w;
+                set_strip(t, kArpSpeed, near);
+            }
+        }
+        if (filter_family(strip_get(t, kLowCut)) == 2 && strip_get(t, kFreq) == 0) set_strip(t, kLowCut, 0), set_strip(t, kFreq, kSoundMax);   // (the lows cut, none of them: open)
+    }
+    for (int l = 0; l < kColStrip; l++) spread(const_cast<volatile int8_t *>(col_lane(&p, l)), l == kColMuteSet || l == kColMuteOn ? 0 : int(kNoMovement), true);
+    for (int l = 0; l < kStripLanes; l++) spread(p.strip_mv_[l], kNoMovement, true);
+    {
+        const float want = 2.0f * echo_steps(echo_time_);
+        const auto off = [&](int w) { const float d = echo_steps(w) - want; return d < 0.0f ? -d : d; };
+        int near = 1;
+        for (int w = 2; w <= kEchoWhole; w++) if (off(w) < off(near)) near = w;
+        set_echo_time(near);
+    }
+    if (autos_.halves && has_autos()) {                    // GLOBAL's own loop, and those of its settings that have one
+        for (int st = kAutoSteps - 1; st > 0; st--) for (int q = 0; q < kMasterAll; q++) autos_.mv[st][q] = autos_.mv[st / 2][q];
+        for (int q = 0; q < kMasterAll; q++) if (auto_apart_ >> q & 1u) { const int own = 2 * autos_.mv[q][kAutoApart]; autos_.mv[q][kAutoApart] = int8_t(own > kAutoHalves ? kAutoHalves : own); }
+        autos_.halves = int8_t(2 * autos_.halves > kAutoHalves ? kAutoHalves : 2 * autos_.halves);
+        auto_changed();
+    }
+    synth_serial_ = synth_serial_ + 1;
+    strip_serial_ = strip_serial_ + 1;
+    col_changed();
+}
 // From the block's length to a loop of its own: what was heard goes on, the blocks' movements one after the other all along
 // it (unless it has its own since). From one length to another: the same steps, more or fewer of them.
 void Groove::set_auto_halves(int halves) {
@@ -2354,7 +2426,7 @@ void Groove::set_kind(int track, int k) {
     const int was = kind(track);
     for (int b = 0; b < kBlocks && was != k; b++) {    // (the other blocks' notes: as long, told the new instrument's way)
         if (b == live_) continue;
-        const auto same = [&](volatile int8_t &v) { if (v != kNoMovement) v = int8_t(note_code(k, note_quarters(was, v))); };
+        const auto same = [&](volatile int8_t &v) { if (v != kNoMovement) v = int8_t(easydaw::note_code(k, note_quarters(was, v))); };
         for (int r = 0; r < kRows; r++)
             for (int st = 0; st < kMaxSteps; st++) {
                 same(slot(b)->movement_[track][r][kLength][st]);

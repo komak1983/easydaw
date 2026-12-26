@@ -4018,6 +4018,12 @@ public:
             }
             return;
         }
+        if (kid_list()) {                                  // the child's morceaux: opened as a copy, never changed here
+            const bool step = key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kBankSlots, side = key == ENAGA_KEY_LEFT || key == ENAGA_KEY_RIGHT;
+            if (step) song_cursor_ = song_cursor_ / kBankSlots * kBankSlots + key - ENAGA_KEY_STEP1;
+            if (step || key == ENAGA_KEY_OK || (func_ && side)) { adopt(song_cursor_); return; }
+            if (func_ ? key != ENAGA_KEY_UP : key == ENAGA_KEY_CLR || key == ENAGA_KEY_PUSH_VALUE) { show_text("A L'ENFANT: OK COPIE"); return; }
+        }
         if (paste_ask_) {                                  // FUNC + DOWN asked: < NOTES, > REGLAGES, DOWN TOUT; another key: no
             const int mode = key == ENAGA_KEY_LEFT ? kPasteNotes : key == ENAGA_KEY_RIGHT ? kPasteSettings : key == ENAGA_KEY_DOWN ? kPasteAll : -1;   // (simon: DOWN, as it was asked)
             if (mode < 0) { paste_ask_ = false; copy_asked_ = 0; show_text("ANNULE"); return; }
@@ -4031,6 +4037,7 @@ public:
             case ENAGA_KEY_DOWN:
                 if (clip_song_ < 0 || (!has_song_[clip_song_] && clip_song_ != slot())) { show_text("RIEN A COLLER"); break; }
                 if (clip_song_ == song_cursor_) { show_text("AUTRE MORCEAU"); break; }
+                if (clip_song_ >= kSlots && clip_song_ < kChainFirst) { adopt(clip_song_, song_cursor_); break; }
                 paste_ask_ = true;
                 copy_asked_ = 0;
                 break;
@@ -4091,6 +4098,37 @@ public:
         copy_filled_ = false;
         if (playing) { char t[24]; copy_waits_text(t); show_text(t); }
         return true;
+    }
+    // A child's morceau for the whole app (simon): a copy of it among the 64, on the first free place unless one is said, opened at once
+    // and made over (adopted): 2 bars of 16 at the tempo shown. The child's own is only read.
+    int adopt_ = -1;
+    void adopt(int from, int to = -1) {
+        if (!song_here(from)) { show_text("MORCEAU VIDE"); return; }
+        if (copy_busy()) return;
+        if (to < 0) {
+            to = 0;
+            while (to < kSlots && taken(to)) to++;
+            if (to == kSlots) { show_text("PAS DE PLACE"); return; }
+        }
+        if (!sure(from, "ENCORE: OUVRIR")) return;
+        if (!ask_copy(from, to, kPasteAll)) return;
+        chain_leave();
+        song_clock_.stop();
+        recording_ = false;
+        adopt_ = to;
+    }
+    void adopted() {                                       // (open_slot: just read, nothing heard yet)
+        groove_.twice_as_many_steps();
+        for (int r = 0; r < kRows; r++)
+            if (const float at = loop_tempo(r); at != 0.0f && !stems_.holds(r)) stems_.set_loop(groove_, r, at < 0.0f ? -2.0f * at : 2.0f * at, at > 0.0f);
+        loop_bases();
+        keep_small(kSmallStems);
+        forget_history();
+        for (int t = 0; t < kTrackCount; t++)
+            for (int r = 0; r < kRows; r++)
+                for (int p = 0; p < kParamCount; p++) last_turned_[t][r][p] = groove_.param(t, r, p);
+        changes_++;
+        keep_song();
     }
     // Asked, and not all done yet: one paste at a time, and the two songs in it stay as they are until then.
     bool copy_busy() {
@@ -4218,8 +4256,11 @@ public:
             copy_title(copy_from_, copy_to_);
             show_value("COPIE EN", slot_number(copy_to_), false);
         }
+        const int opened = copy_failed_ ? -1 : adopt_;
+        if (copy_failed_) adopt_ = -1;
         copy_state_ = kNoCopy;
         aside_.drop();
+        if (opened >= 0) choose_slot(opened);
     }
     // The recorded sounds set aside too, a millisecond a pass while the music plays. One of them recorded again before that (or
     // just after: a take is laid over half a second): said, nothing is written.
@@ -4278,6 +4319,8 @@ public:
         if (to != slot()) keep_song();         // (the song left: what was changed since the paste was asked)
         recording_ = false;
         open_slot(to);
+        if (adopt_ == to) adopted();
+        adopt_ = -1;
         load_begins();
         groove_.reset_playhead();
         keep_last(to);
@@ -4342,6 +4385,7 @@ public:
     };
     void ask_export() {
         const int to = song_cursor_;
+        if (kid_list() && to < kChainFirst && !simple()) { show_text("A L'ENFANT: OK COPIE"); return; }
         if (copy_busy()) return;
         if (to != slot()) {
             if (!has_song_[to]) { show_text("MORCEAU VIDE"); return; }
@@ -5349,6 +5393,9 @@ public:
         const bool entering = go_enter_;
         go_enter_ = false;
         open_slot(to);
+        const bool copied = adopt_ == to;
+        adopt_ = -1;
+        if (copied) adopted();
         load_begins();
         first_screen();
         if (entering) {
@@ -5359,7 +5406,7 @@ public:
         }
         groove_.reset_playhead();
         keep_last(to);
-        if (!left_to_load()) show_value("MORCEAU", slot_number(to), false);   // (else CHARGE at once: watch_load)
+        if (!left_to_load()) show_value(copied ? "COPIE EN" : "MORCEAU", slot_number(to), false);   // (else CHARGE at once: watch_load)
         if (export_next_ == to) mode_ = kSongs, song_cursor_ = to, ask_export();
         export_next_ = -1;
         if (import_to_ == to) lay_import();
@@ -6193,6 +6240,7 @@ public:
         if (mode_ == kSongs && songs_page_ == 1 && !tempo) { live_turn(encoder, delta); return; }
         if (mode_ == kSongs && encoder == 4 && !tempo) {         // MORCEAUX: VALUE = the song's icon (simon: the ones he loves marked)
             const int i = song_cursor_;
+            if (kid_list()) { show_text("A L'ENFANT: OK COPIE"); return; }
             if (!song_here(i)) { show_text("MORCEAU VIDE"); return; }
             favourite_[i] = uint8_t((favourite_[i] + kFavourites + (delta > 0 ? 1 : -1)) % kFavourites);
             name_changed(i, kSmallFavourites);

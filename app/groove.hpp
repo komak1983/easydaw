@@ -1949,7 +1949,10 @@ public:
     void set_drum(int row, int kit, int sound);
     // The track's octave (OCTAVE buttons, beside the TRK pads): -2 to 2, its notes 12 semitones each, on the pads
     // and the steps alike.
-    int octave(int track) const { return octave_[track]; }
+    // The octave the pads play in: the morceau's own (kept with it), or the hand's over it while a song plays (hold_octave; never written in the morceau).
+    int octave(int track) const { const int held = octave_held_[track]; return held ? held - kOctaveHeld : octave_[track]; }
+    static constexpr int kOctaveHeld = 64;            // (0: nothing held)
+    void hold_octave(int track, int held) { octave_held_[track] = uint8_t(held); }
     // No note on any track: while it plays, a soft tick on each beat (set by the app; it stops with the first note).
     bool empty() const;
     // Nothing left in the song's reverb, DUB or a FLOU: what they do can change hands without a cut (the chips woken).
@@ -3073,6 +3076,7 @@ private:
     volatile uint8_t kind_[kTrackCount] = {kDrums, kBass, kVoice, kPad, kPiano, kVoice2, kVoice3};
     uint8_t drum_kit_[kRows] = {}, drum_sound_[kRows] = {0, 1, 2, 3, 4, 5, 6, 7};
     volatile int8_t octave_[kTrackCount] = {};
+    volatile uint8_t octave_held_[kTrackCount] = {};
     volatile bool metronome_ = false;
     static constexpr int32_t kClickFrames = 720;   // 15 ms
     int32_t click_left_ = 0;
@@ -3086,7 +3090,7 @@ private:
             return value(track, row, kPitch, step, page) + 12 * page + (paged(track) ? 0 : arp_shift_);   // (start_key adds its own)
         }
         if (step >= 0 && paged(track)) page = the_page(track, row, step, page);
-        else page = step < 0 ? octave_[track] : 0;
+        else page = step < 0 ? octave(track) : 0;
         return value(track, row, kPitch, step, page) + 12 * page + (step < 0 ? live_shift_[track][row] : 0);
     }
     volatile bool muted_[kTrackCount] = {};

@@ -108,6 +108,9 @@ tests on the device; replies to them are short and in simple French.
   the track's loop, the track takes the bars it needs once the hand is off (`grow_for_length`).
 - In a menu (A-D), the four groups are tabs at the top; the open letter pushed again does nothing, OK leaves and does that alone (`ok_quiet`: a second
   without touching the bars or blocks). TRK again: MIDI, SYNTHESE, PISTE, MIDI..., never out (simon, 25 Dec); TRK held alone, then let go: SOLO on every screen, nothing closed (simon, 24 Dec); anything else touched meanwhile (`trk_with`: a pad, a knob, a key) and it was held for that: no solo, no cut (simon, 26 Dec).
+  GLOBAL and the song playing, the same (simon, 26 Dec: the hands do the same a layer up; all of it is decided as the TRK is let go): touched, cut;
+  held alone, SOLO; held + a knob or a lower pad, that track is the line (`trk_choose`), as with UP/DOWN. A knob already turning keeps its own (`trk_knob`).
+  OCTAVE there: the pads', as in a morceau; in the song the hand's own (`song_octave_`, `Groove::hold_octave`), until STOP, never written in a morceau.
   TRK held + STOP / PLAY: that track muted / heard, on every screen (`trk_stop_play`, before each screen's own keys); STOP never stops the music with a TRK held. PLAY's
   mutes come back with FUNC + CLR (`play_unmutes`, `undo_mutes`; simon, 25 Dec).
 - One rule for what a knob sets (simon, 23 Dec): a STEP held, that step; a pad held, that sound; nothing held, the whole track. The drums: the kit's

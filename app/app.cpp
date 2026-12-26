@@ -5579,7 +5579,7 @@ public:
         }
         selected_[track_] = row;
         say_not_there(row);
-        if (mode_ == kTrack && !simple() && (track_ == kDrums || is_voice(track_))) drum_one_ = row;   // the pencil: this pad's settings from now
+        if (mode_ == kTrack && (track_ == kDrums || (is_voice(track_) && !simple()))) drum_one_ = row;   // the pencil: this pad's settings from now
         if (piano_here() && !(recording_ && song_clock_.running())) {   // PERSO's piano: the song's note, whichever track is open
             held_[row].active = false;
             hear_pad(row, velocity);
@@ -9521,7 +9521,8 @@ private:
     // The drums' settings: the whole kit together, or only the drum whose pad is held (as its value shown). The
     // other tracks have one set of settings each.
     bool one_drum() const {
-        if (track_ != kDrums || simple()) return false;
+        if (track_ != kDrums) return false;
+        if (simple()) return mode_ == kTrack && drum_one_ >= 0;   // (its F8 only: a knob is the whole kit's)
         if (held_as_ != kHandsHeld) return held_as_ >= 0;
         if (mode_ == kTrack && drum_one_ >= 0) return true;   // the pencil: the drum chosen last (TRK 1: all again)
         for (int r = 0; r < kRows; r++) if (pad_down_[r]) return true;
@@ -10868,9 +10869,9 @@ private:
             enaga::button_led(ENAGA_KEY_F3, 0, 0);
             if (mode_ == kSongs && !on_chain()) {
                 for (int k = 0; k < kBankSlots; k++) {
-                    const int i = simple_sheet_ * kBankSlots + k;
-                    const bool here = i == slot() - kSlots;
-                    enaga::step_led(k + 1, here ? 10 : 0, here ? 10 : simple_song_[i] ? 5 : 0);
+                    const int i = simple_at_ / kBankSlots * kBankSlots + k;
+                    const bool here = i == slot() - kSlots, on = here || (i == simple_at_ && (now_ / 300) % 2);   // (the one chosen blinks)
+                    enaga::step_led(k + 1, on ? 10 : 0, on ? 10 : simple_song_[i] ? 5 : 0);
                 }
                 play_led(playing);
                 stop_led(playing);

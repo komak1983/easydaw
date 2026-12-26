@@ -604,7 +604,7 @@ Sur la ligne `GLOBAL`, `VALUE` règle l'ampleur de **toutes les automations**, c
 
 ### L'écran AUTOMATIONS (`F7` tenu)
 
-**Qu'est-ce qui bouge dans ce morceau ?** Tenir `F7`, depuis n'importe quel écran (sauf une song et le mode simple) : une ligne par piste et une pour `GLOBAL`, avec le nombre de réglages qui bougent et la courbe de l'un d'eux. `F7` encore ferme.
+**Qu'est-ce qui bouge dans ce morceau ?** Tenir `F7`, depuis n'importe quel écran (sauf le mode simple ; dans une song, ce sont [les siennes](#les-automations-de-la-song)) : une ligne par piste et une pour `GLOBAL`, avec le nombre de réglages qui bougent et la courbe de l'un d'eux. `F7` encore ferme.
 
 ![AUTOMATIONS : les 8 lignes et leurs courbes ; puis les réglages de la basse, un par un](img/ecran-automations.png)
 
@@ -680,6 +680,7 @@ Pendant qu'elle joue, l'écran montre les pistes et ce que règlent les boutons 
 | `VALUE` | le volume de toute la song |
 | `TRK` tenu + `A` à `D` | les 4 réglages de cette piste |
 | `TRK` tenu + `VALUE` | son volume |
+| `TRK` tenu + un pad | jouer cette piste par-dessus la song, même coupée ; ensuite, les pads seuls (un trait sous son icône) |
 | `REC` | enregistre tout ça dans la song ; `REC` encore : fin |
 
 **La song ne garde qu'un écart**, jamais le réglage du morceau. L'écran dit les deux : `BRILLANT +20 = 84`, 20 de plus que le morceau, donc 84. Les volumes sont en pour cent, 100 % : comme le morceau. Un réglage à choix (l'arpège, par exemple) est remplacé.
@@ -715,6 +716,18 @@ Les deux morceaux ne jouent jamais en même temps (la machine n'y suffirait pas)
 - **Effacer** : `CLR` ôte la ligne du dernier bouton tourné à cette place (`CLR` + un bouton : la sienne ; `CLR` tenu : les 5 affichées).
 - **Le tempo** : `FUNC` + `VALUE`, de -60 à +60 BPM autour du tempo du morceau.
 
+**`F7` tenu** : les automations d'une seule place, comme l'[écran AUTOMATIONS](#lécran-automations-f7-tenu) d'un morceau. `F7` encore ferme.
+
+![Les automations d'une place : ses 8 lignes ; puis celles de la basse, une par une](img/ecran-song-lignes.png)
+
+| Geste | Effet |
+| --- | --- |
+| `▲ / ▼`, ou `TRK` | choisir une ligne : une piste, ou `GLOBAL` |
+| `◀ / ▶` | la place d'avant, celle d'après |
+| `OK` | ouvrir la ligne : `A` à `D`, le volume, et `MUET` (une piste) ou `TEMPO` (`GLOBAL`) ; `OK` encore : retour |
+| `REC` + `PLAY`, puis `VALUE` | redessiner la courbe choisie avec `▲ / ▼`, là où la song joue ; lâché, la courbe déjà écrite reprend. `MUET` : à gauche coupe la piste, à droite la remet |
+| `CLR` | ôter la ligne, ou la courbe ouverte, choisie ; tenu : tout ce qui est affiché |
+
 Les automations sont à la place : elles la suivent si on en ajoute ou en ôte une avant elle. Celles du morceau continuent dessous. Ce qui se règle avec un STEP ou un pad tenu, et les canaux MIDI, n'ont pas de ligne dans la song.
 
 **Et ensuite** : c'est la couche du haut. La song et ses morceaux sont gardés sur la carte SD, le chapitre suivant.
@@ -738,6 +751,7 @@ Les automations sont à la place : elles la suivent si on en ajoute ou en ôte u
 - **Un dessin** : `VALUE` tourné sur un morceau, ou les pads 4 à 8 du clavier : étoile, cœur, flamme, éclair, robot, ou aucun. À toi de dire ce qu'ils veulent dire.
 - Une copie entière prend le nom avec un numéro (`DEPART`, puis `DEPART2`) ; supprimer un morceau enlève aussi son nom et son dessin.
 - **Copier** : `FUNC + ▲` copie le morceau choisi, `FUNC + ▼` le colle à la place choisie en demandant quoi : `◀` les **NOTES**, `▶` les **REGLAGES** (sons, effets, mix), `▼` **TOUT** (une place déjà prise demande d'appuyer encore). `FUNC + ◀ / ▶`, ou `FUNC` et les 2 touches sous l'écran, double le morceau sur la place d'à côté. Pendant la lecture, la copie est le morceau tel qu'il est quand tu colles ; elle est écrite au `STOP` (`COPIE EN 21 AU STOP`) : pas d'autre copie d'ici là, et ne pas éteindre avant.
+- **Reprendre un morceau de l'enfant** : après la quatrième banque, `▶` montre `ENFANT`, les 32 morceaux du [mode simple](#le-mode-simple-pour-un-enfant). `OK` ou un `STEP` en fait une copie sur ta première place libre et l'ouvre (`COPIE EN 7`) ; `FUNC + ▲`, puis `FUNC + ▼` sur une de tes places, la met où tu veux. L'original ne change pas et reste à l'enfant ; rien ne va de tes morceaux vers les siens. La copie sonne pareil, au même tempo. Ses 16 pas, qui valent 2 mesures, deviennent 2 mesures de 16 pas : une note tous les 2 pas, et des pas libres entre elles pour en ajouter.
 
 ### Exporter vers un ordinateur
 
@@ -780,7 +794,7 @@ Pour Ableton ou un autre logiciel : `REC` sur un morceau, puis `OK`. L'appli ran
 
 ## Le mode simple, pour un enfant
 
-**Et pour jouer sans rien risquer ?** Musique arrêtée, tiens `F4` : EasyDAW passe en `MODE SIMPLE`. C'est la même appli, avec les mêmes pistes, les mêmes noms et les mêmes gestes, mais moins de choses : un bouton n'y a qu'une fonction et il n'y a pas de menus de réglages. L'enfant a 32 morceaux à lui, à part des tiens, et ne peut pas ouvrir les tiens. Tout se sauvegarde tout seul, à l'arrêt.
+**Et pour jouer sans rien risquer ?** Musique arrêtée, tiens `F4` : EasyDAW passe en `MODE SIMPLE`. C'est la même appli, avec les mêmes pistes, les mêmes noms et les mêmes gestes, mais moins de choses : un bouton n'y a qu'une fonction et il n'y a pas de menus de réglages. L'enfant a 32 morceaux à lui, à part des tiens, et ne peut pas ouvrir les tiens. Toi, tu peux [ouvrir une copie des siens](#nommer-et-copier). Tout se sauvegarde tout seul, à l'arrêt.
 
 ![Une piste du mode simple : la grille, et les 4 boutons en dessins](img/enfant-piste.png) ![Ses morceaux, en cartes](img/enfant-morceaux.png) ![Sa song : un morceau par place](img/enfant-song.png)
 
@@ -831,7 +845,7 @@ Le micro intégré ne marche qu'avec un casque branché ; sinon l'écran le dema
 - **Copier, pour faire une variation** : `FUNC` + `▲` copie le morceau ouvert, un `STEP` choisit une place vide, `FUNC` + `▼` colle. `FUNC` + `▶` fait tout d'un coup, sur la prochaine place vide. Une copie ne va jamais sur un autre morceau.
 - **Effacer** : musique arrêtée, `CLR`, puis `OK` à la question. Le morceau ouvert disparaît ; les copies que joue une song restent. `FUNC` ne le rend pas.
 - **Ses 4 songs** : `F4`, puis la touche sous `SONG`. `VALUE` montre les 4, `STEP 1` à `4` en ouvre une. Une touche `STEP` choisit une place, `A` y met un morceau, `B` dit combien de fois il joue (1 à 4). `PLAY` joue la song à partir de la place choisie. `CLR` enlève la place.
-- **Pendant qu'elle joue** : `TRK` coupe une piste et la remet, `A` à `D` changent tout le son, `TRK` tenu + `A` à `D` ou `VALUE` changent cette piste. Rien ne s'enregistre : tout revient au morceau suivant, et à `STOP`.
+- **Pendant qu'elle joue** : `TRK` coupe une piste et la remet, `A` à `D` changent tout le son, `TRK` tenu + `A` à `D` ou `VALUE` changent cette piste, `TRK` tenu + un pad la joue (ensuite, les pads seuls). Rien ne s'enregistre : tout revient au morceau suivant, et à `STOP`.
 - **La song joue des copies** : ses morceaux ne changent pas. `OK` ouvre la copie d'une place : en haut, `S3` rappelle qu'on est dans la 3e place de la song.
 
 ---
@@ -855,7 +869,7 @@ Pendant qu'on appuie, l'écran rappelle ce que `CLR` fait ici ; après, un cadre
 | **`GLOBAL`** (ligne `GLOBAL` ; sur la ligne d'une piste : pareil, pour cette piste) | le dernier bouton tourné, par défaut (l'amplitude : 100 %) | les 4 réglages affichés, par défaut |
 | **`AUTOMATIONS`** (`F7` tenu) | la ligne ou le réglage choisi | les 8 lignes, ou toute la ligne ouverte |
 | **La piste, dans `F8`** (liste des instruments, des kits, page d'un enregistrement) | batterie : ôte tes sons ; `LOOPER` : vide la boucle choisie (après une question) | **toute la piste par défaut** : MIDI, SYNTHESE, PISTE, volume, automations. La question dit ce qui part ; les notes, l'instrument et les enregistrements restent |
-| **`SONG`** (`F4`) | ôte la place ; fenêtre du passage et `F7` : le dernier bouton tourné | vide la song (les morceaux restent) ; fenêtre du passage : tout ce passage par défaut ; `F7` : les 5 automations affichées, à cette place |
+| **`SONG`** (`F4`) | ôte la place ; fenêtre du passage et `F7` : le dernier bouton tourné | vide la song (les morceaux restent) ; fenêtre du passage : tout ce passage par défaut ; `F7` : les automations affichées, à cette place |
 | **Listes** (morceaux, sons, enregistrements) | supprime ce qui est choisi, après une question | pareil |
 
 **Avec une chose** :

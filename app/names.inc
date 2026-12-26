@@ -69,7 +69,8 @@
         copy_bytes(out + n, own, uint32_t(text_length(own)) + 1);
     }
     void write_chain() { write_open(kWriteChain, chain_names_.song[chain_song_], chain_names_.song_icon[chain_song_]); }
-    void list_move(int by) { song_cursor_ = (song_cursor_ + by + kSlots) % kSlots; }
+    void list_move(int by) { song_cursor_ = (song_cursor_ + by + kChainFirst) % kChainFirst; }   // (the child's 32 after the 64)
+    bool kid_list() const { return song_cursor_ >= kSlots; }
     static bool can_write(char c) {
         if (c == ' ' || (c >= 'A' && c <= 'Z')) return true;
         for (const char *s = kSigns; *s; s++) if (*s == c) return true;
@@ -229,11 +230,12 @@
         const int bank = song_cursor_ / kBankSlots;
         char t[24] = "DOSSIER A";
         t[8] = char('A' + bank);
-        say(canvas, 4, 20, t, 15);
-        label(t, "", bank * kBankSlots + 1, false);
+        const bool kid = bank * kBankSlots >= kSlots;      // (MODE SIMPLE's: OK makes a copy of one, among the 64)
+        say(canvas, 4, 20, kid ? "ENFANT" : t, 15);
+        label(t, "", slot_number(bank * kBankSlots), false);
         int n = text_length(t);
         t[n++] = '-';
-        label(t + n, "", (bank + 1) * kBankSlots, false);
+        label(t + n, "", slot_number(bank * kBankSlots) + kBankSlots - 1, false);
         say_right(canvas, 125, 20, t, 9);
         for (int k = 0; k < kBankSlots; k++) {
             const int i = bank * kBankSlots + k, x = k / 8 * 64, y = 31 + k % 8 * 10;
@@ -249,13 +251,15 @@
             const int bpm = here ? tempo_ : tempos_[i];
             if (const char *own = song_name(i)) canvas.text(x + 15, y, own, here ? 0 : 15);
             else if (bpm >= kTempoMin) label(t, "", bpm, false), copy_bytes(t + text_length(t), "BPM", 4), canvas.text(x + 17, y, t, here ? 0 : 7);
-            if (favourite_[i]) icon(canvas, x + 56, y, small_icon(kFavouriteIcons[favourite_[i]]), 7, here ? 0 : 15);
+            if (kid && simple_icon_[i - kSlots]) icon(canvas, x + 56, y, small_icon(kKidIcons[simple_icon_[i - kSlots]]), 7, 15);
+            else if (!kid && favourite_[i]) icon(canvas, x + 56, y, small_icon(kFavouriteIcons[favourite_[i]]), 7, here ? 0 : 15);
         }
         if (!paste_ask_) draw_song_tabs(canvas);
         if (paste_ask_) { draw_paste(canvas); return; }
         const bool told = now_ < show_until_;
         if (!told && copy_state_ != kNoCopy) copy_waits_text(t);
         if (told || copy_state_ != kNoCopy) say(canvas, 4, 111, told ? shown_ : t, 15);
+        else if (kid) say(canvas, 4, 111, "OK: OUVRE UNE COPIE", 9);
         else say_pressed(canvas, 4, 111, "OK:OUVRE VALUE*NOM", 9, 9);
     }
     char title_[kAllSlots][kTitle + 1] = {};               // (TITRES.BIN; a song's own: SONGS.BIN)

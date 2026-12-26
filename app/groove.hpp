@@ -1532,6 +1532,10 @@ public:
     // The tracks' FILTRE on one knob both ways (MODE SIMPLE): a high-pass at 0 lets all through too, as the low-pass wide open, and from
     // either the filter comes in where it is asked for, never sweeping the whole course to get there.
     void set_filter_sweep(bool on) { sweep_ = on; }
+    // A morceau of MODE SIMPLE made one of the whole app's (stopped): the same music at the tempo shown, a STEP of its (an eighth, the clock
+    // at half that tempo) become two. Its notes on every other step, twice as long in steps; what moves, on both; the arpeggio and
+    // the echo at the same times.
+    void twice_as_many_steps();
     void set_quick(float times) { quick_ = times; }     // HACHE, DUB, TRITURE that many times faster than the clock (MODE SIMPLE: 2, its clock at half the tempo shown)
     void set_outside(bool on) { outside_ = on; }       // (another machine's clock: its tempo, a little shaky, followed slowly)
     void clear_stem(int row) { set_stem(row, StemSound()); }
@@ -2439,7 +2443,7 @@ private:
     uint32_t pattern_bytes_ = 0;
     // A free track's voices (kKeyVoices): each plays a note, its line and octave page (note_code); a line's page alone on its
     // step plays on the voice of its number when that one is free, so a held note and shorter ones on the same line both sound.
-    static constexpr int note_code(int row, int page) { return row + (page + kPageMax) * kRows; }
+    static constexpr int note_code(int row, int page) { return row + (page + kPageMax) * kRows; }   // (hides the lengths' own: easydaw::note_code in here)
     int8_t voice_note_[kMelodicCount][kKeyVoices];   // (-1: none yet; set in the constructor)
     int voice_for(int m, int code) const;            // the one a note starts on: its own again, a silent one, a hurried one
     float note_force(int track, int row, int step, int page) const;

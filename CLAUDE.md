@@ -13,7 +13,9 @@ tests on the device; replies to them are short and in simple French.
 - `app/lang.*`, `app/lang_en.inc`: FR/EN. Texts stay French in app.cpp; every screen text goes through `say`/`say_mid`/`say_right`/`tr` (never `canvas.text` directly), and its English goes in `lang_en.inc` (`host_test.py app lang` checks lengths and that English read again stays the same). Language in `LANGUE.BIN`, asked on the first opening, VALUE in the manual (F3 held). The help band (F3, `Mode`-aware: `band()`): two lines of the top, a gesture added or moved changes it and the manual (`help_lists`); in both, `*` `"` `=` are drawn as an arrow down onto a key (pressed once), two (twice), one on a long key (held): `press_mark`. The automations are a sign too, never a word: `auto_mark` (11 by 7), `$` and a space in any text (a second space before a word).
 - The mode song (F4, tab SONG; "SET" in English): `app/chain.hpp` (what is kept, what it does at each moment: host test `chain`), `app/decks.hpp` (two `Groove`, one on
   air, the other filled from the shelf of `storage.*`; `groove_` is the one on the screen), `app/chain.inc` (loading, playing, gestures), `app/chain_screen.inc`.
-  The child's (`app/simple.inc`, `app/simple_song.inc`): the same engine and gestures, 4 songs of its own (16 to 19), live only (nothing recorded, no entry nor exit). A new per-song
+  The child's (`app/simple.inc`, `app/simple_song.inc`): the same engine and gestures, 4 songs of its own (16 to 19), live only (nothing recorded, no entry nor exit). The adult opens a copy of a child's
+  morceau (F4, after the 4th bank: `kid_list`, `adopt`, `adopted`; simon, 26 Dec): `Groove::twice_as_many_steps` puts its half-speed clock back at the tempo shown, 16 steps on 32, so a setting counted
+  in steps joins it. A new per-song
   state outside `Groove` goes in `Desk` (`set_down`, `take_up`); a new file of a song goes through the shelf (`read_slot_bytes`).
   A copy a place (simon): `Place::slot` is a copy's number, `slot_of()` its slot (`kChainFirst` on, 64 a song); `chain_choose`, `bring` make it from one of the 64 (the child: of the 32).
   Places may share a copy until one of them is changed: `before_write`, `split_open()` fork it. On the card (`known.inc`, `storage.*`; host tests `copies`, `keeper`): `SONGS/SONG01`
@@ -23,6 +25,8 @@ tests on the device; replies to them are short and in simple French.
   The song keeps a difference only (simon), never written in the morceau: `chain::Tracks` (`AUTOS.BIN`; owners 0-6 the tracks, 7 GLOBAL, 5 lanes each, 128 points over the
   place, its FOIS included), `chain::Aim` (which setting, how it adds: per cent, clamped, or a choice put in its place), read in the engine by `Groove::song_lines` (into `col_`, or
   `song_v_` for what is read with the notes: `line_value`). A line belongs to its place: moved with it, not copied. Live (`chain::Live`), it lasts as long as the same morceau.
+  F7 on that page: a line's five along the places; held (`song_lines_`): one place's, 8 lines, then one line's rows, the last the cuts or TEMPO (`kSongExtra`); VALUE draws (`song_draw_turn`).
+  The pads play a track over the song, never kept: the TRK held last (`song_pads`; simon, 26 Dec).
 - `app/kit.inc` (included in app.cpp): the user's own drum sounds (simon, 25 Dec). F8 on TRK 1: tabs INSTRU, SON, ETIRER (`pencil_page_` 0, 2, 1), SON's four (`kDrumFour`);
   IMPORTER UN KIT under the lists: `app/kits.*` reads the folders of `KITS` a little each `step()`, stopped only (host test `kits`), 2.5 s at most. Whatever gives a pad another sound calls
   `drum_whole` (DEBUT, FIN back). DEBUT, FIN: strip lanes `Groove::kDrumCut` (`cut_target`), one drum's, never an A-D of the base screen. Every SYNTHESE knob acts on a recorded sound too

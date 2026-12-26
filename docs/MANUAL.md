@@ -604,7 +604,7 @@ On the `GLOBAL` line, `VALUE` sets how far **all the automations** move, the son
 
 ### The AUTOMATIONS screen (`F7` held)
 
-**What moves in this song?** Hold `F7`, from any screen (except a set and the simple mode): a line per track and one for `GLOBAL`, with how many settings move and the curve of one of them. `F7` again closes it.
+**What moves in this song?** Hold `F7`, from any screen (except the simple mode; in a set, they are [its own](#the-sets-automations)): a line per track and one for `GLOBAL`, with how many settings move and the curve of one of them. `F7` again closes it.
 
 ![AUTOMATIONS: the 8 lines and their curves; then the bass's settings, one by one](img/en/automations.png)
 
@@ -680,6 +680,7 @@ While it plays, the screen shows the tracks and what the knobs set:
 | `VALUE` | the volume of the whole set |
 | `TRK` held + `A` to `D` | that track's 4 settings |
 | `TRK` held + `VALUE` | its volume |
+| `TRK` held + a pad | play that track over the set, even when cut; then the pads alone (a line under its icon) |
 | `REC` | records all of it in the set; `REC` again: done |
 
 **The set keeps a difference only**, never the song's setting. The screen says both: `BRIGHT +20 = 84`, 20 more than the song, so 84. Volumes are in per cent, 100 %: as in the song. A setting that is a choice (the arpeggio, for one) is replaced.
@@ -715,6 +716,18 @@ The two songs never play at the same time (the unit could not keep up): at the c
 - **Erasing**: `CLR` removes the line of the last knob turned at that place (`CLR` + a knob: its own; `CLR` held: the 5 shown).
 - **The tempo**: `FUNC` + `VALUE`, from -60 to +60 BPM around the song's tempo.
 
+**`F7` held**: the automations of one place alone, as a song's [AUTOMATIONS screen](#the-automations-screen-f7-held). `F7` again closes it.
+
+![The automations of a place: its 8 lines; then the bass's, one by one](img/en/set-lines.png)
+
+| Gesture | Effect |
+| --- | --- |
+| `▲ / ▼`, or `TRK` | choose a line: a track, or `GLOBAL` |
+| `◀ / ▶` | the place before, the next one |
+| `OK` | open the line: `A` to `D`, the volume, and `MUTE` (a track) or `TEMPO` (`GLOBAL`); `OK` again: back |
+| `REC` + `PLAY`, then `VALUE` | draw the curve chosen with `▲ / ▼` again, where the set is playing; let go, the curve already there goes on. `MUTE`: left cuts the track, right gives it back |
+| `CLR` | remove the line, or the open curve, chosen; held: everything shown |
+
 The automations belong to the place: they follow it when one is added or removed before it. The song's own go on under them. What is set on a STEP or a pad held, and the MIDI channels, have no line in the set.
 
 **What comes next**: this is the top layer. The set and its songs are kept on the SD card, in the next chapter.
@@ -738,6 +751,7 @@ The automations belong to the place: they follow it when one is added or removed
 - **A drawing**: `VALUE` turned on a song, or pads 4 to 8 of the keyboard: star, heart, flame, bolt, robot, or none. What they mean is up to you.
 - A full copy takes the name with a number (`DEPART`, then `DEPART2`); deleting a song also removes its name and its drawing.
 - **Copying**: `FUNC + ▲` copies the chosen song, `FUNC + ▼` pastes it in the chosen place, asking what: `◀` the **NOTES**, `▶` the **SETTINGS** (sounds, effects, mix), `▼` **ALL** (a place already taken asks you to press again). `FUNC + ◀ / ▶`, or `FUNC` and the 2 keys under the screen, duplicate the song in the place next to it. While the music plays, the copy is the song as it is when you paste; it is written at `STOP` (`COPY TO 21 AT STOP`): no other copy until then, and don't switch off before.
+- **Taking up one of the child's songs**: after the fourth bank, `▶` shows `CHILD`, the 32 songs of the [simple mode](#simple-mode-for-a-child). `OK` or a `STEP` makes a copy of one in your first free place and opens it (`COPY TO 7`); `FUNC + ▲`, then `FUNC + ▼` on one of your places, puts it where you want. The original doesn't change and stays the child's; nothing goes from your songs to theirs. The copy sounds the same, at the same tempo. Its 16 steps, which are 2 bars, become 2 bars of 16 steps: a note every 2 steps, with free steps between them to add more.
 
 ### Exporting to a computer
 
@@ -780,7 +794,7 @@ For Ableton or other software: `REC` on a song, then `OK`. The app puts one WAV 
 
 ## Simple mode, for a child
 
-**What about playing with nothing to break?** With the music stopped, hold `F4`: EasyDAW goes into `SIMPLE MODE`. It is the same app, with the same tracks, the same names and the same gestures, but fewer things: each button does one thing and there are no settings menus. The child has 32 songs of their own, apart from yours, and can't open yours. Everything saves by itself, once stopped.
+**What about playing with nothing to break?** With the music stopped, hold `F4`: EasyDAW goes into `SIMPLE MODE`. It is the same app, with the same tracks, the same names and the same gestures, but fewer things: each button does one thing and there are no settings menus. The child has 32 songs of their own, apart from yours, and can't open yours. You can [open a copy of theirs](#naming-and-copying). Everything saves by itself, once stopped.
 
 ![A track in simple mode: the grid, and the 4 knobs as pictures](img/en/child-track.png) ![Its songs, as cards](img/en/child-songs.png) ![Its set: one song in each place](img/en/child-set.png)
 
@@ -831,7 +845,7 @@ The built-in microphone only works with headphones plugged in; without them the 
 - **Copying, to make a variation**: `FUNC` + `▲` copies the open song, a `STEP` chooses an empty place, `FUNC` + `▼` pastes. `FUNC` + `▶` does it all at once, onto the next empty place. A copy never goes over another song.
 - **Deleting**: with the music stopped, `CLR`, then `OK` to the question. The open song goes; the copies a set plays stay. `FUNC` doesn't bring it back.
 - **Their 4 sets**: `F4`, then the key under `SET`. `VALUE` shows the 4, `STEP 1` to `4` opens one. A `STEP` key chooses a place, `A` puts a song in it, `B` says how many times it plays (1 to 4). `PLAY` plays the set from the chosen place. `CLR` takes the place out.
-- **While it plays**: `TRK` cuts a track and brings it back, `A` to `D` change the whole sound, `TRK` held + `A` to `D` or `VALUE` change that track. Nothing is recorded: everything is back at the next song, and at `STOP`.
+- **While it plays**: `TRK` cuts a track and brings it back, `A` to `D` change the whole sound, `TRK` held + `A` to `D` or `VALUE` change that track, `TRK` held + a pad plays it (then the pads alone). Nothing is recorded: everything is back at the next song, and at `STOP`.
 - **The set plays copies**: their songs do not change. `OK` opens a place's copy: at the top, `S3` reminds them that this is the 3rd place of the set.
 
 ---
@@ -855,7 +869,7 @@ While you press, the screen reminds you what `CLR` does here; afterwards, a box 
 | **`GLOBAL`** (the `GLOBAL` line; on a track's line: the same, for that track) | the last knob turned, to its default (the depth: 100 %) | the 4 settings shown, to their defaults |
 | **`AUTOMATIONS`** (`F7` held) | the chosen line or setting | all 8 lines, or the whole line open |
 | **The track, in `F8`** (list of instruments, of kits, page of a recording) | drums: takes your sounds off; `LOOPER`: empties the chosen loop (after a question) | **the whole track to its defaults**: MIDI, SYNTH, TRACK, volume, automations. The question says what goes; the notes, the instrument and the recordings stay |
-| **`SET`** (`F4`) | removes the place; passage window and `F7`: the last knob turned | clears the set (the songs are kept); passage window: that whole passage to its default; `F7`: the 5 automations shown, at that place |
+| **`SET`** (`F4`) | removes the place; passage window and `F7`: the last knob turned | clears the set (the songs are kept); passage window: that whole passage to its default; `F7`: the automations shown, at that place |
 | **Lists** (songs, sounds, recordings) | deletes what is chosen, after a question | the same |
 
 **With a thing**:

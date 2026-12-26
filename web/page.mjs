@@ -21,7 +21,7 @@ const FKEYS = [
   [19, "ShiftLeft", 231, 397, "", "FUNC", ["Tenue avec une autre touche : son raccourci. Au clavier, garde Maj.", "Held with another key: its shortcut. On the keyboard, keep Shift down."]],
   [26, "Semicolon", 313, 397, "rec", "REC", ["Enregistre les pads et les boutons pendant la lecture.", "Records the pads and knobs while it plays."]],
   [20, "KeyO", 395, 397, "list", ["AIDE", "HELP"], ["F3. L'aide en haut de l'écran. Reste appuyé : le manuel.", "F3. Help at the top of the screen. Keep it pressed: the manual."]],
-  [27, "KeyP", 477, 397, "home", ["MORCEAUX", "SONGS"], ["F4. Les morceaux ; encore pour revenir.", "F4. The songs; again to go back."]],
+  [27, "KeyP", 477, 397, "home", ["MORCEAUX", "SONGS"], ["F4. Les morceaux ; encore pour revenir. Reste appuyé, musique arrêtée : le mode simple, pour un enfant (FUNC + cette touche, 3 secondes : en sortir).", "F4. The songs; again to go back. Keep it pressed, music stopped: the simple mode, for a child (FUNC + this key for 3 seconds: leave it)."]],
   [22, "Space", 231, 455, "play", "PLAY", ["Lancer la musique.", "Start the music."]],
   [29, "Space", 313, 455, "stop", "STOP", ["Arrêter la musique.", "Stop the music."]],
   [21, "KeyK", 395, 455, "mixer", "GLOBAL", ["F7. Tout le morceau et ses effets ; encore pour revenir. Reste appuyé : les automations de toutes les pistes.", "F7. The whole song and its effects; again to go back. Keep it pressed: every track's automations."]],

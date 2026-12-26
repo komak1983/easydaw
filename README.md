@@ -20,6 +20,7 @@ A groovebox that is **simple to start and deep to explore**, for the **Sonicware
 - **7 tracks**: drums, three instruments (bass, piano, pad... your choice), and three tracks for recorded sounds, including an 8-track looper.
 - **A 16-step sequencer**, with up to 4 blocks per song (a block is a group of 1 to 4 bars).
 - **Effects** on every track, **MIDI** in and out, **64 songs** on the card.
+- **Sets**: songs follow each other without a gap, each coming in and going out its own way, with the set's own automations.
 - **A simple mode** for a child, with 32 songs of their own.
 - **Made for the stage**: during playback nothing is written to the card, unless you are recording straight to it; everything is saved at `STOP` or when you change songs.
 
@@ -116,7 +117,7 @@ With the music stopped, **hold `F4`**: the app becomes very simple. Each button 
 - **Knobs A, B, C, D**: most of the time, **pressing** a knob opens a group of 4 settings, turned with the 4 knobs; `OK` leaves it. **Hold** a knob to put its setting back to its default. Outside the groups, the 4 knobs already have a useful setting each; to change one, turn a setting in a menu, then press `FUNC + A` (or B, C, D).
 - **`VALUE`**: turned, the track's volume; pressed, its mix. In `GLOBAL`, `▲ / ▼` choose a track or the song, `◀ / ▶` the length of its automations' loop (from 1/2 to 16 bars); on the `GLOBAL` line, `VALUE` sets the depth of all the automations. While recording, its ring beats time: **white** on the first beat of the block, **yellow** on the first beat of the other bars (blue on tracks 2 and 3), the track's colour on the other beats.
 - **Tempo**: hold `FUNC` and tap `PLAY` in time.
-- **Keeping a sound recorded from the microphone**: during playback it waits in memory (`SAVED AT STOP`). Press `STOP` and wait 2 or 3 seconds before switching off.
+- **Keeping a sound recorded from the microphone**: during playback it waits in memory (`SAVED AT STOP`). Press `STOP` and wait for `STOP: SONG SAVED` before switching off (a few seconds, up to 12 after a `DUB`).
 - **`STEP` held**: edit that note alone (velocity, length, pitch...). Turning `A-D` without pressing raises or lowers the setting assigned to that knob, for that note only.
 - **`CLR`** clears only what the screen shows: once = what is chosen, held = the whole screen (after a question), with a knob, a `STEP` or a pad = that alone. **`FUNC + CLR`** undoes, **`FUNC + OK`** redoes.
 - **`FUNC`** is for shortcuts: `FUNC + ▲` copies, `FUNC + ▼` pastes, everywhere.

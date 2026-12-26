@@ -20,6 +20,7 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 - **7 pistes** : une batterie, trois instruments (basse, piano, nappe... au choix), et trois pistes pour les sons enregistrés, dont un looper de 8 pistes.
 - **Un séquenceur** de 16 pas, jusqu'à 4 blocs par morceau (un bloc est un groupe de 1 à 4 mesures).
 - **Des effets** sur chaque piste, du **MIDI** en entrée et en sortie, **64 morceaux** sur la carte.
+- **Des songs** : les morceaux se suivent sans trou, avec leurs entrées, leurs sorties et leurs propres automations.
 - **Un mode simple** pour un enfant, avec ses 32 morceaux à lui.
 - **Pensée pour la scène** : pendant la lecture, rien ne s'écrit sur la carte, sauf si on enregistre directement dessus ; tout est gardé au `STOP` ou quand on change de morceau.
 
@@ -116,7 +117,7 @@ Musique arrêtée, **tenir `F4`** : l'appli devient toute simple. Un bouton n'a 
 - **Les boutons A, B, C, D** : la plupart du temps, **appuyer** sur un bouton ouvre un sous-menu de 4 réglages, qu'on tourne sur les 4 boutons ; `OK` en sort. **Tenir** un bouton remet son réglage par défaut. Hors des groupes, les 4 boutons ont déjà chacun un réglage utile ; pour en changer un, tourner un réglage dans un menu, puis `FUNC + A` (ou B, C, D).
 - **`VALUE`** : tourné, le volume de la piste ; appuyé, son mix. Dans `GLOBAL`, `▲ / ▼` choisit une piste ou le morceau, `◀ / ▶` la longueur de la boucle de ses automations (de 1/2 à 16 mesures) ; sur la ligne `GLOBAL`, `VALUE` règle l'amplitude de toutes les automations. Pendant l'enregistrement, son anneau bat la mesure : **blanc** sur le 1 du bloc, **jaune** sur le 1 des autres mesures (bleu sur les pistes 2 et 3), la couleur de la piste sur les autres temps.
 - **Le tempo** : `FUNC` tenu, taper `PLAY` en rythme.
-- **Garder un son enregistré au micro** : pendant la lecture, il attend en mémoire (`GARDE AU STOP`). Appuyer sur `STOP` et attendre 2 ou 3 secondes avant d'éteindre.
+- **Garder un son enregistré au micro** : pendant la lecture, il attend en mémoire (`GARDE AU STOP`). Appuyer sur `STOP` et attendre `STOP: MORCEAU SAUVE` avant d'éteindre (quelques secondes, jusqu'à 12 après un `DUB`).
 - **`STEP` tenu** : on règle cette note seule (force, durée, hauteur...). En tournant `A-D` sans appuyer, le réglage mis sur ce bouton monte ou descend pour cette note seulement.
 - **`CLR`** n'efface que ce que l'écran montre : une fois = ce qui est choisi, tenu = tout l'écran (après une question), avec un bouton, un `STEP` ou un pad = lui seul. **`FUNC + CLR`** annule, **`FUNC + OK`** refait.
 - **`FUNC`** sert aux raccourcis : `FUNC + ▲` copie, `FUNC + ▼` colle, partout.

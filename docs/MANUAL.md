@@ -190,7 +190,7 @@ Touching the track's `TRK` again opens its menus, MIDI first. Nothing here chang
 
 - **Drums**: `▲ / ▼` change the whole kit. Touch a pad: the list of all the sounds for that pad in all the kits, `◀ / ▶` from one family to the next; the sound changes at once. Under the list, `IMPORT A KIT`; beside it, the `SOUND` tab (see [Your own drum sounds](#your-own-drum-sounds)).
 - **TRK 2-4**: the list of all the instruments; `▲ / ▼` one by one, `◀ / ▶` from one family to the next, `OK` picks, `OK` again opens its settings (as on a drum sound). **To listen before picking**: keep a pad held while you change with `▲ / ▼` or `◀ / ▶`; the pad plays again with each instrument, whether the music is running or not, and all the pads play it. `OK` takes it; leaving the page without `OK` gives you back the instrument you had, with its settings. Knobs A-D set its `SYNTH` there.
-- **Voices**: touching a pad shows its sound: A `VOLUME`, B `START`, C `END`, D `PITCH`; SPLIT: `◀ / ▶` choose a cut.
+- **Voices**: touching a pad shows its sound: A `VOLUME`, B `START`, C `END`, D `PITCH`; SPLIT: `◀ / ▶` choose a cut. `PITCH` corrects the sound by up to 4 semitones down or up, more finely near the middle.
 - **`F8` held**: the song's recorded sounds: `▲ / ▼` choose (when stopped, you hear it), `OK` opens its settings, `CLR` deletes it (after a question).
 
 **Tracks 2, 3 and 4 are interchangeable**: each can take any instrument. Changing instruments keeps the track's notes and effects; the instrument's own settings (`SYNTH` menu) start again as it was made.

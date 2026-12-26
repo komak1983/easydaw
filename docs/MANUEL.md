@@ -190,7 +190,7 @@ Toucher encore le `TRK` de la piste ouvre ses menus, MIDI d'abord. Rien ici ne c
 
 - **Batterie** : `▲ / ▼` change tout le kit. Toucher un pad : la liste de tous les sons de ce pad dans tous les kits, `◀ / ▶` d'une famille à l'autre ; le son change tout de suite. Sous la liste, `IMPORTER UN KIT` ; à côté, l'onglet `SON` (voir [Tes sons de batterie](#tes-sons-de-batterie)).
 - **TRK 2-4** : la liste de tous les instruments ; `▲ / ▼` un par un, `◀ / ▶` d'une famille à l'autre, `OK` choisit, `OK` encore ouvre ses réglages (comme sur un son de batterie). **Pour écouter avant de choisir** : garder un pad tenu pendant qu'on change avec `▲ / ▼` ou `◀ / ▶` ; le pad rejoue avec chaque instrument, musique en route ou non, et tous les pads le jouent. `OK` le prend ; quitter la page sans `OK` rend l'instrument d'avant, avec ses réglages. Les boutons A-D y règlent la `SYNTHESE`.
-- **Voix** : toucher un pad montre son son : A `VOLUME`, B `DEBUT`, C `FIN`, D `HAUTEUR` ; SPLIT : `◀ / ▶` choisit une coupe.
+- **Voix** : toucher un pad montre son son : A `VOLUME`, B `DEBUT`, C `FIN`, D `HAUTEUR` ; SPLIT : `◀ / ▶` choisit une coupe. `HAUTEUR` corrige le son jusqu'à 2 tons (4 demi-tons) vers le bas ou vers le haut, plus finement près du milieu.
 - **`F8` tenu** : les sons enregistrés du morceau : `▲ / ▼` choisir (musique arrêtée, on l'entend), `OK` ouvre ses réglages, `CLR` supprimer (après une question).
 
 **Les pistes 2, 3 et 4 sont interchangeables** : chacune peut prendre n'importe quel instrument. Changer d'instrument garde les notes et les effets de la piste ; les réglages de l'instrument (menu `SYNTHESE`) repartent comme il est fait.

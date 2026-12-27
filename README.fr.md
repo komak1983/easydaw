@@ -1,6 +1,7 @@
 # EasyDAW
 
 [English](README.md) | **Français**
+
 https://ko-fi.com/komakzik
 
 > **[Notes pour les développeurs](#pour-les-développeurs)** : nos trouvailles pour faire tourner une app vite et bien sur la SmplTrek / Enaga. / *[Notes for developers](docs/DEVELOPERS.md): what we learned making an app run fast and well on the SmplTrek / Enaga.*

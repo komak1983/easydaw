@@ -6793,8 +6793,8 @@ public:
         draw_screen(canvas);
         render_pending();
         if (!macros_here()) bank_ = -1;
-        if (menu_drum_ && mode_ != kHelp && (bank_ < 0 || track_ != kDrums)) menu_drum_ = false;   // (the menu left: the kit first, next time)
         else if (bank_ >= 0 && !song_owner() && no_group(bank_)) bank_ = 0, clr_bank_ = clr_bank_ == 2 ? 0 : clr_bank_;
+        if (menu_drum_ && mode_ != kHelp && (bank_ < 0 || track_ != kDrums)) menu_drum_ = false;   // (the menu left: the kit first, next time)
         if (!opening() && bank_shown() && shown_bank() != kStepBank) draw_bank(canvas);   // (a STEP held: the grid stays, draw_step_editor)
         if (thin_ && !opening() && mode_ != kHelp && !on_chain() && !(simple() && (mode_ != kSampling || simple_split())) && ((bank_shown() && shown_bank() != kStepBank) || (mode_ != kPlaying && mode_ != kOverview))) lift_screen(canvas);
         if (!opening()) draw_way_out(canvas);

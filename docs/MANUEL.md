@@ -461,7 +461,7 @@ Lâcher le `STEP` : fini. `CLR` pendant qu'on le tient (ou l'inverse) efface les
 
 ### Toute la piste, ou un seul son
 
-- **Batterie** : la même règle dans tous les menus et sur A-D : un `STEP` tenu = ce pas, un **pad tenu** = ce son seulement, rien de tenu = tout le kit (par-dessus ce que chaque son a de propre). En haut de l'écran, le nom du son quand on règle un son seul, celui du kit quand on règle toute la batterie. Dans le crayon (`F8`), toucher un pad choisit son son.
+- **Batterie** : la même règle dans tous les menus et sur A-D : un `STEP` tenu = ce pas, un **pad tenu** = ce son seulement, rien de tenu = tout le kit (par-dessus ce que chaque son a de propre). En haut de l'écran, le nom du son quand on règle un son seul, celui du kit quand on règle toute la batterie. Dans un menu ouvert (A-D), toucher un pad choisit son son et il **reste choisi** une fois lâché : on peut le rejouer autant qu'on veut pendant qu'on le règle ; un autre pad passe à l'autre son, `TRK 1` revient à tout le kit, et le menu se rouvre toujours sur le kit. Dans le crayon (`F8`), pareil.
 - **KEY** : tournés sans pad, `DEBUT` et `FIN` bougent sur tous les pads à la fois et chacun garde son décalage ; `ENVERS` met tous les pads pareil.
 - Les autres réglages (`UNISSON`, `TREMOLO`, `SCRATCH`, tous ceux de `PISTE`) valent pour toute la piste. Si tu en tournes un avec un pad tenu, l'écran le dit : `TOUTE LA PISTE`.
 

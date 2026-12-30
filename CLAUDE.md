@@ -169,6 +169,7 @@ tests on the device; replies to them are short and in simple French.
   `note_movement`/`record_note`), kept in `Pattern::page_mv_`; the page shown is `octave(track)` (`shown_page()` in app.cpp). What copies or moves steps
   takes the pages along (`copy_pages`). The bass and KEY show pages too (`by_pages`; simon, 26 Dec), but keep one note a step of a line, its octave in its HAUTEUR: the screen and the hands go through
   `shown_pages`, `shown_on`, `shown_note`, `record_shown`, `set_shown`, `move_shown`, the sound never does; a pitch turned past an octave: `follow_note`. A voice is found by line and page (`voice_for`), no longer one per line; the caps on notes are unchanged.
+  Another engine on a track (`set_kind`, a try, undo): `turn_notes` takes every block's notes from one way to the other, in their octaves (simon, 28 Dec); what a bass can't say waits in the pages (`set_step` drops it).
 - VARIATION (MIDI B: FANTOMES TROUS HASARD HUMAIN; HUMAIN also ARPEGE's D): the sequencer's own hand on the steps (`play_steps`: `ghost_rows`, `left_out`,
   `other_row`, `start_varied`), never the pads'; at 0 no dice is thrown. The drums: a pad held, its own (`kDrumVary`, `drum_vary`, the kit's added; read off the
   pattern at its notes, not in `col_`), its HASARD a `shade_` (pitch, TIMBRE); the kit's HASARD only among `drum_used` ones (simon: never a sound the beat does without). Its lanes come after all the strip's others (`kGhost`...; `widen_strip`, `widen_blocks`

@@ -2241,7 +2241,9 @@ bool Groove::load_from(Song &song, int *tempo, int block) {
     set_echo_time(song.echo_time ? song.echo_time : kEchoTimeStart);
     for (int t = 0; t < kTrackCount; t++) {           // each free track's engine first (its own if not said)
         const int k = song.kinds[t] ? int(song.kinds[t]) - 1 : t;
-        kind_[t] = uint8_t(melodic_slot(t) >= 0 && melodic_slot(k) >= 0 ? k : t);
+        const int now = melodic_slot(t) >= 0 && melodic_slot(k) >= 0 ? k : t;
+        if (block >= 0) turn_blocks(t, kind(t), now, block, true);   // (undo: this block as it was, the others' notes follow the instrument)
+        kind_[t] = uint8_t(now);
     }
     for (int t = 0; t < kTrackCount; t++) set_instrument(t, song.instruments[t]);
     for (int r = 0; r < kRows; r++)                    // a pad's own drum, if chosen
@@ -2405,6 +2407,7 @@ void Groove::try_instrument(Tried *was, int track, int k, int instrument) {
         tried_values(was, true);
     }
     hush_instrument(track);
+    turn_blocks(track, kind(track), k, -1, false);     // (its notes in their octaves; try_back turns them back)
     kind_[track] = uint8_t(k);
     set_instrument(track, instrument);
     for (int r = 0; r < kRows; r++)
@@ -2419,6 +2422,7 @@ void Groove::try_instrument(Tried *was, int track, int k, int instrument) {
 void Groove::try_back(Tried *was) {
     if (was->track < 0) return;
     hush_instrument(was->track);
+    turn_blocks(was->track, kind(was->track), was->kind, -1, false);
     kind_[was->track] = was->kind;
     set_instrument(was->track, was->instrument);
     tried_values(was, false);
@@ -2434,27 +2438,95 @@ void Groove::tried_values(Tried *was, bool keep) {
     for (int w = 0; w < kMixCount; w++) { if (keep) was->mix[w] = int8_t(mix(t, w)); else set_mix(t, w, was->mix[w]); }
 }
 
+// A free track's notes from one engine to another, in their octaves (simon, 28 Dec: they all came back to the main one). The pad and
+// the piano keep an octave as a page, the bass in the note's HAUTEUR. A bass has one note a step of a line: the nearest to the line's
+// own octave; what it can't say (the others, a pitch past its 2 octaves) stays in the pages, unheard, and is there again on a pad or a
+// piano if the note hasn't changed meanwhile.
+namespace {
+int near_page(int mask) {
+    for (int d = 0; d <= kPageMax; d++) for (int q : {-d, d}) if (mask >> (q + kPageMax) & 1) return q;
+    return 0;
+}
+int within_bass(int v) {
+    while (v > kParamMax[kPitch]) v -= 12;
+    while (v < kParamMin[kPitch]) v += 12;
+    return v;
+}
+int plain_pitch(int m) { return m == kNoMovement ? 0 : is_octave_mark_v28(m) ? 12 * (m - kOctaveMarkV28) : pitch_plain(m); }
+}
+void Groove::turn_notes(Pattern &p, int track, bool pages) {
+    const int m = melodic_slot(track);
+    constexpr int kOwn[3] = {kPitch, kLength, kVelocity};
+    for (int r = 0; r < kRows; r++)
+        for (int st = 0; st < kMaxSteps; st++) {
+            auto &own = p.movement_[track][r];
+            auto &page = p.page_mv_[m][r];
+            const bool on = (p.rows_[track][r][st / kSteps] >> (st % kSteps)) & 1u;
+            const int kept = page[0][st], mask = kept > 0 && kept < (1 << kNotePages) ? kept : 1 << kPageMax, q = near_page(mask);
+            const int whole = 12 * q + plain_pitch(q ? page[page_lane(q, kPitch)][st] : own[kPitch][st]), heard = within_bass(whole);
+            if (!pages) {
+                if (!on) { page[0][st] = int8_t(kNoMovement); continue; }
+                const bool keeps = mask != 1 << (q + kPageMax) || heard != whole || heard / 12 != q;
+                if (q || heard != whole) own[kPitch][st] = int8_t(heard == 0 ? kNoMovement : heard);
+                if (q) for (int k : {int(kLength), int(kVelocity)}) own[k][st] = int8_t(page[page_lane(q, k)][st]);
+                if (q && !keeps) for (int k : kOwn) page[page_lane(q, k)][st] = int8_t(kNoMovement);
+                page[0][st] = int8_t(keeps ? mask : kNoMovement);
+                continue;
+            }
+            const int now = plain_pitch(own[kPitch][st]);
+            if (on && kept == mask && heard == now) {  // (as the bass was given it: all its octaves back)
+                if (q) for (int k : {int(kLength), int(kVelocity)}) page[page_lane(q, k)][st] = int8_t(own[k][st]);
+                if (q) for (int k : kOwn) own[k][st] = int8_t(kNoMovement);
+                if (mask == 1 << kPageMax) page[0][st] = int8_t(kNoMovement);
+                continue;
+            }
+            for (int l = 0; l < kPageLanes; l++) page[l][st] = int8_t(kNoMovement);
+            const int to = now / 12, rest = now - 12 * to;
+            if (!on || to == 0) continue;
+            page[0][st] = int8_t(1 << (to + kPageMax));
+            page[page_lane(to, kPitch)][st] = int8_t(rest == 0 ? kNoMovement : rest);
+            for (int k : {int(kLength), int(kVelocity)}) page[page_lane(to, k)][st] = int8_t(own[k][st]);
+            for (int k : kOwn) own[k][st] = int8_t(kNoMovement);
+        }
+}
+// Every block's but `except` (-1: none): the octaves; `lengths`, the notes as long, told the new instrument's way.
+void Groove::turn_blocks(int track, int was, int k, int except, bool lengths) {
+    const int m = melodic_slot(track);
+    if (was == k || m < 0) return;
+    const bool from = was != kBass, to = k != kBass;
+    if (!lengths && from == to) return;
+    for (int b = 0; b < kBlocks; b++) {
+        if (b == except || (!mem_ && b != live_)) continue;
+        Pattern &p = *pattern_of(b);
+        const auto same = [&](volatile int8_t &v) { if (v != kNoMovement) v = int8_t(easydaw::note_code(k, note_quarters(was, v))); };
+        for (int r = 0; r < kRows && lengths; r++)
+            for (int st = 0; st < kMaxSteps; st++) {
+                same(p.movement_[track][r][kLength][st]);
+                for (int q = -kPageMax; q <= kPageMax; q++) if (q != 0) same(p.page_mv_[m][r][page_lane(q, kLength)][st]);
+            }
+        if (from != to) turn_notes(p, track, to);
+        rest();
+    }
+    if (lengths) serial_ = serial_ + 1;                // (the blocks' file with it; an instrument only tried is put back)
+    col_changed();
+}
+
 void Groove::set_kind(int track, int k) {
     const int m = melodic_slot(track);
     if (m < 0 || melodic_slot(k) < 0) return;
     hush_instrument(track);
-    const int was = kind(track);
-    for (int b = 0; b < kBlocks && was != k; b++) {    // (the other blocks' notes: as long, told the new instrument's way)
-        if (b == live_) continue;
-        const auto same = [&](volatile int8_t &v) { if (v != kNoMovement) v = int8_t(easydaw::note_code(k, note_quarters(was, v))); };
-        for (int r = 0; r < kRows; r++)
-            for (int st = 0; st < kMaxSteps; st++) {
-                same(slot(b)->movement_[track][r][kLength][st]);
-                for (int q = -kPageMax; q <= kPageMax; q++) if (q != 0) same(slot(b)->page_mv_[m][r][page_lane(q, kLength)][st]);
-            }
-    }
+    turn_blocks(track, kind(track), k, -1, true);
     kind_[track] = uint8_t(k);
     for (int r = 0; r < kRows; r++)                    // that engine's settings as made; the notes stay
         for (int p = 0; p < kParamCount; p++) {
             param_[track][r][p] = int8_t(kParamStart[k][p]);
-            for (int st = 0; st < kMaxSteps; st++) pat_->movement_[track][r][p][st] = int8_t(kNoMovement);
+            for (int st = 0; st < kMaxSteps; st++)
+                if (p != kPitch || !step(track, r, st)) pat_->movement_[track][r][p][st] = int8_t(kNoMovement);   // (a note's pitch is the note)
         }
-    for (int r = 0; r < kRows; r++) clear_pages(track, r);
+    for (int r = 0; r < kRows; r++)
+        for (int q = -kPageMax; q <= kPageMax; q++)
+            for (int st = 0; st < kMaxSteps && q; st++)
+                for (int p : {int(kLength), int(kVelocity)}) pat_->page_mv_[m][r][page_lane(q, p)][st] = int8_t(kNoMovement);
     for (int q = 0; q < kSoundSettings; q++) sound_[track][q] = int8_t(kSoundStart[k][q]);
     for (int q = 0; q < kMelodicSynth; q++) {
         if (q >= kSoundSettings) set_synth(track, 0, q, 0);
@@ -2965,7 +3037,7 @@ void Groove::set_step(int track, int row, int step, bool on) {
     if (step < 0 || step >= kMaxSteps) return;
     const int bar = step / kSteps;
     const uint16_t bit = uint16_t(1u << (step % kSteps));
-    if (paged(track) && !(on && this->step(track, row, step))) pat_->page_mv_[page_slot(track)][row][0][step] = int8_t(kNoMovement);   // (page 0 alone)
+    if (melodic_slot(track) >= 0 && !(on && this->step(track, row, step))) pat_->page_mv_[page_slot(track)][row][0][step] = int8_t(kNoMovement);   // (page 0 alone)
     if (on && kind(track) == kBass)                     // one bass note on a step
         for (int r = 0; r < kRows; r++)
             if (r != row) pat_->rows_[track][r][bar] = uint16_t(pat_->rows_[track][r][bar] & ~bit);

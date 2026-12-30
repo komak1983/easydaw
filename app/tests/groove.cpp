@@ -647,6 +647,69 @@ void every_check(Checks &t) {
             t.check("taken off from its page only", kept && !g.step(tr, 1, 4));
         }
 
+        // Another instrument on the track (simon, 28 Dec: every note came back to the main octave): the notes stay in theirs, in every block.
+        {
+            Groove h;
+            h.init();
+            const auto melody = [&] {
+                h.set_note(kPiano, 0, 0, 0, true);
+                h.set_note(kPiano, 1, 4, 1, true), h.record_note(kPiano, 1, kPitch, 4, 1, 3), h.record_note(kPiano, 1, kLength, 4, 1, 9);
+                h.set_note(kPiano, 2, 8, -2, true);
+                h.set_note(kPiano, 3, 12, -1, true), h.set_note(kPiano, 3, 12, 1, true);   // (doubled)
+                h.set_note(kPiano, 4, 14, 2, true), h.record_note(kPiano, 4, kPitch, 14, 2, 3);   // (past the bass's 2 octaves)
+            };
+            const auto there = [&](const char *what) {
+                t.check(what, h.note_pages(kPiano, 0, 0) == 4u && h.note_pages(kPiano, 1, 4) == 8u && h.note_movement(kPiano, 1, kPitch, 4, 1) == 3 && h.note_pages(kPiano, 2, 8) == 1u &&
+                        h.note_pages(kPiano, 3, 12) == 10u && h.note_pages(kPiano, 4, 14) == 16u && h.note_movement(kPiano, 4, kPitch, 14, 2) == 3);
+            };
+            for (int tr = 0; tr < kTrackCount; tr++) h.clear_track(tr);
+            melody();
+            auto song = std::make_unique<Song>();
+            h.save_to(*song, 120);
+            Groove::Tried tried;
+            h.try_instrument(&tried, kPiano, kBass, 0);
+            t.check("tried as a bass: heard in its octave", h.pitch_movement(kPiano, 1, 4) == 15 && h.pitch_movement(kPiano, 2, 8) == -24);
+            h.try_instrument(&tried, kPiano, kPad, 0), h.try_instrument(&tried, kPiano, kBass, 1);
+            h.try_back(&tried);
+            auto after = std::make_unique<Song>();
+            h.save_to(*after, 120);
+            t.check("tried and put back: not a byte moved", __builtin_memcmp(song.get(), after.get(), sizeof(Song)) == 0);
+            h.set_kind(kPiano, kPad);
+            there("a piano's notes in their octaves on a pad");
+            h.set_kind(kPiano, kPiano);
+            there("and with another piano");
+            h.set_kind(kPiano, kBass);
+            t.check("on a bass too", h.shown_pages(kPiano, 0, 0) == 4u && h.shown_pages(kPiano, 1, 4) == 8u && h.pitch_movement(kPiano, 1, 4) == 15 && h.shown_pages(kPiano, 2, 8) == 1u &&
+                    h.shown_pages(kPiano, 3, 12) == 2u && h.pitch_movement(kPiano, 4, 14) == 15);
+            h.set_kind(kPiano, kPiano);
+            there("and back on a piano, the doubled one too");
+            h.set_kind(kPiano, kBass);
+            h.set_step(kPiano, 3, 12, false), h.set_step(kPiano, 3, 12, true), h.record_shown(kPiano, 3, kPitch, 12, -1, kNoMovement);
+            h.set_kind(kPiano, kPiano);
+            t.check("a note put again on the bass: alone", h.note_pages(kPiano, 3, 12) == 2u);
+            // The song's other blocks too, and with undo (load_from, one block): seen as the undo list reads them.
+            for (int r = 0; r < kRows; r++) h.clear_row(kPiano, r);
+            melody();
+            h.copy_block(0, 1);
+            auto first = std::make_unique<Song>(), other = std::make_unique<Song>();
+            h.save_to(*first, 120);
+            const auto second = [&] { h.save_head(*other, 120, 1), h.save_movements(*other, kPiano, 1), h.save_pages(*other, melodic_slot(kPiano), 1); };
+            h.set_kind(kPiano, kBass), second();
+            t.check("another block's notes on a bass, in their octaves", other->movements[kPiano][1][kPitch][4] == 15 && other->movements[kPiano][2][kPitch][8] == -24);
+            int tempo = 0;
+            h.load_from(*first, &tempo, 0), second();
+            const int m = melodic_slot(kPiano);
+            t.check("undone: every block's back", h.kind(kPiano) == kPiano && other->pages[m][1][0][4] == 8 && other->pages[m][3][0][12] == 10 && other->movements[kPiano][1][kPitch][4] == kNoMovement);
+            there("and the block undone");
+
+            // A bass's own melody, on a pad and back.
+            h.set_step(kBass, 2, 4, true), h.record_movement(kBass, 2, kPitch, 4, -14);
+            h.set_kind(kBass, kPad);
+            t.check("a bass's notes on a pad", h.note_pages(kBass, 2, 4) == 2u && h.note_movement(kBass, 2, kPitch, 4, -1) == -2);
+            h.set_kind(kBass, kBass);
+            t.check("and back", h.pitch_movement(kBass, 2, 4) == -14);
+        }
+
         // Recorded live on a step still to come: that octave alone is left out once, the others of its line play.
         double heard[2] = {0.0, 0.0};
         for (int skip = 0; skip < 2; skip++) {

@@ -30,6 +30,7 @@ struct App : Takes::Host {
     uint32_t bar = 0, kept_frames = 0;
     std::vector<float> out;
     float (*sung)(double bar) = nullptr;                // what is sung at that place of the song, as heard
+    float leak = 0.0f;                                  // how much of what is heard the microphone takes in (headphones not far)
 
     void take_changes() override {}
     void take_lays(int row, uint32_t b, int n) override {   // (as EasyDaw::take_lays, without the other lines)
@@ -71,6 +72,7 @@ struct App : Takes::Host {
         while (double(frame) - kHeardLate < b * kBar) {
             float in[2 * kJobFrames], l[kJobFrames] = {}, r[kJobFrames] = {};
             for (uint32_t i = 0; i < kJobFrames; i++) in[2 * i] = in[2 * i + 1] = sung ? sung((double(frame + i) - kHeardLate) / kBar) : 0.0f;
+            if (leak > 0.0f && frame >= kJobFrames) for (uint32_t i = 0; i < 2 * kJobFrames; i++) in[i] += leak * out[frame - kJobFrames + i / 2];
             const double per = kTempo * double(ENAGA_CLOCK_PPQN) / 60.0 / 48000.0;
             const enaga::clock::State s = enaga::clock::state();
             rec.process(in, kJobFrames);
@@ -595,7 +597,71 @@ int main() {
         t.near("a held note untouched", least, 0.9 / std::sqrt(2.0), 0.03);
     }
     std::vector<float> a(100, 0.8f), b(100, 0.8f);
-    add_layer(a.data(), b.data(), 100, 1.0f, 1.0f, 1.0f);
-    t.check("two loud ones: never past 1", a[0] < 1.0f && a[0] > 0.85f);
+    Blend blend;
+    add_layer(a.data(), b.data(), 100, 1.0f, 1.0f, 1.0f, &blend);
+    t.near("two as loud as each other: as loud as one", a[99], 0.8, 0.01);
+    // Take after take over the same loop, it doesn't get louder (simon): nothing sung, the microphone hearing a little of the
+    // headphones; and the same phrase sung each time. The cassette on the bars, free, and the usual LOOPER's layers.
+    for (int kind = 0; kind < 6; kind++) {
+        static App apps[6];
+        App &x = apps[kind];
+        const bool sings = kind % 2 != 0, free = kind / 2 == 1, layers = kind / 2 == 2;
+        x.sung = tune;
+        x.leak = sings ? 0.0f : 0.05f;
+        x.start();
+        x.takes.listen(true);
+        if (!layers) x.g.set_tape(free ? Groove::kTapeFree : Groove::kTapeBars, 1);
+        Takes::Tape how = {1};
+        how.free = free, how.keep = 1.0f;
+        const auto take = [&](double from, bool over) {
+            x.to(from + 0.01);
+            if (layers) x.takes.start(0, over);
+            else x.takes.tape(0, how);
+            x.to(from + (layers && !over ? 0.9 : 0.99));
+            if (layers) x.takes.end();
+            else x.takes.tape_end(true);
+        };
+        const auto level = [&](double *top) {
+            const float *const l = x.g.loop_frames(0);
+            double e = 0;
+            *top = 0;
+            for (uint32_t i = 0; i < 96000; i++) e += double(l[i]) * l[i], *top = std::max(*top, std::fabs(double(l[i])));
+            return std::sqrt(e / 96000);
+        };
+        take(1.0, false);
+        x.sung = sings ? [](double b) { return tune(b - std::floor(b) + 1.0); } : quiet;
+        x.to(3.0);
+        double top, last;
+        const double first = level(&top);
+        for (int n = 0; n < 8; n++) take(3.0 + 2.0 * n, true), x.to(5.0 + 2.0 * n);
+        const double now = level(&last);
+        char what[100];
+        std::snprintf(what, sizeof what, "8 takes over it, %s, %s: %.3f to %.3f, top %.3f", layers ? "layers" : free ? "free" : "on the bars", sings ? "sung" : "nothing sung", first, now, last);
+        t.check(what, now < 1.06 * first && now > 0.7 * first && last < 0.92);
+        t.check("no click", jump(x, 2.0, 18.9) < 0.1);
+    }
+    {   // Three notes laid one over the other: all three there, as loud as each other or nearly.
+        static App x;
+        static double hz;
+        x.sung = [](double b) { return float(0.3 * std::sin(2.0 * M_PI * hz * b * 2.0)); };
+        x.start();
+        x.takes.listen(true);
+        x.g.set_tape(Groove::kTapeBars, 1);
+        Takes::Tape how = {1};
+        how.keep = 1.0f;
+        const double notes[3] = {262.0, 330.0, 392.0};
+        for (int n = 0; n < 3; n++) {
+            hz = notes[n];
+            x.to(1.01 + 2.0 * n);
+            x.takes.tape(0, how);
+            x.to(1.99 + 2.0 * n);
+            x.takes.tape_end(true);
+        }
+        x.sung = quiet;
+        x.to(9.0);
+        const double a1 = tone(x, 7.1, 7.9, 262.0), a2 = tone(x, 7.1, 7.9, 330.0), a3 = tone(x, 7.1, 7.9, 392.0);
+        std::printf("  a chord: %.3f %.3f %.3f\n", a1, a2, a3);
+        t.check("a chord, laid note by note", a1 > 0.45 * a3 && a2 > 0.45 * a3 && a1 > 0.1);
+    }
     return t.finish();
 }

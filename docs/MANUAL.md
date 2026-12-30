@@ -318,7 +318,7 @@ Less precise, more playful. `F8`, then the key under the `TAPE` tab. The usual L
 
 - A `MODE`: `ON BARS`, the loops go round on the bars; `FREE`, the tape's speed is in your hand. B `BARS`: 1, 2 or 4, the length of a new loop (a longer loop keeps its own).
 - **Holding a pad records** over what it had, without `REC`; let go, and it plays. Stopped, the music starts with the pad. A very short press, or silence, changes nothing. `FUNC + CLR`: undoes the take. `CLR`: empties the chosen pad's loop.
-- C `KEEP`: how much of the old sound stays under the new one. At 0 it is replaced, as on a cassette; fully up, the takes stack.
+- C `KEEP`: how much of the old sound stays under the new one. At 0 it is replaced, as on a cassette; fully up, the takes stack. The loop gets no louder for it: the new take goes in at the first one's level, and the whole stays as loud as the louder of the two.
 - D `SPEED` (in `FREE`): one notch = one semitone, two octaves each way; slow and low on the left, normal in the middle, fast and high on the right. One speed for the 8 pads, for playing and for recording: what is recorded slowly comes out higher at the normal speed. It changes at once, gliding like a motor, even during a take.
 - On the pads' screen, each line is a tape with its playhead. Knobs A-D: `FILTER`, `VIBRATO`, `KEEP`, and `SCRATCH` in `ON BARS` or `TAPE SPEED` in `FREE`. With `REC`, moves on these knobs are recorded.
 - In `FREE`, the loops no longer follow the tempo or the steps, and `SCRATCH` moves already recorded on the LOOPER fall silent; they come back in `ON BARS` or `NORMAL`, where each loop goes back to its bar.

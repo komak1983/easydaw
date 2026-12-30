@@ -113,7 +113,8 @@ tests on the device; replies to them are short and in simple French.
   OCTAVE there: the pads', as in a morceau; in the song the hand's own (`song_octave_`, `Groove::hold_octave`), until STOP, never written in a morceau.
   TRK held + STOP / PLAY: that track muted / heard, on every screen (`trk_stop_play`, before each screen's own keys); STOP never stops the music with a TRK held. PLAY's
   mutes come back with FUNC + CLR (`play_unmutes`, `undo_mutes`; simon, 25 Dec).
-- One rule for what a knob sets (simon, 23 Dec): a STEP held, that step; a pad held, that sound; nothing held, the whole track. The drums: the kit's
+- One rule for what a knob sets (simon, 23 Dec): a STEP held, that step; a pad held, that sound; nothing held, the whole track. The drums, a menu open
+  (simon, 29 Dec): the pad touched stays the one set once let go (`menu_drum_`), TRK 1 or closing the menu gives the kit back. The drums: the kit's
   knobs go over each drum's own (`kit()`, `Groove::kKit` lanes; `kit_k`, `kit_target`), recorded too; the top shows the drum's name or the kit's (`drum_shown`).
   The voices: what is read as a sound starts can be a pad's own, an offset over the track's (`Groove::kPadOwn`, `pad_with`; app: `pad_kind`, `pad_strip`);
   SPLIT's ROBOT, KEY's GRAIN and NUAGE turned while a note sounds are heard at once (`follow_voices`: only what the hand moved since it began);

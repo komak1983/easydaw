@@ -461,7 +461,7 @@ Let go of the `STEP`: done. `CLR` while you hold it (or the other way round) cle
 
 ### The whole track, or a single sound
 
-- **Drums**: the same rule in every menu and on A-D: a `STEP` held = that step, a **pad held** = that sound only, nothing held = the whole kit (over what each sound has of its own). At the top of the screen, the sound's name when you set a single sound, the kit's when you set all the drums. In the pencil (`F8`), touching a pad chooses its sound.
+- **Drums**: the same rule in every menu and on A-D: a `STEP` held = that step, a **pad held** = that sound only, nothing held = the whole kit (over what each sound has of its own). At the top of the screen, the sound's name when you set a single sound, the kit's when you set all the drums. In an open menu (A-D), touching a pad chooses its sound, and it **stays chosen** once let go: play it again as often as you like while you set it; another pad goes to that sound, `TRK 1` back to the whole kit, and a menu always opens on the kit. In the pencil (`F8`), the same.
 - **KEY**: turned with no pad held, `START` and `END` move on all the pads at once and each keeps its offset; `REVERSE` sets every pad the same.
 - The other settings (`UNISON`, `TREMOLO`, `SCRATCH`, all of `TRACK`'s) apply to the whole track. If you turn one with a pad held, the screen says so: `WHOLE TRACK`.
 

@@ -318,7 +318,7 @@ Moins précis, plus joueur. `F8`, puis la touche sous l'onglet `K7`. Le LOOPER h
 
 - A `MODE` : `CALEE`, les boucles tournent sur les mesures ; `LIBRE`, la vitesse de la bande est sous la main. B `MESURES` : 1, 2 ou 4, la longueur d'une boucle neuve (une boucle plus longue garde la sienne).
 - **Tenir un pad enregistre** par-dessus ce qu'il avait, sans `REC` ; le lâcher, et ça tourne. À l'arrêt, la musique part avec le pad. Un appui très court, ou un silence, ne change rien. `FUNC + CLR` : annule la prise. `CLR` : vide la boucle du pad choisi.
-- C `GARDE` : ce qui reste de l'ancien son sous le nouveau. À 0, il est remplacé, comme sur une cassette ; à fond, les prises s'empilent.
+- C `GARDE` : ce qui reste de l'ancien son sous le nouveau. À 0, il est remplacé, comme sur une cassette ; à fond, les prises s'empilent. La boucle ne monte pas pour autant : la nouvelle prise entre au niveau de la première, et l'ensemble reste aussi fort que le plus fort des deux.
 - D `VITESSE` (en `LIBRE`) : un cran = un demi-ton, deux octaves de chaque côté ; à gauche lent et grave, au milieu normal, à droite rapide et aigu. Une seule vitesse pour les 8 pads, à la lecture comme à l'enregistrement : ce qui est enregistré lentement ressort plus aigu à la vitesse normale. Elle change tout de suite, en glissant comme un moteur, même pendant une prise.
 - Sur l'écran des pads, chaque ligne est une bande avec sa tête de lecture. Les boutons A-D : `FILTRE`, `VIBRATO`, `GARDE`, et `SCRATCH` en `CALEE` ou `VITESSE K7` en `LIBRE`. Avec `REC`, les gestes sur ces boutons s'enregistrent.
 - En `LIBRE`, les boucles ne suivent plus le tempo ni les steps, et les gestes de `SCRATCH` déjà enregistrés sur le LOOPER se taisent ; ils reviennent en `CALEE` ou en `NORMAL`, où chaque boucle se remet sur sa mesure.
@@ -461,7 +461,7 @@ Lâcher le `STEP` : fini. `CLR` pendant qu'on le tient (ou l'inverse) efface les
 
 ### Toute la piste, ou un seul son
 
-- **Batterie** : la même règle dans tous les menus et sur A-D : un `STEP` tenu = ce pas, un **pad tenu** = ce son seulement, rien de tenu = tout le kit (par-dessus ce que chaque son a de propre). En haut de l'écran, le nom du son quand on règle un son seul, celui du kit quand on règle toute la batterie. Dans le crayon (`F8`), toucher un pad choisit son son.
+- **Batterie** : la même règle dans tous les menus et sur A-D : un `STEP` tenu = ce pas, un **pad tenu** = ce son seulement, rien de tenu = tout le kit (par-dessus ce que chaque son a de propre). En haut de l'écran, le nom du son quand on règle un son seul, celui du kit quand on règle toute la batterie. Dans un menu ouvert (A-D), toucher un pad choisit son son et il **reste choisi** une fois lâché : on peut le rejouer autant qu'on veut pendant qu'on le règle ; un autre pad passe à l'autre son, `TRK 1` revient à tout le kit, et le menu se rouvre toujours sur le kit. Dans le crayon (`F8`), pareil.
 - **KEY** : tournés sans pad, `DEBUT` et `FIN` bougent sur tous les pads à la fois et chacun garde son décalage ; `ENVERS` met tous les pads pareil.
 - Les autres réglages (`UNISSON`, `TREMOLO`, `SCRATCH`, tous ceux de `PISTE`) valent pour toute la piste. Si tu en tournes un avec un pad tenu, l'écran le dit : `TOUTE LA PISTE`.
 

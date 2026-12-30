@@ -26,8 +26,20 @@ int take_most(double bar_frames, bool three);
 // The bars kept when the music stops there: all of them, but one barely begun.
 int take_whole(double done, int most, bool three);
 
-// frames of `in` (gain times) added to `loop`, their level going from `from` to `to`: never past 1.
-void add_layer(float *loop, const float *in, uint32_t frames, float gain, float from, float to);
+// Laid over a loop, take after take, it stays as loud as the louder of the two (simon: the loop went up at each round, until it was
+// all signal), its peaks under kTop. By its energy over about 30 ms, so that what is laid where nothing was is as it was played.
+struct Blend {
+    static constexpr float kTop = 0.9f;
+    static constexpr uint32_t kMost = 64;      // the frames of a step of it
+    float was = -1.0f, more = 0.0f, sum = 0.0f, peak = 1.0f, k = 1.0f;
+    void begin() { *this = Blend(); }
+    // `mix` (n frames, kMost at most) what is there and what is laid over it (`in`, over `had`), brought to its level; `w`: how much
+    // of that at its first frame and at its last (a take's fades).
+    void hold(float *mix, const float *had, const float *in, uint32_t n, float w0, float w1);
+};
+
+// frames of `in` (gain times) laid over `loop`, their level going from `from` to `to`: the loop no louder for it (Blend).
+void add_layer(float *loop, const float *in, uint32_t frames, float gain, float from, float to, Blend *blend);
 
 class Takes {
 public:
@@ -152,6 +164,7 @@ private:
     static constexpr int32_t kNever = 0x7fffffff;
     int32_t start_ = kNever, end_ = kNever;    // bars of the song
     uint32_t from_ = 0, seen_ = 0;             // frames: the first one, how far it was listened to
+    Blend blend_;                              // (the cassette, or the layer)
     float peak_ = 0.0f, gain_[kRows] = {}, last_gain_ = 3.0f;
 
     Gate gate_, over_gate_;                    // a take's, a layer's (one may begin before the other is whole)

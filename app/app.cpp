@@ -2301,8 +2301,8 @@ public:
             return one_drum() && pad_own(t);
         }
         const int r = pad_held_row();
-        if (r < 0) return one_drum();
-        if (!bank_shown()) return now_ - pad_since_[r] >= kDrumPadMs || mode_ == kTrack;
+        if (r < 0 && !menu_drum()) return one_drum();
+        if (!bank_shown()) return r < 0 || now_ - pad_since_[r] >= kDrumPadMs || mode_ == kTrack;
         for (int k = 0; k < 4; k++)                    // (a group with nothing of one drum's, FILTRE: the kit's all the same)
             if (const int t = bank_target(shown_bank(), k); t >= 0 && pad_own(t)) return true;
         return false;
@@ -5656,6 +5656,7 @@ public:
         selected_[track_] = row;
         say_not_there(row);
         if (mode_ == kTrack && (track_ == kDrums || (is_voice(track_) && !simple()))) drum_one_ = row;   // the pencil: this pad's settings from now
+        if (track_ == kDrums && mode_ == kPlaying && bank_ >= 0 && !simple()) menu_drum_ = true;   // (a menu: the same)
         if (piano_here() && !(recording_ && song_clock_.running())) {   // PERSO's piano: the song's note, whichever track is open
             held_[row].active = false;
             hear_pad(row, velocity);
@@ -5748,7 +5749,8 @@ public:
                 if (trk_held_[i] && !trk_long_[i] && trk_fx_[i] && !trk_used_[i] && !autos_shown()) mute_track(i, false);
                 // The track already chosen, touched again (not held, no key or knob meanwhile): its menus; open, the next.
                 if (trk_held_[i] && !trk_long_[i] && !trk_used_[i] && trk_again_[i] && mode_ == kPlaying && track_ == kTrackOrder[i]) {
-                    if (bank_ < 0 || bank_ >= 4) track_menu();
+                    if (menu_drum()) menu_drum_ = false, seen_until_ = 0;   // one drum was being set: the whole kit again, as the pencil's
+                    else if (bank_ < 0 || bank_ >= 4) track_menu();
                     else menu_ = (menu_ + 2) % 3, clr_bank_ = bank_;   // MIDI > SYNTHESE > PISTE (dark to light) > MIDI: OK alone leaves (simon, 25 Dec)
                 }
                 if (trk_held_[i] && !trk_long_[i] && !trk_used_[i] && trk_again_[i] && mode_ == kTrack && was_mode_ == kTrack && track_ == kTrackOrder[i]) {   // the pencil, its own TRK
@@ -6792,6 +6794,7 @@ public:
         render_pending();
         if (!macros_here()) bank_ = -1;
         else if (bank_ >= 0 && !song_owner() && no_group(bank_)) bank_ = 0, clr_bank_ = clr_bank_ == 2 ? 0 : clr_bank_;
+        if (menu_drum_ && mode_ != kHelp && (bank_ < 0 || track_ != kDrums)) menu_drum_ = false;   // (the menu left: the kit first, next time)
         if (!opening() && bank_shown() && shown_bank() != kStepBank) draw_bank(canvas);   // (a STEP held: the grid stays, draw_step_editor)
         if (thin_ && !opening() && mode_ != kHelp && !on_chain() && !(simple() && (mode_ != kSampling || simple_split())) && ((bank_shown() && shown_bank() != kStepBank) || (mode_ != kPlaying && mode_ != kOverview))) lift_screen(canvas);
         if (!opening()) draw_way_out(canvas);
@@ -7054,7 +7057,7 @@ public:
             else if (pencil_sound()) *out = one_drum() ? Band{"A-D:REGLE OK:ECOUTE", "CLR:DEFAUT &:ETIRER"} : Band{"PAD:CHOIX", "&:ETIRER"};
             else if (track_ == kDrums) *out = one_drum() ? Band{"^_:SON OK:REGLE", own_sound(selected_[kDrums]) ? "CLR:OTE TON SON" : "&:SON, ETIRER"} : Band{"^_:KIT OK:REGLE", "PAD:UN SEUL SON"};
             else *out = {"^_:SON {}:FAMILLE", "OK:PREND A-D:REGLE"};
-        } else if (bank_shown()) *out = {"OK:SORTIE TRK*MENU", knobs};
+        } else if (bank_shown()) *out = {menu_drum() ? "TRK1:KIT OK:SORTIE" : "OK:SORTIE TRK*MENU", knobs};
         else if (tape_here()) *out = {"PAD~TENU:ENREGISTRE", "CLR:VIDE LA BOUCLE"};
         else if (track_ == kVoice3 && recording_ && playing) *out = {"PAD~VIDE:BOUCLE", "PAD~PLEIN:COUCHE"};   // (the LOOPER, REC on)
         else {                                         // (OK only where it does something: a bar more, the last one off)
@@ -9671,11 +9674,16 @@ private:
 
     // The drums' settings: the whole kit together, or only the drum whose pad is held (as its value shown). The
     // other tracks have one set of settings each.
+    // In a menu (A-D, VALUE) a pad touched stays the sound being set once let go, so it can be hit again and again while it is
+    // turned (simon, 29 Dec: each time it was let go, the knobs were the kit's again). TRK 1, or the menu left (OK): the kit's.
+    // A STEP held keeps its own rule.
+    bool menu_drum() const { return menu_drum_ && track_ == kDrums && mode_ == kPlaying && bank_ >= 0 && step_held_ < 0; }
     bool one_drum() const {
         if (track_ != kDrums) return false;
         if (simple()) return mode_ == kTrack && drum_one_ >= 0;   // (its F8 only: a knob is the whole kit's)
         if (held_as_ != kHandsHeld) return held_as_ >= 0;
         if (mode_ == kTrack && drum_one_ >= 0) return true;   // the pencil: the drum chosen last (TRK 1: all again)
+        if (menu_drum()) return true;                    // a menu open: the same
         for (int r = 0; r < kRows; r++) if (pad_down_[r]) return true;
         return false;
     }
@@ -11402,6 +11410,7 @@ private:
     bool ok_quiet() const { return ok_since_ && now_ - ok_since_ < 1000; }
     int menu_ = 2;                                 // the base screen's menu: kMenuPiste, kMenuSynth, kMenuMidi
     uint32_t heard_at_ = 0;                        // when a setting last played it for a moment
+    bool menu_drum_ = false;                  // a menu open on the drums: the drum touched last is the one set (menu_drum)
     int drum_one_ = -1;                       // the pencil on the drums: the drum chosen (a lower pad), or -1: all
     uint32_t calm_since_ = 0;                   // the processor guard: since when it has had room
     static_assert(sizeof(Assigned) == rescue::kAssignBytes);

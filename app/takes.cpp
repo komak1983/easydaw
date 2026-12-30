@@ -47,15 +47,36 @@ int take_bars(double done, int most, bool three) {
 
 int take_whole(double done, int most, bool three) { return allowed(1 + down(done - 0.1), most, three); }
 
-void add_layer(float *loop, const float *in, uint32_t frames, float gain, float from, float to) {
-    const float by = frames ? gain * (to - from) / float(frames) : 0.0f;
-    gain *= from;
-    for (uint32_t i = 0; i < frames; i++) {
-        const float was = loop[i], more = in[i] * (gain + by * float(i)), sum = was + more;
-        if (size_of(sum) <= 0.6f && size_of(was) <= 0.6f) { loop[i] = sum; continue; }
-        // (The part added gives way, all the more as the loop fills the room up to 1; where nothing is added, nothing moves.)
-        const float had = round_off(was, 0.6f), room = 1.0f - size_of(was);
-        loop[i] = room <= 0.0f ? was : was + (round_off(sum, 0.6f) - had) * room / (1.0f - size_of(had));
+void Blend::hold(float *mix, const float *had, const float *in, uint32_t n, float w0, float w1) {
+    if (n == 0) return;
+    float a = 0.0f, b = 0.0f, c = 0.0f, top = 0.0f;
+    for (uint32_t i = 0; i < n; i++) {
+        const float m = size_of(mix[i]);
+        a += had[i] * had[i], b += in[i] * in[i], c += m * m;
+        top = m > top ? m : top;
+    }
+    const float each = 1.0f / float(n), by = was < 0.0f ? 1.0f : float(n) * (1.0f / 1440.0f);
+    was = was < 0.0f ? a * each : was + (a * each - was) * by;
+    more += (b * each - more) * by, sum += (c * each - sum) * by;
+    const float most = was > more ? was : more;
+    peak += (1.0f - peak) * float(n) * (1.0f / 4800.0f);
+    if (top * peak > kTop) peak = kTop / top;
+    float to = sum > most && sum > 1e-9f ? enaga::dsp::sqrt(most / sum) : 1.0f;
+    to = to < peak ? to : peak;
+    const float g0 = 1.0f + (k - 1.0f) * w0, g = (1.0f + (to - 1.0f) * w1 - g0) * each;
+    for (uint32_t i = 0; i < n; i++) mix[i] *= g0 + g * float(i + 1);
+    k = to;
+}
+
+void add_layer(float *loop, const float *in, uint32_t frames, float gain, float from, float to, Blend *blend) {
+    const float by = frames ? (to - from) / float(frames) : 0.0f;
+    for (uint32_t s = 0; s < frames; s += Blend::kMost) {
+        const uint32_t n = frames - s < Blend::kMost ? frames - s : Blend::kMost;
+        const float w = from + by * float(s);
+        float mix[Blend::kMost], more[Blend::kMost], *const there = loop + s;
+        for (uint32_t i = 0; i < n; i++) more[i] = in[s + i] * gain * (w + by * float(i)), mix[i] = there[i] + more[i];
+        blend->hold(mix, there, more, n, w, w + by * float(n));
+        for (uint32_t i = 0; i < n; i++) there[i] = round_off(mix[i], 0.9f);
     }
 }
 
@@ -257,7 +278,11 @@ void Takes::put_some() {
     }
     if (put_ == 4) {
         const float room = recorder_->room();
-        gain_[row_] = last_gain_ = 0.9f / peak_;
+        // Over a loop that stays: as loud as its first take was brought to, never more. (Each take brought up to the top by itself,
+        // what the microphone takes in of the headphones was as loud as the loop, and added to it at each round.)
+        const float full = 0.9f / peak_, before = gain_[row_] > 0.0f ? gain_[row_] : last_gain_;
+        gain_[row_] = last_gain_ = put_how_.keep > 0.0f && spare_length_ > 1 && before < full ? before : full;
+        blend_.begin();
         gate_.begin(recorder_->ring(), kMask, from_, Gate::clear(peak_, room) ? room : 0.0f);
         put_first_ = nearest((put_bars_ - double(down(put_bars_))) * double(put_round_)) % put_round_;
         put_count_ = put_to_ - from_ < put_round_ ? put_to_ - from_ : put_round_;
@@ -279,11 +304,20 @@ void Takes::put_some() {
         float piece[256];
         for (uint32_t i = 0; i < n; i++) piece[i] = round_off(ring[(from_ + at + i) & kMask] * gain * edge(put + i, round), 0.9f);
         gate_.apply(piece, at, n, put_to_ - from_);
-        for (uint32_t i = 0; i < n; i++) {     // (from the old to the new and back, never a step between)
+        const auto share = [&](uint32_t i) {   // (from the old to the new and back, never a step between)
             const uint32_t in = at + i, out = count - in, near = in < out ? in : out;
-            const float w = near < kLayerFade ? float(near) * (1.0f / float(kLayerFade)) : 1.0f;
-            if (gone == 1.0f) loop[put + i] += (piece[i] - loop[put + i]) * w;
-            else loop[put + i] = round_off(loop[put + i] * (1.0f - w * gone) + piece[i] * w, 0.9f);
+            return near < kLayerFade ? float(near) * (1.0f / float(kLayerFade)) : 1.0f;
+        };
+        if (gone == 1.0f) for (uint32_t i = 0; i < n; i++) loop[put + i] += (piece[i] - loop[put + i]) * share(i);
+        else for (uint32_t s = 0; s < n; s += Blend::kMost) {
+            const uint32_t some = n - s < Blend::kMost ? n - s : Blend::kMost;
+            float mix[Blend::kMost], *const to = loop + put + s, *const in = piece + s;
+            for (uint32_t i = 0; i < some; i++) {
+                const float w = share(s + i);
+                in[i] *= w, mix[i] = to[i] * (1.0f - w * gone) + in[i];
+            }
+            blend_.hold(mix, to, in, some, share(s), share(s + some));
+            for (uint32_t i = 0; i < some; i++) to[i] = round_off(mix[i], 0.9f);
         }
         put_at_ += n, k += n, since += n;
         if (since >= kBreath) since = 0, host_->breathe();
@@ -351,6 +385,14 @@ bool Takes::put_free() {
             const int32_t last = speed > 0.0f ? -down(-end) : down(end), dir = speed > 0.0f ? 1 : -1;
             float t = float(double(i) - head) * each;       // (in frames heard, from this piece's first)
             const float hop = float(dir) * each;
+            float mix[Blend::kMost], had[Blend::kMost], laid[Blend::kMost], w0 = 1.0f, w1 = 1.0f;
+            int32_t where[Blend::kMost];
+            uint32_t some = 0;
+            const auto lay = [&] {
+                if (gone < 1.0f) blend_.hold(mix, had, laid, some, w0, w1);
+                for (uint32_t j = 0; j < some; j++) loop[where[j]] = round_off(mix[j], 0.9f);
+                some = 0;
+            };
             for (; i != last; i += dir, t += hop) {
                 int32_t to = i;
                 while (to < 0) to += int32_t(round);
@@ -362,8 +404,13 @@ bool Takes::put_free() {
                 const float s = (((e * f) - (w + e)) * f + c) * f + y[1];
                 const uint32_t here = at + uint32_t(base), out = count - here, close = here < out ? here : out;
                 const float in_it = close < kLayerFade ? float(close) * (1.0f / float(kLayerFade)) : 1.0f;
-                loop[to] = round_off(loop[to] * (1.0f - in_it * gone) + s * edge(uint32_t(to), round), 0.9f);
+                if (some == 0) w0 = in_it;
+                w1 = in_it;
+                where[some] = to, had[some] = loop[to], laid[some] = s * edge(uint32_t(to), round);
+                mix[some] = had[some] * (1.0f - in_it * gone) + laid[some];
+                if (++some == Blend::kMost) lay();
             }
+            lay();
             put_head_ = end - whole * double(down(end / whole));
         } else put_head_ = head;
         put_at_ += n, k += n, since += n;
@@ -457,6 +504,7 @@ void Takes::begin() {
     over_round_ = kNever;
     over_gate_.begin(recorder_->ring(), kMask, from_, recorder_->room());
     peak_ = 0.0f;
+    blend_.begin();
     if (layer_ && groove_->loop_length(row_) < 2) layer_ = false;
     state_ = layer_ ? kLayer : kTake;
     if (!layer_ && (groove_->loop_length(row_) > 1 || groove_->stem(row_))) groove_->set_loop_hush(row_, true);   // (recorded again: not heard meanwhile)
@@ -591,7 +639,7 @@ void Takes::lay_over(const Mark &m, uint32_t to, bool last) {
         for (uint32_t i = 0; i < n; i++) ends[i] = end ? more[i] * edge(over_at_ + i, length) : more[i];
         over_gate_.apply(ends, over_ - from_, n, recorder_->rolled() - from_);
         more = ends;
-        add_layer(loop + over_at_, more, n, gain_[row_] > 0.0f ? gain_[row_] : last_gain_, level(over_), level(over_ + n));
+        add_layer(loop + over_at_, more, n, gain_[row_] > 0.0f ? gain_[row_] : last_gain_, level(over_), level(over_ + n), &blend_);
         over_ += n, over_at_ += n;
         if (over_at_ >= length) over_at_ = 0;
     }

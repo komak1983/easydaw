@@ -2472,6 +2472,9 @@ private:
     // ARPEGE: the rows to play (a single note: with two above it), one after the other; false when it is off.
     void start_arp(int track, const bool *rows, int step, float velocity);
     int value(int track, int row, int p, int step, int page = kAnyPage) const;
+    struct Pattern;
+    void turn_notes(Pattern &p, int track, bool pages);
+    void turn_blocks(int track, int was, int k, int except, bool lengths);
     int whole_pitch(int track, int row, int step) const;   // the bass, KEY: a note's own, its octave in it (0: none)
     int own_value(int track, int row, int p, int step, int page = kAnyPage) const;   // without the song's DUREE
     // An amount (FORCE, the sends, the effects) as 0 to 1; or as 0 to 10, as the effects counted before (1 at least

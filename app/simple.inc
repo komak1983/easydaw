@@ -767,7 +767,7 @@
             }
         }
         if (key == ENAGA_KEY_F3) {                         // the help of this screen, F3 again: back
-            if (mode_ == kHelp) mode_ = help_back_; else simple_hold_off(), help_back_ = mode_, help_bank_ = -1, help_enc_ = help_func_ = false, help_scroll_ = 0, mode_ = kHelp;
+            if (mode_ == kHelp) mode_ = help_back_; else simple_hold_off(), help_back_ = mode_, help_bank_ = -1, help_func_ = false, help_scroll_ = 0, mode_ = kHelp;
             return;
         }
         if (mode_ == kHelp) {                              // UP / DOWN go through it; the music's keys work; another closes it
